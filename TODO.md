@@ -13,7 +13,7 @@
 - [x] Gemeinsame Listen über Firebase (v5), am PC mit zwei Sitzungen getestet
 - [x] Teilen am Handy mit der zweiten Person testen
 - [x] Leerer Start für neue Installationen, Handys verbinden (v6)
-- [ ] Handys verbinden am Handy testen
+- [x] Handys verbinden am Handy testen
 
 - [x] App-Name „Nika-Liste“ + neues Symbol (v7)
 

@@ -8,5 +8,7 @@
 
 - [x] Testliste einmalig anlegen, Versionsanzeige, Update-Cache-Fix (sw v3)
 
+- [x] Testliste wieder entfernt (v4)
+
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

@@ -29,7 +29,7 @@
     {id:'tcg',g:'rest',n:'Pokémon Trading Card Game',note:'',p:null,d:false}
   ]};
 
-  var APP_VERSION = 3;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 4;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -47,16 +47,10 @@
     data = {v: 2, current: 'pokemon', lists: [{id: 'pokemon', t: 'Pokémon-Spiele', groups: pk.groups, items: pk.items}]};
     lsSet(KEY + ':data', JSON.stringify(data));
   }
-  // One-time example list so the list switcher has something to show; deleting it is fine.
-  if (!data.testAdded){
-    data.testAdded = true;
-    var tg = uid('g'), tg2 = uid('g');
-    data.lists.push({id: uid('l'), t: 'Testliste', groups: [{id: tg, t: 'Einkauf'}, {id: tg2, t: 'Erledigungen'}], items: [
-      {id: uid('i'), g: tg, n: 'Milch', note: '', p: null, d: true},
-      {id: uid('i'), g: tg, n: 'Brot', note: 'Vollkorn', p: null, d: false},
-      {id: uid('i'), g: tg, n: 'Controller-Ladekabel', note: 'USB-C', p: 15, d: false},
-      {id: uid('i'), g: tg2, n: 'Paket abholen', note: '', p: null, d: false}
-    ]});
+  // Version 3 added an example "Testliste" once; remove it once again.
+  if (!data.testRemoved){
+    data.testRemoved = true;
+    data.lists = data.lists.filter(function(x){ return x.t !== 'Testliste'; });
     lsSet(KEY + ':data', JSON.stringify(data));
   }
   function cur(){

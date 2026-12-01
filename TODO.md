@@ -25,5 +25,7 @@
 
 - [x] Mitglieder mit Spitznamen in geteilten Listen (v11)
 
+- [x] Gruppen-+ fügt Anhänge hinzu, großer +-Knopf Einträge (v12)
+
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 11;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 12;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -35,7 +35,7 @@
   var $ = function(id){ return document.getElementById(id); };
   var filter = lsGet(KEY + ':filter') || 'all';
   // mode: '' = normal, 'items' | 'groups' | 'list' | 'backup' = one edit area; adding = add sheet open (group id or '').
-  var mode = '', menuOpen = false, adding = null, addGroup = null, openId = null, status = '', showLists = false, confirmKey = null, pendingRender = false;
+  var mode = '', menuOpen = false, adding = null, addGroup = null, attFor = null, openId = null, status = '', showLists = false, confirmKey = null, pendingRender = false;
   var collapsed = parse(lsGet(KEY + ':collapsed')) || {}, linkFor = null, viewer = null;
 
   // Shared lists: Firestore doc lists/<sid> = {t, groups, items: {<itemId>: {g,n,note,p,d,o}}}; a list with
@@ -519,6 +519,7 @@
     if (!mode && !viewer) root.appendChild(h('button', {type:'button', class:'fab', 'aria-label':'Eintrag hinzufügen', text:'+',
       onclick: function(){ openAdd(''); }}));
     if (adding !== null) root.appendChild(addSheet(l));
+    if (attFor !== null) root.appendChild(attSheet(l));
     root.appendChild(h('div', {class:'status', role:'status', text: status}));
     root.appendChild(h('div', {class:'status', text: 'Version ' + APP_VERSION}));
     if (viewer) root.appendChild(h('div', {class:'viewer' + (viewer.pages ? ' pdf' : ''), role:'dialog', 'aria-label': viewer.name}, [
@@ -549,6 +550,28 @@
       h('div', {class:'addsheet', role:'dialog', 'aria-label':'Eintrag hinzufügen'}, [addForm(l)])]);
   }
 
+  var ACCEPT = 'image/*,application/pdf,.doc,.docx,.xls,.xlsx,.odt,.ods,.txt,.csv';
+  function attSheet(l){
+    var g = l.groups.filter(function(x){ return x.id === attFor; })[0];
+    if (!g){ attFor = null; return null; }
+    var close = function(){ attFor = null; render(); };
+    var file = h('input', {type:'file', id:'att-file', class:'visually-hidden', accept: ACCEPT, onchange: function(e){
+      var f = e.target.files && e.target.files[0]; attFor = null; addFile(l, g, f); }});
+    var url = h('input', {id:'att-url', inputmode:'url', autocapitalize:'off', placeholder:'https://…', 'aria-label':'Adresse'});
+    var nm = h('input', {id:'att-name', placeholder:'Titel (optional)', 'aria-label':'Titel', maxlength:'80'});
+    return h('div', null, [
+      h('div', {class:'backdrop', onclick: close}),
+      h('div', {class:'addsheet', role:'dialog', 'aria-label':'Anhang hinzufügen'}, [
+        h('form', {class:'add', onsubmit: function(e){
+          e.preventDefault(); if (!url.value.trim()) return;
+          attFor = null; addLink(l, g, url.value, nm.value);
+        }}, [
+          h('div', {class:'sheethead'}, [h('h3', {text:'Anhang zu „' + g.t + '“'}), h('button', {type:'button', class:'ghost', text:'Schließen', onclick: close})]),
+          h('label', {class:'filepick', for:'att-file', text:'Foto oder Datei wählen'}), file,
+          h('p', {class:'hint', text:'oder einen Link anheften:'}),
+          url, nm, h('button', {type:'submit', class:'ghost', text:'Link anheften'})])])]);
+  }
+
   function plainTitle(g, all){
     return h('h2', null, [h('span', {text: g.t}), h('span', {text: all.filter(function(i){ return i.d; }).length + '/' + all.length})]);
   }
@@ -570,7 +593,7 @@
     }}, [h('span', {class:'caret', 'aria-hidden':'true', text: closed ? '▸' : '▾'}), h('span', {text: g.t})]);
     return h('h2', null, [toggle, h('span', {class:'gright'}, [
       h('span', {text: (closed && n ? n + (n === 1 ? ' Anhang · ' : ' Anhänge · ') : '') + all.filter(function(i){ return i.d; }).length + '/' + all.length}),
-      h('button', {type:'button', class:'gadd', 'aria-label':'Eintrag in ' + g.t + ' hinzufügen', text:'+', onclick: function(){ openAdd(g.id); }})])]);
+      h('button', {type:'button', class:'gadd', 'aria-label':'Anhang zu ' + g.t + ' hinzufügen', text:'+', onclick: function(){ attFor = g.id; status = ''; render(); }})])]);
   }
 
   function attChip(a){
@@ -595,7 +618,7 @@
         })]);
     });
     var file = h('input', {type:'file', id:'file-' + g.id, class:'visually-hidden',
-      accept:'image/*,application/pdf,.doc,.docx,.xls,.xlsx,.odt,.ods,.txt,.csv',
+      accept: ACCEPT,
       onchange: function(e){ addFile(l, g, e.target.files && e.target.files[0]); }});
     chips.push(h('label', {class:'att add', for: 'file-' + g.id, text:'+ Foto / Datei'}), file);
     chips.push(h('button', {type:'button', class:'att add', text:'+ Link', onclick: function(){ linkFor = linkFor === g.id ? null : g.id; render(); }}));

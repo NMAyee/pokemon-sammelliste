@@ -1,4 +1,5 @@
 (function(){
+  // Starting content of the first list (used once, when no saved data exists).
   var SEED = {groups:[{id:'main',t:'Main Line'},{id:'md',t:'Mystery Dungeon'},{id:'rumble',t:'Rumble'},{id:'rest',t:'Rest'}], items:[
     {id:'feuerrot',g:'main',n:'Pokémon Feuerrot',note:'GBA – nur Spiel',p:null,d:false},
     {id:'platin',g:'main',n:'Pokémon Platin',note:'Nur Box oder Box + DE-Spiel',p:null,d:false},
@@ -28,18 +29,33 @@
     {id:'tcg',g:'rest',n:'Pokémon Trading Card Game',note:'',p:null,d:false}
   ]};
 
-  var KEY = 'pkmn-sammelliste';
+  var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
-  function valid(s){ return s && Array.isArray(s.groups) && Array.isArray(s.items); }
+  function parse(s){ try { return JSON.parse(s); } catch(e){ return null; } }
+  function clone(o){ return JSON.parse(JSON.stringify(o)); }
+  function uid(p){ return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function validList(l){ return !!l && Array.isArray(l.groups) && Array.isArray(l.items); }
+  function validData(d){ return !!d && Array.isArray(d.lists) && d.lists.every(validList); }
+  function blankList(t){ return {id: uid('l'), t: t, groups: [{id: uid('g'), t: 'Allgemein'}], items: []}; }
 
-  var state = null;
-  try { state = JSON.parse(lsGet(KEY + ':state')); } catch(e){}
-  if (!valid(state)) state = JSON.parse(JSON.stringify(SEED));
+  // Data v2 = several lists; v1 (one Pokémon list under the old key) is taken over once and left in place.
+  var data = parse(lsGet(KEY + ':data'));
+  if (!validData(data)){
+    var old = parse(lsGet(OLD + ':state')), pk = clone(validList(old) ? old : SEED);
+    data = {v: 2, current: 'pokemon', lists: [{id: 'pokemon', t: 'Pokémon-Spiele', groups: pk.groups, items: pk.items}]};
+    lsSet(KEY + ':data', JSON.stringify(data));
+  }
+  function cur(){
+    if (!data.lists.length) data.lists.push(blankList('Meine Liste'));
+    var l = data.lists.filter(function(x){ return x.id === data.current; })[0] || data.lists[0];
+    data.current = l.id;
+    return l;
+  }
 
   var $ = function(id){ return document.getElementById(id); };
   var filter = lsGet(KEY + ':filter') || 'all';
-  var editing = false, openId = null, status = '';
+  var editing = false, openId = null, status = '', showLists = false, confirmKey = null;
 
   function h(tag, attrs, kids){
     var el = document.createElement(tag);
@@ -54,21 +70,32 @@
     return el;
   }
   function euro(p){ return p.toLocaleString('de-AT') + ' €'; }
+  function doneOf(l){ return l.items.filter(function(i){ return i.d; }).length; }
+
+  // Delete buttons ask a second time in place (the viewer has no confirm dialog).
+  function confirmBtn(key, label, ask, cls, action){
+    var armed = confirmKey === key;
+    return h('button', {type:'button', class: cls + (armed ? ' armed' : ''), text: armed ? ask : label,
+      onclick: function(e){ e.preventDefault(); if (armed){ confirmKey = null; action(); } else { confirmKey = key; render(); } }});
+  }
 
   function render(){
-    var root = $('root');
-    var items = state.items, done = items.filter(function(i){ return i.d; }).length;
+    var root = $('root'), l = cur(), items = l.items, done = doneOf(l);
     var open = items.filter(function(i){ return !i.d && typeof i.p === 'number'; })
                     .reduce(function(s, i){ return s + i.p; }, 0);
     root.textContent = '';
+    document.title = l.t + ' – Sammelliste';
 
+    var title = h('h1', null, [h('button', {class:'listbtn', type:'button', 'aria-expanded': String(showLists),
+      'aria-label': 'Liste wechseln, aktuell ' + l.t, onclick: function(){ showLists = !showLists; render(); }},
+      [h('span', {class:'lt', text: l.t}), h('span', {class:'caret', 'aria-hidden':'true', text: showLists ? '▴' : '▾'})])]);
     var editBtn = h('button', {class:'editbtn', type:'button', 'aria-pressed': String(editing),
-      text: editing ? 'Fertig' : 'Bearbeiten', onclick: function(){ editing = !editing; openId = null; status = ''; render(); }});
+      text: editing ? 'Fertig' : 'Bearbeiten', onclick: function(){ editing = !editing; openId = null; confirmKey = null; status = ''; render(); }});
     var bar = h('div', {class:'bar'}, [h('i')]);
     bar.firstChild.style.width = (items.length ? done / items.length * 100 : 0) + '%';
     var cnt = h('div', {class:'count'});
     cnt.appendChild(h('b', {text: String(done)}));
-    cnt.appendChild(document.createTextNode(' von ' + items.length + ' gesammelt'));
+    cnt.appendChild(document.createTextNode(' von ' + items.length + ' erledigt'));
 
     var chips = h('div', {class:'chips', role:'group', 'aria-label':'Filter'},
       [['all','Alle'],['open','Offen'],['done','Erledigt']].map(function(f){
@@ -79,28 +106,78 @@
     if (open > 0){ budget.appendChild(document.createTextNode('Offenes Budget ')); budget.appendChild(h('b', {text: euro(open)})); }
 
     root.appendChild(h('header', {class:'top'}, [
-      h('div', {class:'titlerow'}, [h('h1', {text:'Pokémon Sammelliste'}), editBtn]),
+      h('div', {class:'titlerow'}, [title, editBtn]),
       cnt, bar, h('div', {class:'meta'}, [chips, budget])
     ]));
+    if (showLists) root.appendChild(listSheet(l));
+    if (editing) root.appendChild(listSettings(l));
 
-    state.groups.forEach(function(g){
+    l.groups.forEach(function(g){
       var all = items.filter(function(i){ return i.g === g.id; });
       var shown = all.filter(function(i){ return filter === 'all' || (filter === 'done') === !!i.d; });
-      var gDone = all.filter(function(i){ return i.d; }).length;
       var list = h('div', {class:'list'});
-      shown.forEach(function(i){ list.appendChild(row(i)); });
-      if (!shown.length) list.appendChild(h('div', {class:'empty', text: filter === 'done' ? 'Noch nichts erledigt.' : 'Alles erledigt.'}));
-      var h2 = h('h2', {text: g.t});
-      h2.appendChild(h('span', {text: gDone + '/' + all.length}));
-      root.appendChild(h('section', null, [h2, list]));
+      shown.forEach(function(i){ list.appendChild(row(l, i)); });
+      if (!shown.length) list.appendChild(h('div', {class:'empty', text: !all.length ? 'Noch keine Einträge.' :
+        filter === 'done' ? 'Noch nichts erledigt.' : 'Alles erledigt.'}));
+      root.appendChild(h('section', null, [editing ? groupHead(l, g, all.length) : groupTitle(g, all), list]));
     });
 
-    if (editing){ root.appendChild(addForm()); root.appendChild(backup()); }
+    if (editing){ root.appendChild(addForm(l)); root.appendChild(backup()); }
     root.appendChild(h('div', {class:'status', role:'status', text: status}));
   }
 
-  function row(i){
-    if (editing && openId === i.id) return editForm(i);
+  function groupTitle(g, all){
+    var h2 = h('h2', {text: g.t});
+    h2.appendChild(h('span', {text: all.filter(function(i){ return i.d; }).length + '/' + all.length}));
+    return h2;
+  }
+
+  function groupHead(l, g, n){
+    return h('div', {class:'grouphead'}, [
+      h('input', {id:'g-' + g.id, 'aria-label':'Gruppenname', value: g.t, maxlength:'60', onchange: function(e){
+        var t = e.target.value.trim(); if (t){ g.t = t; changed(); } }}),
+      confirmBtn('g:' + g.id, '×', n ? 'Mit ' + n + ' Einträgen löschen?' : 'Löschen?', 'del', function(){
+        l.groups = l.groups.filter(function(x){ return x !== g; });
+        l.items = l.items.filter(function(i){ return i.g !== g.id; });
+        changed();
+      })]);
+  }
+
+  function listSheet(l){
+    var name = h('input', {id:'new-list', placeholder:'Neue Liste, z. B. Switch-Spiele', 'aria-label':'Name der neuen Liste', maxlength:'60'});
+    return h('div', {class:'sheet'}, data.lists.map(function(x){
+      return h('button', {type:'button', class:'lrow', 'aria-current': String(x === l), onclick: function(){
+        data.current = x.id; showLists = false; openId = null; confirmKey = null; changed(); }},
+        [h('b', {text: x.t}), h('span', {text: doneOf(x) + '/' + x.items.length})]);
+    }).concat([h('form', {onsubmit: function(e){
+      e.preventDefault();
+      var t = name.value.trim(); if (!t) return;
+      var nl = blankList(t);
+      data.lists.push(nl); data.current = nl.id; showLists = false; editing = true;
+      changed('Liste angelegt – jetzt Einträge hinzufügen');
+    }}, [name, h('button', {type:'submit', text:'Anlegen'})])]));
+  }
+
+  function listSettings(l){
+    var gname = h('input', {id:'new-group', placeholder:'Neue Gruppe', 'aria-label':'Name der neuen Gruppe', maxlength:'60'});
+    return h('div', {class:'add'}, [
+      h('h3', {text:'Liste'}),
+      h('input', {id:'list-name', 'aria-label':'Name der Liste', value: l.t, maxlength:'60', onchange: function(e){
+        var t = e.target.value.trim(); if (t){ l.t = t; changed(); } }}),
+      h('form', {class:'row', onsubmit: function(e){
+        e.preventDefault();
+        var t = gname.value.trim(); if (!t) return;
+        l.groups.push({id: uid('g'), t: t}); changed();
+      }}, [gname, h('button', {type:'submit', class:'ghost', text:'Gruppe hinzufügen'})]),
+      confirmBtn('list', 'Liste löschen', 'Liste „' + l.t + '“ wirklich löschen?', 'danger', function(){
+        data.lists = data.lists.filter(function(x){ return x !== l; });
+        editing = false; changed('Liste gelöscht');
+      })
+    ]);
+  }
+
+  function row(l, i){
+    if (editing && openId === i.id) return editForm(l, i);
     var cb = h('input', {type:'checkbox', id:'c-' + i.id, checked: i.d,
       'aria-label': i.n, onchange: function(){ i.d = cb.checked; changed(); }});
     var txt = h('div', {class:'txt'}, [h('div', {class:'name', text: i.n}), i.note ? h('div', {class:'note', text: i.note}) : null]);
@@ -110,31 +187,33 @@
       kids.push(h('button', {class:'chg', type:'button', 'aria-label': i.n + ' ändern', text:'Ändern',
         onclick: function(e){ e.preventDefault(); openId = i.id; render(); }}));
       kids.push(h('button', {class:'del', type:'button', 'aria-label': i.n + ' entfernen', text:'×',
-        onclick: function(e){ e.preventDefault(); state.items = state.items.filter(function(x){ return x !== i; }); changed(); }}));
+        onclick: function(e){ e.preventDefault(); l.items = l.items.filter(function(x){ return x !== i; }); changed(); }}));
     }
     return h('label', {class:'item' + (i.d ? ' done' : ''), for: 'c-' + i.id}, kids);
   }
 
-  function fields(i, prefix){
+  function fields(l, i, prefix){
     return {
       name: h('input', {id: prefix + '-name', 'aria-label':'Titel', placeholder:'Titel', value: i ? i.n : null, required:true, maxlength:'120'}),
       note: h('input', {id: prefix + '-note', 'aria-label':'Notiz', placeholder:'Notiz (optional)', value: i ? i.note || '' : null, maxlength:'160'}),
       price: h('input', {id: prefix + '-price', 'aria-label':'Preis in €', type:'number', inputmode:'decimal', min:'0', step:'0.01',
         placeholder:'Preis € (optional)', value: i && typeof i.p === 'number' ? String(i.p) : null}),
-      grp: h('select', {id: prefix + '-group', 'aria-label':'Kategorie'}, state.groups.map(function(g){
+      grp: h('select', {id: prefix + '-group', 'aria-label':'Gruppe'}, l.groups.map(function(g){
         return h('option', {value:g.id, text:g.t, selected: !!i && g.id === i.g}); }))
     };
   }
-  function read(f){
-    var n = f.name.value.trim(), p = parseFloat(f.price.value);
-    return n ? {n:n, note:f.note.value.trim(), p: isNaN(p) ? null : p, g:f.grp.value} : null;
+  function read(l, f){
+    var n = f.name.value.trim(), p = parseFloat(f.price.value), g = f.grp.value;
+    if (!n) return null;
+    if (!g){ g = uid('g'); l.groups.push({id: g, t: 'Allgemein'}); }
+    return {n:n, note:f.note.value.trim(), p: isNaN(p) ? null : p, g:g};
   }
 
-  function editForm(i){
-    var f = fields(i, 'e');
+  function editForm(l, i){
+    var f = fields(l, i, 'e');
     return h('form', {class:'add edit', onsubmit: function(e){
       e.preventDefault();
-      var v = read(f); if (!v) return;
+      var v = read(l, f); if (!v) return;
       i.n = v.n; i.note = v.note; i.p = v.p; i.g = v.g;
       openId = null; changed();
     }}, [f.name, f.note, h('div', {class:'row'}, [f.grp, f.price]),
@@ -143,42 +222,47 @@
         h('button', {type:'submit', text:'Übernehmen'})])]);
   }
 
-  function addForm(){
-    var f = fields(null, 'add');
+  function addForm(l){
+    var f = fields(l, null, 'add');
     return h('form', {class:'add', onsubmit: function(e){
       e.preventDefault();
-      var v = read(f); if (!v) return;
-      state.items.push({id:'i' + Date.now().toString(36), g:v.g, n:v.n, note:v.note, p:v.p, d:false});
+      var v = read(l, f); if (!v) return;
+      l.items.push({id: uid('i'), g:v.g, n:v.n, note:v.note, p:v.p, d:false});
       changed();
-    }}, [h('h3', {text:'Spiel hinzufügen'}), f.name, f.note, h('div', {class:'row'}, [f.grp, f.price]), h('button', {type:'submit', text:'Hinzufügen'})]);
+      var again = $('add-name'); if (again) again.focus();
+    }}, [h('h3', {text:'Eintrag hinzufügen'}), f.name, f.note, h('div', {class:'row'}, [f.grp, f.price]), h('button', {type:'submit', text:'Hinzufügen'})]);
   }
 
-  // Backup: the list lives only on this phone, so offer copy / paste of the JSON.
+  // Backup: all lists live only on this phone, so offer copy / paste of the JSON.
   function backup(){
     var ta = h('textarea', {id:'backup-text', rows:'3', 'aria-label':'Backup', placeholder:'Backup hier einfügen'});
     return h('div', {class:'add'}, [
       h('h3', {text:'Backup'}),
-      h('p', {class:'hint', text:'Die Liste ist nur auf diesem Handy gespeichert. Kopiere ab und zu ein Backup, z. B. in eine Notiz.'}),
+      h('p', {class:'hint', text:'Alle Listen sind nur auf diesem Handy gespeichert. Kopiere ab und zu ein Backup, z. B. in eine Notiz.'}),
       ta,
       h('div', {class:'row'}, [
         h('button', {type:'button', class:'ghost', text:'Backup kopieren', onclick: function(){
-          var txt = JSON.stringify(state);
+          var txt = JSON.stringify(data);
           ta.value = txt;
           var ok = function(){ status = 'Backup in die Zwischenablage kopiert'; render(); };
           if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok, function(){ ta.select(); });
           else ta.select();
         }}),
         h('button', {type:'button', text:'Backup laden', onclick: function(){
-          var s = null;
-          try { s = JSON.parse(ta.value); } catch(e){}
-          if (!valid(s)){ status = 'Das ist kein gültiges Backup – bitte den kompletten kopierten Text einfügen.'; return render(); }
-          state = s; editing = false; changed('Backup geladen');
+          var s = parse(ta.value);
+          if (validData(s)){ data = s; editing = false; return changed('Backup geladen'); }
+          if (validList(s)){
+            var nl = {id: uid('l'), t: s.t || 'Importierte Liste', groups: s.groups, items: s.items};
+            data.lists.push(nl); data.current = nl.id; editing = false; return changed('Liste aus Backup hinzugefügt');
+          }
+          status = 'Das ist kein gültiges Backup – bitte den kompletten kopierten Text einfügen.'; render();
         }})])
     ]);
   }
 
   function changed(msg){
-    status = lsSet(KEY + ':state', JSON.stringify(state)) ? (msg || '') : 'Speichern nicht möglich – Speicher voll oder gesperrt.';
+    cur();
+    status = lsSet(KEY + ':data', JSON.stringify(data)) ? (msg || '') : 'Speichern nicht möglich – Speicher voll oder gesperrt.';
     render();
   }
 

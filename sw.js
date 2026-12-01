@@ -1,5 +1,5 @@
 // Offline cache: app files cache-first (bump VERSION on every release), fonts cached on first use.
-var VERSION = 'v1';
+var VERSION = 'v2';
 var FILES = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function(e){

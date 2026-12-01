@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#EEF1F5" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#11151C" media="(prefers-color-scheme: dark)">
-<title>Pokémon Sammelliste</title>
+<title>Sammelliste</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -31,6 +31,7 @@ body{background:var(--bg);color:var(--ink);font:15px/1.4 "Nunito Sans",system-ui
 #root{max-width:640px;margin:0 auto;padding:0 16px 48px}
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:16px 12px;display:grid;gap:10px}
 .titlerow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.titlerow h1{min-width:0}
 h1{font:700 26px/1.1 "Pixelify Sans","Courier New",monospace;margin:0;letter-spacing:.01em;text-wrap:balance}
 .count{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:600}
 .count b{color:var(--ink);font-weight:800}
@@ -119,6 +120,24 @@ div.add .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 div.add textarea{width:100%;font:13px/1.3 ui-monospace,Consolas,monospace;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);resize:vertical}
 div.add button{font:800 14px "Nunito Sans",system-ui,sans-serif;padding:10px;border:0;border-radius:8px;background:var(--accent);color:#fff;cursor:pointer}
 div.add button.ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+.listbtn{display:flex;align-items:center;gap:8px;max-width:100%;background:none;border:0;padding:0;margin:0;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.listbtn .lt{overflow-wrap:anywhere}
+.listbtn .caret{flex:none;font:600 16px "Nunito Sans",system-ui,sans-serif;color:var(--muted)}
+.sheet{margin-top:8px;display:grid;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px}
+.sheet .lrow{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:10px 12px;border:0;border-radius:10px;background:none;color:var(--ink);font:600 15px "Nunito Sans",system-ui,sans-serif;text-align:left;cursor:pointer}
+.sheet .lrow b{font-weight:700;overflow-wrap:anywhere}
+.sheet .lrow span{flex:none;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.sheet .lrow[aria-current="true"]{background:var(--accent-soft);color:var(--accent)}
+.sheet form{display:flex;gap:8px;margin-top:4px;padding-top:8px;border-top:1px solid var(--line)}
+.sheet input{flex:1;min-width:0;font:inherit;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.sheet button[type="submit"]{flex:none;font:800 14px "Nunito Sans",system-ui,sans-serif;padding:9px 14px;border:0;border-radius:8px;background:var(--accent);color:#fff;cursor:pointer}
+div.add > input,div.add form.row input{width:100%;font:inherit;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+div.add form.row{margin:0;padding:0;border:0;background:none}
+div.add button.danger{background:var(--surface);color:var(--accent);border:1px solid var(--accent)}
+div.add button.danger.armed{background:var(--accent);color:#fff}
+.grouphead{display:flex;gap:8px;align-items:center;margin:0 0 8px}
+.grouphead input{flex:1;min-width:0;font:700 14px "Pixelify Sans","Courier New",monospace;letter-spacing:.06em;text-transform:uppercase;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.del.armed{width:auto;border-radius:8px;padding:0 10px;font:700 12px "Nunito Sans",system-ui,sans-serif;background:var(--accent);color:#fff;border-color:var(--accent)}
 </style>
 </head>
 <body>

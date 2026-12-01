@@ -41,5 +41,7 @@
 
 - [x] Gemerkte Einträge als Verwaltung: Gruppe, Preis, x-mal gekauft, ohne + (v19)
 
+- [x] Eintrag- und Anhang-Fenster mittig, Tastatur schiebt die Ansicht (v20)
+
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

@@ -21,5 +21,7 @@
 
 - [x] Bearbeiten aufgeteilt: +-Knopf / Gruppen-+ zum Hinzufügen, Menü mit 4 Bereichen (v9)
 
+- [x] PDFs direkt in der App anzeigen (PDF.js in lib/, v10)
+
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

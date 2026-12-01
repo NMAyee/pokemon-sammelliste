@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 9;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 10;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -185,8 +185,9 @@
     fetchFile(a).then(function(blob){
       status = '';
       var url = URL.createObjectURL(blob);
-      if (/^image\//.test(a.type)){
+      if (/^image\//.test(a.type) || isPdf(a)){
         viewer = {url: url, name: a.name};
+        if (isPdf(a)){ viewer.pages = h('div', {class:'pdfpages'}, [h('p', {class:'pdfmsg', text:'PDF wird geöffnet …'})]); showPdf(viewer, blob); }
         try { history.pushState({viewer: 1}, ''); } catch(e){}
         return render();
       }
@@ -195,6 +196,48 @@
       render();
     }, function(e){ status = 'Anhang nicht verfügbar (' + (e && e.code || 'Fehler') + ').'; render(); });
   }
+  function isPdf(a){ return a.type === 'application/pdf' || /\.pdf$/i.test(a.name || ''); }
+
+  // PDFs render page by page into canvases with PDF.js (lib/, loaded on first use); pinch zoom is the browser's.
+  var pdfLib = null;
+  function loadPdfJs(){
+    if (!pdfLib) pdfLib = new Promise(function(res, rej){
+      var sc = document.createElement('script');
+      sc.src = 'lib/pdf.min.js';
+      sc.onload = function(){ window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js'; res(window.pdfjsLib); };
+      sc.onerror = function(){ pdfLib = null; rej(new Error('PDF-Anzeige nicht geladen')); };
+      document.head.appendChild(sc);
+    });
+    return pdfLib;
+  }
+  function showPdf(v, blob){
+    var box = v.pages;
+    loadPdfJs().then(function(lib){
+      return blob.arrayBuffer().then(function(buf){ return lib.getDocument({data: buf}).promise; });
+    }).then(function(doc){
+      if (viewer !== v) return doc.destroy();
+      box.textContent = '';
+      var width = Math.min(box.clientWidth || window.innerWidth - 32, 900), ratio = Math.min(window.devicePixelRatio || 1, 2);
+      var chain = Promise.resolve();
+      for (var p = 1; p <= doc.numPages; p++) (function(p){
+        chain = chain.then(function(){
+          if (viewer !== v) return;
+          return doc.getPage(p).then(function(page){
+            var vp = page.getViewport({scale: width / page.getViewport({scale: 1}).width * ratio});
+            var c = document.createElement('canvas');
+            c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+            box.appendChild(c);
+            return page.render({canvasContext: c.getContext('2d'), viewport: vp}).promise;
+          });
+        });
+      })(p);
+      return chain;
+    }).catch(function(e){
+      box.textContent = '';
+      box.appendChild(h('p', {class:'pdfmsg', text:'Das PDF lässt sich hier nicht anzeigen (' + (e && e.message || 'Fehler') + '). Über „Speichern“ kannst du es mit einer anderen App öffnen.'}));
+    });
+  }
+
   function download(url, name){
     var link = h('a', {href: url, download: name});
     document.body.appendChild(link); link.click(); link.remove();
@@ -445,13 +488,13 @@
     });
 
     if (mode === 'groups') root.appendChild(groupAdd(l));
-    if (!mode) root.appendChild(h('button', {type:'button', class:'fab', 'aria-label':'Eintrag hinzufügen', text:'+',
+    if (!mode && !viewer) root.appendChild(h('button', {type:'button', class:'fab', 'aria-label':'Eintrag hinzufügen', text:'+',
       onclick: function(){ openAdd(''); }}));
     if (adding !== null) root.appendChild(addSheet(l));
     root.appendChild(h('div', {class:'status', role:'status', text: status}));
     root.appendChild(h('div', {class:'status', text: 'Version ' + APP_VERSION}));
-    if (viewer) root.appendChild(h('div', {class:'viewer', role:'dialog', 'aria-label': viewer.name}, [
-      h('img', {src: viewer.url, alt: viewer.name}),
+    if (viewer) root.appendChild(h('div', {class:'viewer' + (viewer.pages ? ' pdf' : ''), role:'dialog', 'aria-label': viewer.name}, [
+      viewer.pages || h('img', {src: viewer.url, alt: viewer.name}),
       h('div', {class:'vbar'}, [h('span', {text: viewer.name}),
         h('button', {type:'button', text:'Speichern', onclick: function(){ download(viewer.url, viewer.name); }}),
         h('button', {type:'button', text:'Schließen', onclick: function(){ try { history.back(); } catch(e){ closeViewer(); } }})])]));

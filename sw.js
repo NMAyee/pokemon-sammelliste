@@ -1,6 +1,6 @@
-// Offline cache: app files cache-first (bump VERSION on every release), fonts and Firebase SDK cached on first use.
+// Offline cache: app files cache-first (bump VERSION on every release); fonts, Firebase SDK and lib/ (PDF.js) cached on first use.
 // Firestore / auth traffic is not touched.
-var VERSION = 'v9';
+var VERSION = 'v10';
 var FILES = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'nika-192.png', 'nika-512.png'];
 var RUNTIME = /^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|www\.gstatic\.com\/firebasejs\/)/;
 
@@ -18,7 +18,7 @@ self.addEventListener('fetch', function(e){
   if (url.indexOf(self.registration.scope) !== 0 && !RUNTIME.test(url)) return;
   e.respondWith(caches.match(e.request, {ignoreSearch: url.indexOf(self.registration.scope) === 0}).then(function(hit){
     return hit || fetch(e.request).then(function(res){
-      if (res.ok && RUNTIME.test(url)){
+      if (res.ok && (RUNTIME.test(url) || url.indexOf(self.registration.scope + 'lib/') === 0)){
         var copy = res.clone();
         caches.open(VERSION).then(function(c){ c.put(e.request, copy); });
       }

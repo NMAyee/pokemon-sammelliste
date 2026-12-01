@@ -28,7 +28,7 @@
 [hidden]{display:none!important}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.4 "Nunito Sans",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-tap-highlight-color:transparent}
-#root{max-width:640px;margin:0 auto;padding:0 16px 48px}
+#root{max-width:640px;margin:0 auto;padding:0 16px 104px}
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:16px 12px;display:grid;gap:10px}
 .titlerow{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .titlerow h1{min-width:0}
@@ -168,6 +168,16 @@ div.add button.ghost.armed{background:var(--accent);color:#fff;border-color:var(
 .viewer .vbar{display:flex;align-items:center;gap:8px;width:100%;max-width:640px;margin-top:12px;color:#fff}
 .viewer .vbar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
 .viewer button{flex:none;font:700 14px "Nunito Sans",system-ui,sans-serif;padding:9px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;cursor:pointer}
+.modebar{font-size:13px;font-weight:800;color:var(--accent)}
+.gright{display:flex;align-items:center;gap:10px}
+.gadd{flex:none;width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--accent);font:700 18px/1 system-ui,sans-serif;letter-spacing:0;cursor:pointer}
+.fab{position:fixed;right:max(16px,calc(50% - 304px));bottom:calc(env(safe-area-inset-bottom,0px) + 20px);z-index:10;width:58px;height:58px;border-radius:50%;border:0;background:var(--accent);color:#fff;font:400 32px/1 system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.28);cursor:pointer}
+.backdrop{position:fixed;inset:0;z-index:15;background:rgba(10,12,16,.45)}
+.addsheet{position:fixed;left:0;right:0;bottom:0;z-index:16;max-width:640px;margin:0 auto;background:var(--bg);border-radius:16px 16px 0 0;padding:12px 12px calc(env(safe-area-inset-bottom,0px) + 12px);box-shadow:0 -8px 24px rgba(0,0,0,.25)}
+.addsheet form.add{margin-top:0}
+.sheethead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+form.add .sheethead button.ghost{padding:6px 12px;font-size:13px}
+form.add.row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
 </style>
 </head>
 <body>

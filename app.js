@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 8;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 9;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -34,7 +34,8 @@
 
   var $ = function(id){ return document.getElementById(id); };
   var filter = lsGet(KEY + ':filter') || 'all';
-  var editing = false, openId = null, status = '', showLists = false, confirmKey = null, pendingRender = false;
+  // mode: '' = normal, 'items' | 'groups' | 'list' | 'backup' = one edit area; adding = add sheet open (group id or '').
+  var mode = '', menuOpen = false, adding = null, addGroup = null, openId = null, status = '', showLists = false, confirmKey = null, pendingRender = false;
   var collapsed = parse(lsGet(KEY + ':collapsed')) || {}, linkFor = null, viewer = null;
 
   // Shared lists: Firestore doc lists/<sid> = {t, groups, items: {<itemId>: {g,n,note,p,d,o}}}; a list with
@@ -342,7 +343,7 @@
     var sp = /^#space-([a-z0-9]{20,40})$/.exec(location.hash);
     if (sp){
       try { history.replaceState(null, '', location.pathname); } catch(e){}
-      data.space = sp[1]; showLists = true; editing = false;
+      data.space = sp[1]; showLists = true; mode = '';
       return changed('Wird verbunden …');
     }
     var m = /^#join-([a-z0-9]{20,40})$/.exec(location.hash);
@@ -354,7 +355,7 @@
       l = {id: uid('l'), t: 'Geteilte Liste wird geladen …', groups: [], items: [], shared: m[1], joining: true};
       data.lists.push(l);
     }
-    data.current = l.id; showLists = false; editing = false;
+    data.current = l.id; showLists = false; mode = '';
     changed();
   }
 
@@ -400,8 +401,10 @@
     var title = h('h1', null, [h('button', {class:'listbtn', type:'button', 'aria-expanded': String(showLists),
       'aria-label': 'Liste wechseln, aktuell ' + l.t, onclick: function(){ showLists = !showLists; render(); }},
       [h('span', {class:'lt', text: l.t}), h('span', {class:'caret', 'aria-hidden':'true', text: showLists ? '▴' : '▾'})])]);
-    var editBtn = h('button', {class:'editbtn', type:'button', 'aria-pressed': String(editing),
-      text: editing ? 'Fertig' : 'Bearbeiten', onclick: function(){ editing = !editing; openId = null; confirmKey = null; status = ''; render(); }});
+    var editBtn = mode
+      ? h('button', {class:'editbtn', type:'button', 'aria-pressed':'true', text:'Fertig', onclick: function(){ setMode(''); }})
+      : h('button', {class:'editbtn', type:'button', 'aria-expanded': String(menuOpen), text:'Bearbeiten',
+          onclick: function(){ menuOpen = !menuOpen; showLists = false; render(); }});
     var bar = h('div', {class:'bar'}, [h('i')]);
     bar.firstChild.style.width = (items.length ? done / items.length * 100 : 0) + '%';
     var cnt = h('div', {class:'count'});
@@ -418,25 +421,33 @@
 
     root.appendChild(h('header', {class:'top'}, [
       h('div', {class:'titlerow'}, [title, editBtn]),
+      mode ? h('div', {class:'modebar', text: MODES[mode]}) : null,
       cnt, bar, h('div', {class:'meta'}, [chips, budget]),
       l.shared ? h('div', {class:'sync', text: syncInfo[l.shared] || (fb ? 'Geteilt' : 'Geteilt · verbindet …')}) : null
     ]));
     if (showLists) root.appendChild(listSheet(l));
-    if (editing) root.appendChild(listSettings(l));
+    if (menuOpen) root.appendChild(editMenu());
+    if (mode === 'list') root.appendChild(listSettings(l));
+    if (mode === 'backup') root.appendChild(backup());
 
-    l.groups.forEach(function(g){
+    if (mode !== 'list' && mode !== 'backup') l.groups.forEach(function(g){
       var all = items.filter(function(i){ return i.g === g.id; });
       var shown = all.filter(function(i){ return filter === 'all' || (filter === 'done') === !!i.d; });
       var list = h('div', {class:'list'});
       shown.forEach(function(i){ list.appendChild(row(l, i)); });
       if (!shown.length) list.appendChild(h('div', {class:'empty', text: !all.length ? 'Noch keine Einträge.' :
         filter === 'done' ? 'Noch nichts erledigt.' : 'Alles erledigt.'}));
-      var closed = !editing && !!collapsed[l.id + '/' + g.id];
-      root.appendChild(h('section', null, editing ? [groupHead(l, g, all.length), attEditor(l, g), list]
+      var closed = !mode && !!collapsed[l.id + '/' + g.id];
+      root.appendChild(h('section', null,
+        mode === 'groups' ? [groupHead(l, g, all.length), attEditor(l, g)]
+        : mode === 'items' ? [plainTitle(g, all), list]
         : [groupTitle(l, g, all, closed), closed ? null : attRow(g), closed ? null : list]));
     });
 
-    if (editing){ root.appendChild(addForm(l)); root.appendChild(backup()); }
+    if (mode === 'groups') root.appendChild(groupAdd(l));
+    if (!mode) root.appendChild(h('button', {type:'button', class:'fab', 'aria-label':'Eintrag hinzufügen', text:'+',
+      onclick: function(){ openAdd(''); }}));
+    if (adding !== null) root.appendChild(addSheet(l));
     root.appendChild(h('div', {class:'status', role:'status', text: status}));
     root.appendChild(h('div', {class:'status', text: 'Version ' + APP_VERSION}));
     if (viewer) root.appendChild(h('div', {class:'viewer', role:'dialog', 'aria-label': viewer.name}, [
@@ -446,14 +457,49 @@
         h('button', {type:'button', text:'Schließen', onclick: function(){ try { history.back(); } catch(e){ closeViewer(); } }})])]));
   }
 
+  var MODES = {items: 'Einträge ändern oder löschen', groups: 'Gruppen & Anhänge', list: 'Liste & Teilen', backup: 'Backup'};
+  function setMode(m){
+    mode = m; menuOpen = false; showLists = false; openId = null; confirmKey = null; linkFor = null; status = '';
+    render(); window.scrollTo(0, 0);
+  }
+  function editMenu(){
+    return h('div', {class:'sheet'}, Object.keys(MODES).map(function(m){
+      return h('button', {type:'button', class:'lrow', onclick: function(){ setMode(m); }}, [h('b', {text: MODES[m]}), h('span', {text:'›'})]);
+    }));
+  }
+
+  function openAdd(gid){
+    adding = gid; status = ''; render();
+    var n = $('add-name'); if (n) n.focus();
+  }
+  function addSheet(l){
+    return h('div', null, [
+      h('div', {class:'backdrop', onclick: function(){ adding = null; render(); }}),
+      h('div', {class:'addsheet', role:'dialog', 'aria-label':'Eintrag hinzufügen'}, [addForm(l)])]);
+  }
+
+  function plainTitle(g, all){
+    return h('h2', null, [h('span', {text: g.t}), h('span', {text: all.filter(function(i){ return i.d; }).length + '/' + all.length})]);
+  }
+
+  function groupAdd(l){
+    var gname = h('input', {id:'new-group', placeholder:'Neue Gruppe', 'aria-label':'Name der neuen Gruppe', maxlength:'60'});
+    return h('form', {class:'add row', onsubmit: function(e){
+      e.preventDefault();
+      var t = gname.value.trim(); if (!t) return;
+      l.groups.push({id: uid('g'), t: t}); push(l, {groups: groupsDoc(l)}); changed('Gruppe hinzugefügt');
+    }}, [gname, h('button', {type:'submit', text:'Gruppe hinzufügen'})]);
+  }
+
   function groupTitle(l, g, all, closed){
     var key = l.id + '/' + g.id, n = (g.att || []).length;
     var toggle = h('button', {type:'button', class:'gtoggle', 'aria-expanded': String(!closed), onclick: function(){
       if (closed) delete collapsed[key]; else collapsed[key] = true;
       lsSet(KEY + ':collapsed', JSON.stringify(collapsed)); render();
     }}, [h('span', {class:'caret', 'aria-hidden':'true', text: closed ? '▸' : '▾'}), h('span', {text: g.t})]);
-    return h('h2', null, [toggle, h('span', {text: (closed && n ? n + (n === 1 ? ' Anhang · ' : ' Anhänge · ') : '') +
-      all.filter(function(i){ return i.d; }).length + '/' + all.length})]);
+    return h('h2', null, [toggle, h('span', {class:'gright'}, [
+      h('span', {text: (closed && n ? n + (n === 1 ? ' Anhang · ' : ' Anhänge · ') : '') + all.filter(function(i){ return i.d; }).length + '/' + all.length}),
+      h('button', {type:'button', class:'gadd', 'aria-label':'Eintrag in ' + g.t + ' hinzufügen', text:'+', onclick: function(){ openAdd(g.id); }})])]);
   }
 
   function attChip(a){
@@ -516,7 +562,7 @@
       e.preventDefault();
       var t = name.value.trim(); if (!t) return;
       var nl = blankList(t);
-      data.lists.push(nl); data.current = nl.id; showLists = false; editing = true;
+      data.lists.push(nl); data.current = nl.id; showLists = false; mode = ''; adding = '';
       changed('Liste angelegt – jetzt Einträge hinzufügen');
     }}, [name, h('button', {type:'submit', text:'Anlegen'})]), spaceBox()]));
   }
@@ -547,21 +593,15 @@
   }
 
   function listSettings(l){
-    var gname = h('input', {id:'new-group', placeholder:'Neue Gruppe', 'aria-label':'Name der neuen Gruppe', maxlength:'60'});
     return h('div', {class:'add'}, [
-      h('h3', {text:'Liste'}),
+      h('h3', {text:'Name'}),
       h('input', {id:'list-name', 'aria-label':'Name der Liste', value: l.t, maxlength:'60', onchange: function(e){
         var t = e.target.value.trim(); if (t){ l.t = t; push(l, {t: t}); changed(); } }}),
-      h('form', {class:'row', onsubmit: function(e){
-        e.preventDefault();
-        var t = gname.value.trim(); if (!t) return;
-        l.groups.push({id: uid('g'), t: t}); push(l, {groups: groupsDoc(l)}); changed();
-      }}, [gname, h('button', {type:'submit', class:'ghost', text:'Gruppe hinzufügen'})]),
       shareBox(l),
       confirmBtn('list', 'Liste löschen', l.shared ? 'Nur auf diesem Handy löschen?' : 'Liste „' + l.t + '“ wirklich löschen?', 'danger', function(){
         data.lists = data.lists.filter(function(x){ return x !== l; });
         if (l.shared) hide(l.shared);
-        editing = false; changed('Liste gelöscht');
+        mode = ''; changed('Liste gelöscht');
       })
     ]);
   }
@@ -579,13 +619,13 @@
   }
 
   function row(l, i){
-    if (editing && openId === i.id) return editForm(l, i);
+    if (mode === 'items' && openId === i.id) return editForm(l, i);
     var cb = h('input', {type:'checkbox', id:'c-' + i.id, checked: i.d,
       'aria-label': i.n, onchange: function(){ i.d = cb.checked; var p = {}; p['items.' + i.id + '.d'] = i.d; push(l, p); changed(); }});
     var txt = h('div', {class:'txt'}, [h('div', {class:'name', text: i.n}), i.note ? h('div', {class:'note', text: i.note}) : null]);
     var kids = [cb, txt];
     if (typeof i.p === 'number') kids.push(h('span', {class:'price', text: euro(i.p)}));
-    if (editing){
+    if (mode === 'items'){
       kids.push(h('button', {class:'chg', type:'button', 'aria-label': i.n + ' ändern', text:'Ändern',
         onclick: function(e){ e.preventDefault(); openId = i.id; render(); }}));
       kids.push(h('button', {class:'del', type:'button', 'aria-label': i.n + ' entfernen', text:'×',
@@ -595,14 +635,14 @@
     return h('label', {class:'item' + (i.d ? ' done' : ''), for: 'c-' + i.id}, kids);
   }
 
-  function fields(l, i, prefix){
+  function fields(l, i, prefix, preG){
     return {
       name: h('input', {id: prefix + '-name', 'aria-label':'Titel', placeholder:'Titel', value: i ? i.n : null, required:true, maxlength:'120'}),
       note: h('input', {id: prefix + '-note', 'aria-label':'Notiz', placeholder:'Notiz (optional)', value: i ? i.note || '' : null, maxlength:'160'}),
       price: h('input', {id: prefix + '-price', 'aria-label':'Preis in €', type:'number', inputmode:'decimal', min:'0', step:'0.01',
         placeholder:'Preis € (optional)', value: i && typeof i.p === 'number' ? String(i.p) : null}),
       grp: h('select', {id: prefix + '-group', 'aria-label':'Gruppe'}, l.groups.map(function(g){
-        return h('option', {value:g.id, text:g.t, selected: !!i && g.id === i.g}); }))
+        return h('option', {value:g.id, text:g.t, selected: i ? g.id === i.g : g.id === preG}); }))
     };
   }
   function read(l, f){
@@ -626,15 +666,20 @@
   }
 
   function addForm(l){
-    var f = fields(l, null, 'add');
+    var f = fields(l, null, 'add', adding || addGroup);
     return h('form', {class:'add', onsubmit: function(e){
       e.preventDefault();
       var v = read(l, f); if (!v) return;
       var ni = {id: uid('i'), g:v.g, n:v.n, note:v.note, p:v.p, d:false, o: Date.now()};
       l.items.push(ni); pushItem(l, ni);
-      changed();
+      adding = addGroup = v.g;
+      if (collapsed[l.id + '/' + v.g]){ delete collapsed[l.id + '/' + v.g]; lsSet(KEY + ':collapsed', JSON.stringify(collapsed)); }
+      changed('„' + v.n + '“ hinzugefügt');
       var again = $('add-name'); if (again) again.focus();
-    }}, [h('h3', {text:'Eintrag hinzufügen'}), f.name, f.note, h('div', {class:'row'}, [f.grp, f.price]), h('button', {type:'submit', text:'Hinzufügen'})]);
+    }}, [h('div', {class:'sheethead'}, [h('h3', {text:'Eintrag hinzufügen'}),
+        h('button', {type:'button', class:'ghost', text:'Schließen', onclick: function(){ adding = null; render(); }})]),
+      f.name, f.note, h('div', {class:'row'}, [f.grp, f.price]), h('button', {type:'submit', text:'Hinzufügen'}),
+      status ? h('p', {class:'hint', text: status}) : null]);
   }
 
   // Backup: all lists live only on this phone, so offer copy / paste of the JSON.
@@ -654,10 +699,10 @@
         }}),
         h('button', {type:'button', text:'Backup laden', onclick: function(){
           var s = parse(ta.value);
-          if (validData(s)){ data = s; editing = false; return changed('Backup geladen'); }
+          if (validData(s)){ data = s; mode = ''; return changed('Backup geladen'); }
           if (validList(s)){
             var nl = {id: uid('l'), t: s.t || 'Importierte Liste', groups: s.groups, items: s.items};
-            data.lists.push(nl); data.current = nl.id; editing = false; return changed('Liste aus Backup hinzugefügt');
+            data.lists.push(nl); data.current = nl.id; mode = ''; return changed('Liste aus Backup hinzugefügt');
           }
           status = 'Das ist kein gültiges Backup – bitte den kompletten kopierten Text einfügen.'; render();
         }})])

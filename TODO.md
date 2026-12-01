@@ -19,5 +19,7 @@
 
 - [x] Gruppen ein-/ausklappen, Anhänge (Foto, Datei, Link) pro Gruppe (v8)
 
+- [x] Bearbeiten aufgeteilt: +-Knopf / Gruppen-+ zum Hinzufügen, Menü mit 4 Bereichen (v9)
+
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

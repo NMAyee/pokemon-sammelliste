@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 21;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 22;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -35,6 +35,7 @@
   var $ = function(id){ return document.getElementById(id); };
   var filter = lsGet(KEY + ':filter') || 'all';
   // mode: '' = normal, 'items' | 'groups' | 'list' | 'backup' = one edit area; adding = add sheet open (group id or '').
+  var billing = false;
   var mode = '', adding = null, addGroup = null, attFor = null, openId = null, status = '', showLists = false, confirmKey = null, pendingRender = false;
   var collapsed = parse(lsGet(KEY + ':collapsed')) || {}, linkFor = null, viewer = null;
 
@@ -416,6 +417,8 @@
       .sort(function(a, b){ return (a.o || 0) - (b.o || 0); });
     l.members = d.members || {};
     l.remember = !!d.remember;
+    l.log = d.log || {};
+    l.settled = d.settled || 0;
     l.catalog = d.catalog || {};
     delete l.joining;
     ensureMember(l);
@@ -433,7 +436,7 @@
     }).then(function(){
       var sid = randomId(24), items = {};
       l.items.forEach(function(i, ix){ if (typeof i.o !== 'number') i.o = ix; items[i.id] = itemDoc(i); });
-      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, remember: !!l.remember, catalog: l.catalog || {}, members: (function(){ var m = {}; m[fb.uid] = memberEntry(); return m; })(), created: fb.fs.serverTimestamp()})
+      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, log: l.log || {}, settled: l.settled || 0, remember: !!l.remember, catalog: l.catalog || {}, members: (function(){ var m = {}; m[fb.uid] = memberEntry(); return m; })(), created: fb.fs.serverTimestamp()})
         .then(function(){
           l.shared = sid;
           var p = {}; p['lists.' + sid] = {t: l.t}; spacePush(p);
@@ -498,6 +501,141 @@
     return out;
   }
   var costOpen = lsGet(KEY + ':costs') === '1';
+  // Expenses: after shopping the ticked items are billed into l.log[id] = {n, q, p, a (paid by), t}. Entries newer
+  // than l.settled count for the balance, split equally between the people involved (members, this phone, payers).
+  function money(x){ return (Math.round(x * 100) / 100).toLocaleString('de-AT', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' €'; }
+  function hasLog(l){ return !!Object.keys(l.log || {}).length; }
+  function logOpen(l){
+    var lg = l.log || {}, st = l.settled || 0;
+    return Object.keys(lg).map(function(k){ return {id: k, e: lg[k]}; })
+      .filter(function(x){ return (x.e.t || 0) > st; })
+      .sort(function(a, b){ return (b.e.t || 0) - (a.e.t || 0); });
+  }
+  function payerNames(l){
+    var seen = {}, out = [];
+    var add = function(n){ n = (n || '').trim(); if (n && !seen[n.toLowerCase()]){ seen[n.toLowerCase()] = 1; out.push(n); } };
+    add(data.nick);
+    Object.keys(l.members || {}).forEach(function(k){ add(l.members[k] && l.members[k].name); });
+    Object.keys(l.log || {}).forEach(function(k){ add(l.log[k].a); });
+    return out;
+  }
+  function normName(l, n){
+    n = (n || '').trim();
+    return payerNames(l).filter(function(x){ return x.toLowerCase() === n.toLowerCase(); })[0] || n;
+  }
+  function balance(l){
+    var ents = logOpen(l), paid = {}, total = 0, people = payerNames(l);
+    ents.forEach(function(x){
+      if (typeof x.e.p !== 'number') return;
+      var amt = x.e.p * (x.e.q || 1), k = (x.e.a || '').toLowerCase();
+      total += amt; paid[k] = (paid[k] || 0) + amt;
+    });
+    var share = people.length ? total / people.length : 0;
+    var rows = people.map(function(n){ var p = paid[n.toLowerCase()] || 0; return {n: n, paid: p, diff: p - share}; });
+    var debt = rows.filter(function(r){ return r.diff < -0.005; }).map(function(r){ return {n: r.n, v: -r.diff}; });
+    var cred = rows.filter(function(r){ return r.diff > 0.005; }).map(function(r){ return {n: r.n, v: r.diff}; });
+    var moves = [];
+    debt.forEach(function(d){
+      cred.forEach(function(c){
+        var v = Math.min(d.v, c.v);
+        if (v > 0.005){ moves.push({from: d.n, to: c.n, v: v}); d.v -= v; c.v -= v; }
+      });
+    });
+    return {ents: ents, total: total, share: share, rows: rows, moves: moves};
+  }
+
+  var expOpen = lsGet(KEY + ':expenses') === '1';
+  function expenseCard(l){
+    var b = balance(l);
+    var head = h('button', {type:'button', class:'costhead', 'aria-expanded': String(expOpen), onclick: function(){
+      expOpen = !expOpen; lsSet(KEY + ':expenses', expOpen ? '1' : '0'); render();
+    }}, [h('b', {text:'Ausgaben ' + money(b.total)}), h('span', {class:'caret', 'aria-hidden':'true', text: expOpen ? '▾' : '▸'})]);
+    var moveLines = b.moves.map(function(m){ return h('div', {class:'move'}, [h('b', {text: m.from}), document.createTextNode(' zahlt '),
+      h('b', {text: m.to}), document.createTextNode(' ' + money(m.v))]); });
+    if (!b.ents.length) return h('div', {class:'costs'}, [head, h('div', {class:'costline', text:'Seit der letzten Abrechnung keine Ausgaben.'})]);
+    if (!expOpen) return h('div', {class:'costs'}, [head, h('div', {class:'costline', text: b.rows.filter(function(r){ return r.paid; })
+      .map(function(r){ return r.n + ' ' + money(r.paid); }).join(' · ')})].concat(moveLines.length ? moveLines : [h('div', {class:'costline', text:'Alles ausgeglichen.'})]));
+    var rows = b.rows.map(function(r){
+      return h('tr', null, [h('th', {scope:'row', text: r.n}), h('td', {text: money(r.paid)}),
+        h('td', {class: r.diff > 0.005 ? 'plus' : r.diff < -0.005 ? 'minus' : '', text: (r.diff > 0.005 ? '+' : '') + money(r.diff)})]);
+    });
+    var byDay = {};
+    b.ents.forEach(function(x){ var d = new Date(x.e.t).toLocaleDateString('de-AT', {weekday:'short', day:'2-digit', month:'2-digit'}); (byDay[d] = byDay[d] || []).push(x); });
+    var hist = Object.keys(byDay).map(function(d){
+      return h('div', {class:'day'}, [h('div', {class:'dayhead', text: d})].concat(byDay[d].map(function(x){
+        var e = x.e, amt = typeof e.p === 'number' ? money(e.p * (e.q || 1)) : 'ohne Preis';
+        return h('div', {class:'entry'}, [h('span', {class:'en', text: ((e.q || 1) > 1 ? e.q + '× ' : '') + e.n}), h('span', {class:'ea', text: e.a || '?'}),
+          h('span', {class:'ev', text: amt}),
+          confirmBtn('log:' + x.id, '×', 'Löschen?', 'attdel', function(){
+            delete l.log[x.id]; var p = {}; p['log.' + x.id] = DEL; push(l, p); changed('Ausgabe gelöscht');
+          })]);
+      })));
+    });
+    return h('div', {class:'costs'}, [head,
+      h('div', {class:'costwrap'}, [h('table', null, [
+        h('thead', null, [h('tr', null, [h('th', {scope:'col', text:'Person'}), h('th', {scope:'col', text:'Bezahlt'}), h('th', {scope:'col', text:'Saldo'})])]),
+        h('tbody', null, rows)])]),
+      h('div', {class:'costline', text: b.rows.length > 1 ? 'Gleich geteilt: ' + money(b.share) + ' pro Person' : 'Mehr Personen? Teile die Liste oder trag beim Abrechnen andere Namen ein.'})]
+      .concat(moveLines, [h('div', {class:'hist'}, hist),
+        confirmBtn('settle', 'Abgerechnet – neu beginnen', 'Wirklich alles als ausgeglichen markieren?', 'clearbtn', function(){
+          l.settled = Date.now(); push(l, {settled: l.settled}); changed(); toast('Abgerechnet – neue Runde beginnt');
+        })]));
+  }
+
+  function billSheet(l){
+    var items = l.items.filter(function(i){ return i.d; });
+    if (!items.length){ billing = false; return null; }
+    var close = function(){ billing = false; render(); };
+    var people = h('datalist', {id:'bill-people'}, payerNames(l).map(function(n){ return h('option', {value: n}); }));
+    var payer = h('input', {id:'bill-payer', 'aria-label':'Bezahlt von', placeholder:'Name', value: data.lastPayer || data.nick || '',
+      list:'bill-people', autocomplete:'off', maxlength:'30'});
+    var sum = h('p', {class:'bsum'}), hint = h('p', {class:'hint autohint'});
+    var rows = items.map(function(i){
+      var c = (l.catalog || {})[catKey(i.n)], pre = typeof i.p === 'number' ? i.p : c && typeof c.p === 'number' ? c.p : null;
+      var r = {i: i,
+        q: h('input', {id:'bq-' + i.id, class:'bq', type:'number', inputmode:'numeric', min:'1', step:'1', value: String(qty(i)), 'aria-label':'Anzahl ' + i.n}),
+        p: h('input', {id:'bp-' + i.id, class:'bp', type:'number', inputmode:'decimal', min:'0', step:'0.01', value: pre !== null ? String(pre) : '',
+          placeholder:'€/Stück', 'aria-label':'Preis pro Stück ' + i.n}),
+        who: h('input', {id:'bw-' + i.id, class:'bw', placeholder:'wie oben', list:'bill-people', autocomplete:'off', maxlength:'30', 'aria-label':'Bezahlt von, nur ' + i.n})};
+      r.el = h('li', null, [h('div', {class:'bn', text: i.n}), h('div', {class:'brow'}, [r.q, r.p, r.who])]);
+      return r;
+    });
+    var upd = function(){
+      var t = rows.reduce(function(s, r){ var p = parseFloat(r.p.value), q = parseInt(r.q.value, 10) || 1; return s + (isNaN(p) ? 0 : p * q); }, 0);
+      sum.textContent = 'Summe ' + money(t);
+      return t;
+    };
+    rows.forEach(function(r){ r.p.addEventListener('input', upd); r.q.addEventListener('input', upd); });
+    upd();
+    return h('div', null, [
+      h('div', {class:'backdrop', onclick: close}),
+      h('div', {class:'addsheet', role:'dialog', 'aria-label':'Einkauf abrechnen'}, [
+        h('form', {class:'add bill', onsubmit: function(e){
+          e.preventDefault();
+          var who = normName(l, payer.value);
+          if (!who){ hint.textContent = 'Bitte eintragen, wer bezahlt hat.'; payer.focus(); return; }
+          var p = {}, now = Date.now(), total = upd();
+          l.log = l.log || {};
+          rows.forEach(function(r, ix){
+            var pr = parseFloat(r.p.value), id = uid('e');
+            var ent = {n: r.i.n, q: parseInt(r.q.value, 10) > 1 ? parseInt(r.q.value, 10) : 1, p: isNaN(pr) ? null : pr, a: normName(l, r.who.value) || who, t: now + ix};
+            l.log[id] = ent; p['log.' + id] = ent; p['items.' + r.i.id] = DEL;
+            if (!isNaN(pr)) remember(l, {n: r.i.n, p: pr, g: r.i.g}, true);
+          });
+          l.items = l.items.filter(function(i){ return !i.d; });
+          push(l, p);
+          data.lastPayer = who; billing = false;
+          changed(); toast('Einkauf gespeichert – ' + money(total) + ', bezahlt von ' + who);
+        }}, [
+          h('div', {class:'sheethead'}, [h('h3', {text:'Einkauf abrechnen'}), h('button', {type:'button', class:'ghost', text:'Schließen', onclick: close})]),
+          h('label', {class:'blabel', for:'bill-payer', text:'Bezahlt von'}), payer, people, hint,
+          h('div', {class:'brow bhead', 'aria-hidden':'true'}, [h('span', {text:'Anzahl'}), h('span', {text:'€ pro Stück'}), h('span', {text:'Bezahlt von'})]),
+          h('ul', {class:'blist'}, rows.map(function(r){ return r.el; })),
+          sum,
+          h('p', {class:'hint', text:'Preise pro Stück eintragen. Die Einträge wandern danach in die Ausgaben und verschwinden von der Liste.'}),
+          h('button', {type:'submit', text:'Speichern'})])])]);
+  }
+
   function costCard(l){
     var per = {}, any = false;
     l.items.forEach(function(i){
@@ -572,7 +710,7 @@
         data.nick ? null : h('button', {type:'button', class:'nicklink', text:'Deinen Namen festlegen', onclick: function(){ setMode('list'); }})]) : null
     ]));
     if (showLists) root.appendChild(listSheet(l));
-    if (!mode){ var cc = costCard(l); if (cc) root.appendChild(cc); }
+    if (!mode){ var cc = hasLog(l) ? expenseCard(l) : costCard(l); if (cc) root.appendChild(cc); }
     if (mode === 'list') root.appendChild(listSettings(l));
     if (mode === 'backup') root.appendChild(backup());
 
@@ -593,7 +731,9 @@
 
     if (mode === 'groups') root.appendChild(groupAdd(l));
     if (!mode){ var often = oftenSection(l); if (often) root.appendChild(often); }
-    if (!mode && done) root.appendChild(h('div', {class:'clearrow'}, [confirmBtn('clear', 'Erledigte entfernen (' + done + ')',
+    if (!mode && done) root.appendChild(h('div', {class:'clearrow'}, [
+      h('button', {type:'button', class:'billbtn', text:'Einkauf abrechnen (' + done + ')', onclick: function(){ billing = true; status = ''; render(); }}),
+      confirmBtn('clear', 'Erledigte entfernen (' + done + ')',
       done + (done === 1 ? ' Eintrag' : ' Einträge') + ' wirklich entfernen?', 'clearbtn', function(){
         var p = {};
         l.items.forEach(function(i){ if (i.d) p['items.' + i.id] = DEL; });
@@ -604,6 +744,7 @@
       onclick: function(){ openAdd(''); }}));
     if (adding !== null) root.appendChild(addSheet(l));
     if (attFor !== null) root.appendChild(attSheet(l));
+    if (billing){ var bs = billSheet(l); if (bs) root.appendChild(bs); }
     root.appendChild(h('div', {class:'status', role:'status', text: status}));
     root.appendChild(h('div', {class:'status', text: 'Version ' + APP_VERSION}));
     if (viewer) root.appendChild(h('div', {class:'viewer' + (viewer.pages ? ' pdf' : ''), role:'dialog', 'aria-label': viewer.name}, [

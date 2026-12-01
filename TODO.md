@@ -45,5 +45,7 @@
 
 - [x] Schnellauswahl im +-Fenster füllt nur das Formular; gleicher offener Eintrag erhöht die Anzahl (v21)
 
+- [x] Einkauf abrechnen (Preise + bezahlt von nach dem Einkauf), Ausgaben mit Ausgleich (v22)
+
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

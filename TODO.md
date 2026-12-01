@@ -33,5 +33,7 @@
 
 - [x] Bearbeiten startet in „Einträge“, Reiter für die vier Bereiche, Fertig-Knopf rot (v15)
 
+- [x] Gemerkte Einträge: Preis ändern, mit + übernehmen (v16)
+
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

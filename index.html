@@ -216,6 +216,11 @@ form.add.row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:cen
 .tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:3px;background:var(--surface);border:1px solid var(--line);border-radius:10px}
 .tab{flex:1 0 auto;border:0;background:none;color:var(--muted);font:700 13px "Nunito Sans",system-ui,sans-serif;padding:8px 10px;border-radius:7px;white-space:nowrap;cursor:pointer}
 .tab[aria-selected="true"]{background:var(--accent);color:#fff}
+.catalog li .cn{flex:1;min-width:0;overflow-wrap:anywhere}
+.catalog .cpin{flex:none;width:84px;font:inherit;font-size:14px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);text-align:right}
+.catalog .attdel{width:auto;padding:0 6px;background:none;border:0;color:var(--accent);font:700 16px/1 system-ui,sans-serif}
+.catalog .attdel.armed{font:700 12px "Nunito Sans",system-ui,sans-serif}
+.catalog .take{flex:none;width:32px;height:32px;padding:0;border-radius:8px;border:0;background:var(--accent);color:#fff;font:700 18px/1 system-ui,sans-serif;cursor:pointer}
 </style>
 </head>
 <body>

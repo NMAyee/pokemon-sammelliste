@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 15;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 16;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -756,6 +756,18 @@
     ]);
   }
 
+  // One tap adds a remembered entry; if it is already open in the list, its quantity goes up by one.
+  var catOpen = false;
+  function takeOver(l, c){
+    var ex = l.items.filter(function(i){ return !i.d && i.n.toLowerCase() === c.n.toLowerCase(); })[0];
+    if (ex){ ex.q = qty(ex) + 1; pushItem(l, ex); return changed('„' + c.n + '“: jetzt ' + ex.q + ' Stück'); }
+    var g = l.groups.filter(function(x){ return x.id === addGroup; })[0] || l.groups[0];
+    if (!g){ g = {id: uid('g'), t: 'Allgemein'}; l.groups.push(g); push(l, {groups: groupsDoc(l)}); }
+    var ni = {id: uid('i'), g: g.id, n: c.n, note: '', p: c.p, d: false, o: Date.now(), a: '', q: 1};
+    l.items.push(ni); pushItem(l, ni);
+    changed('„' + c.n + '“ hinzugefügt');
+  }
+
   function rememberBox(l){
     var on = !!l.remember, cat = l.catalog || {}, keys = Object.keys(cat).sort(function(a, b){ return cat[a].n.localeCompare(cat[b].n, 'de'); });
     var box = [h('label', {class:'toggle', for:'remember'}, [
@@ -764,9 +776,17 @@
         changed(l.remember ? 'Einträge werden gemerkt' : 'Einträge werden nicht mehr gemerkt');
       }}),
       h('span', null, [h('b', {text:'Einträge merken'}), h('small', {text:'Bekannte Einträge werden beim Tippen vorgeschlagen, der Preis wird übernommen.'})])])];
-    if (on && keys.length) box.push(h('details', {class:'catalog'}, [h('summary', {text:'Gemerkte Einträge (' + keys.length + ')'}),
+    if (on && keys.length) box.push(h('details', {class:'catalog', open: catOpen, ontoggle: function(e){ catOpen = e.target.open; }},
+      [h('summary', {text:'Gemerkte Einträge (' + keys.length + ')'}),
       h('ul', null, keys.map(function(k){
-        return h('li', null, [h('span', {text: cat[k].n}), h('span', {class:'cp', text: euro(cat[k].p)}),
+        var c = cat[k];
+        return h('li', null, [h('span', {class:'cn', text: c.n}),
+          h('input', {id:'cp-' + k, class:'cpin', type:'number', inputmode:'decimal', min:'0', step:'0.01', value: String(c.p),
+            'aria-label':'Preis pro Stück für ' + c.n, onchange: function(e){
+              var v = parseFloat(e.target.value); if (isNaN(v)) return;
+              c.p = v; var p = {}; p['catalog.' + k] = {n: c.n, p: v}; push(l, p); changed('Preis von „' + c.n + '“ gespeichert');
+            }}),
+          h('button', {type:'button', class:'take', 'aria-label': c.n + ' in die Liste übernehmen', text:'+', onclick: function(){ takeOver(l, c); }}),
           confirmBtn('cat:' + k, '×', 'Vergessen?', 'attdel', function(){
             delete l.catalog[k]; var p = {}; p['catalog.' + k] = DEL; push(l, p); changed();
           })]);

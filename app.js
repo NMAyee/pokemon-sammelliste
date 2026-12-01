@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 22;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 23;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -302,7 +302,10 @@
     if (!viewer) return;
     URL.revokeObjectURL(viewer.url); viewer = null; render();
   }
-  window.addEventListener('popstate', closeViewer);
+  window.addEventListener('popstate', function(){
+    if (viewer) return closeViewer();
+    if (picker){ picker = false; detail = null; pickQ = ''; render(); }
+  });
 
   function initFirebase(){
     if (fbLoading) return fbLoading;
@@ -582,6 +585,120 @@
         })]));
   }
 
+  // Tile picker (big +): tiles = remembered entries (most used first) plus entries on the list, by group.
+  // Tap puts an entry on the list or takes it off again; a long press opens its details.
+  var picker = false, pickQ = '', detail = null, pickScroll = 0;
+  function openPicker(){
+    picker = true; pickQ = ''; detail = null; status = '';
+    try { history.pushState({picker: 1}, ''); } catch(e){}
+    render();
+  }
+  function closePicker(){ try { history.back(); } catch(e){ picker = false; render(); } }
+  function pickEntries(l){
+    var map = {}, out = [];
+    var put = function(n, g, p){
+      var k = (n || '').trim().toLowerCase(); if (!k) return;
+      if (!map[k]){ map[k] = {n: n.trim(), g: g, p: typeof p === 'number' ? p : null}; out.push(map[k]); }
+    };
+    catSorted(l).forEach(function(c){ put(c.n, c.g, c.p); });
+    l.items.forEach(function(i){ if (!i.d) put(i.n, i.g, i.p); });
+    return out;
+  }
+  function groupFor(l, gid){
+    var g = l.groups.filter(function(x){ return x.id === gid; })[0] || l.groups.filter(function(x){ return x.id === addGroup; })[0] || l.groups[0];
+    if (!g){ g = {id: uid('g'), t: 'Allgemein'}; l.groups.push(g); push(l, {groups: groupsDoc(l)}); }
+    return g;
+  }
+  function togglePick(l, e){
+    var ex = openItem(l, e.n);
+    if (ex){
+      l.items = l.items.filter(function(x){ return x !== ex; });
+      var p = {}; p['items.' + ex.id] = DEL; push(l, p);
+      return changed();
+    }
+    var g = groupFor(l, e.g);
+    var ni = {id: uid('i'), g: g.id, n: e.n, note: '', p: typeof e.p === 'number' ? e.p : null, d: false, o: Date.now(), a: '', q: 1};
+    l.items.push(ni); pushItem(l, ni);
+    remember(l, {n: e.n, p: e.p, g: g.id});
+    if (collapsed[l.id + '/' + g.id]){ delete collapsed[l.id + '/' + g.id]; lsSet(KEY + ':collapsed', JSON.stringify(collapsed)); }
+    changed();
+  }
+  function tile(l, e, isNew){
+    var ex = isNew ? null : openItem(l, e.n), long = false, timer = null;
+    var stop = function(){ clearTimeout(timer); };
+    var holdOpen = function(){ long = true; detail = {n: e.n, g: e.g}; render(); };
+    return h('button', {type:'button', class:'tile' + (ex ? ' on' : '') + (isNew ? ' new' : ''), 'aria-pressed': String(!!ex),
+      'aria-label': (isNew ? 'Neu: ' : '') + e.n + (ex ? ', auf der Liste' : ''),
+      onclick: function(){ if (long){ long = false; return; } if (isNew){ pickQ = ''; } togglePick(l, e); },
+      oncontextmenu: function(ev){ ev.preventDefault(); stop(); if (!long) holdOpen(); },
+      onpointerdown: function(){ long = false; stop(); timer = setTimeout(holdOpen, 550); },
+      onpointerup: stop, onpointerleave: stop, onpointercancel: stop},
+      [h('span', {class:'tl', 'aria-hidden':'true', text: isNew ? '+' : e.n.charAt(0).toUpperCase()}),
+       h('span', {class:'tn', text: isNew ? 'Neu: ' + e.n : e.n}),
+       ex && qty(ex) > 1 ? h('span', {class:'tq', text: qty(ex) + '×'}) : null]);
+  }
+  function pickerPage(l){
+    var body = h('div', {class:'pickbody'});
+    var fill = function(){
+      body.textContent = '';
+      var q = pickQ.trim().toLowerCase(), all = pickEntries(l);
+      var ents = all.filter(function(e){ return !q || e.n.toLowerCase().indexOf(q) >= 0; });
+      if (q && !all.some(function(e){ return e.n.toLowerCase() === q; }))
+        body.appendChild(h('div', {class:'tiles'}, [tile(l, {n: pickQ.trim(), g: addGroup, p: null}, true)]));
+      var ids = l.groups.map(function(g){ return g.id; });
+      l.groups.forEach(function(g, gi){
+        var es = ents.filter(function(e){ return (ids.indexOf(e.g) >= 0 ? e.g : ids[0]) === g.id; });
+        if (!es.length) return;
+        body.appendChild(h('h2', null, [h('span', {text: g.t}), h('span', {text: String(es.length)})]));
+        body.appendChild(h('div', {class:'tiles'}, es.map(function(e){ return tile(l, e); })));
+      });
+      if (!all.length && !q) body.appendChild(h('p', {class:'pickhint', text:'Noch keine Einträge – tippe oben einen Namen ein. Mit „Einträge merken“ (Bearbeiten → Liste) erscheinen hier alle bekannten Einträge.'}));
+    };
+    var search = h('input', {id:'pick-q', type:'search', placeholder:'Suchen oder neu …', 'aria-label':'Suchen oder neuen Eintrag', value: pickQ,
+      autocomplete:'off', enterkeyhint:'done', oninput: function(e){ pickQ = e.target.value; fill(); },
+      onkeydown: function(e){
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        var t = pickQ.trim(); if (!t) return;
+        var hit = pickEntries(l).filter(function(x){ return x.n.toLowerCase() === t.toLowerCase(); })[0];
+        pickQ = '';
+        togglePick(l, hit || {n: t, g: addGroup, p: null});
+        var s2 = $('pick-q'); if (s2) s2.focus();
+      }});
+    fill();
+    var onList = l.items.filter(function(i){ return !i.d; }).length;
+    return h('div', {class:'picker', role:'dialog', 'aria-label':'Eintrag wählen'}, [
+      h('div', {class:'pickhead'}, [h('div', null, [h('h3', {text:'Eintrag wählen'}), h('small', {text: l.t + ' · ' + onList + ' auf der Liste'})]),
+        h('button', {type:'button', class:'editbtn on', text:'✓ Fertig', onclick: closePicker})]),
+      search,
+      h('p', {class:'pickhelp', text:'Tippen = auf die Liste / wieder runter · lange drücken = Anzahl, Person, Notiz'}),
+      body]);
+  }
+  function detailSheet(l){
+    var ex = openItem(l, detail.n), f = fields(l, ex, 'd', groupFor(l, detail.g).id);
+    if (!ex) f.name.value = detail.n;
+    f.quick = null;
+    var close = function(){ detail = null; render(); };
+    return h('div', null, [
+      h('div', {class:'backdrop', onclick: close}),
+      h('div', {class:'addsheet', role:'dialog', 'aria-label':'Eintrag bearbeiten'}, [
+        h('form', {class:'add', onsubmit: function(e){
+          e.preventDefault();
+          var v = read(l, f); if (!v) return;
+          if (ex){ ex.n = v.n; ex.note = v.note; ex.p = v.p; ex.g = v.g; ex.a = v.a; ex.q = v.q; pushItem(l, ex); remember(l, v, true); }
+          else {
+            var ni = {id: uid('i'), g: v.g, n: v.n, note: v.note, p: v.p, d: false, o: Date.now(), a: v.a, q: v.q};
+            l.items.push(ni); pushItem(l, ni); remember(l, v);
+          }
+          detail = null; changed();
+        }}, [h('div', {class:'sheethead'}, [h('h3', {text: ex ? 'Auf der Liste' : 'Hinzufügen'}),
+            h('button', {type:'button', class:'ghost', text:'Schließen', onclick: close})])]
+          .concat(formBody(f), [h('div', {class:'row'}, [
+            ex ? h('button', {type:'button', class:'ghost', text:'Von der Liste nehmen', onclick: function(){ detail = null; togglePick(l, {n: ex.n}); }})
+               : h('button', {type:'button', class:'ghost', text:'Abbrechen', onclick: close}),
+            h('button', {type:'submit', text: ex ? 'Übernehmen' : 'Hinzufügen'})])]))])]);
+  }
+
   function billSheet(l){
     var items = l.items.filter(function(i){ return i.d; });
     if (!items.length){ billing = false; return null; }
@@ -675,6 +792,7 @@
     var root = $('root'), l = cur(), items = l.items, done = doneOf(l);
     var open = items.filter(function(i){ return !i.d && typeof i.p === 'number'; })
                     .reduce(function(s, i){ return s + cost(i); }, 0);
+    var pbOld = document.querySelector('.pickbody'); if (pbOld) pickScroll = pbOld.scrollTop;
     root.textContent = '';
     document.title = l.t + ' – Nika-Liste';
 
@@ -740,11 +858,13 @@
         l.items = l.items.filter(function(i){ return !i.d; });
         push(l, p); changed(); toast('Erledigte entfernt');
       })]));
-    if (!mode && !viewer) root.appendChild(h('button', {type:'button', class:'fab', 'aria-label':'Eintrag hinzufügen', text:'+',
-      onclick: function(){ openAdd(''); }}));
+    if (!mode && !viewer && !picker) root.appendChild(h('button', {type:'button', class:'fab', 'aria-label':'Eintrag hinzufügen', text:'+',
+      onclick: openPicker}));
     if (adding !== null) root.appendChild(addSheet(l));
     if (attFor !== null) root.appendChild(attSheet(l));
     if (billing){ var bs = billSheet(l); if (bs) root.appendChild(bs); }
+    if (picker){ var pp = pickerPage(l); root.appendChild(pp); pp.querySelector('.pickbody').scrollTop = pickScroll; }
+    if (picker && detail) root.appendChild(detailSheet(l));
     root.appendChild(h('div', {class:'status', role:'status', text: status}));
     root.appendChild(h('div', {class:'status', text: 'Version ' + APP_VERSION}));
     if (viewer) root.appendChild(h('div', {class:'viewer' + (viewer.pages ? ' pdf' : ''), role:'dialog', 'aria-label': viewer.name}, [
@@ -887,7 +1007,7 @@
       e.preventDefault();
       var t = name.value.trim(); if (!t) return;
       var nl = blankList(t);
-      data.lists.push(nl); data.current = nl.id; showLists = false; mode = ''; adding = '';
+      data.lists.push(nl); data.current = nl.id; showLists = false; mode = ''; picker = true; pickQ = '';
       changed('Liste angelegt – jetzt Einträge hinzufügen');
     }}, [name, h('button', {type:'submit', text:'Anlegen'})]), spaceBox()]));
   }

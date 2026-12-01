@@ -259,6 +259,24 @@ form.add.bill .brow input{padding:7px 8px;font-size:14px}
 .entry .ea{flex:none;color:var(--accent);font-weight:700}
 .entry .ev{flex:none;font-variant-numeric:tabular-nums}
 .costs .clearbtn{justify-self:center;margin-top:6px}
+.picker{position:fixed;inset:0;z-index:14;display:flex;flex-direction:column;background:var(--bg);padding:calc(env(safe-area-inset-top,0px) + 14px) 16px 0}
+.pickhead,.picker input[type="search"],.pickhelp,.pickbody{width:100%;max-width:640px;margin-left:auto;margin-right:auto}
+.pickhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pickhead h3{margin:0;font:700 22px/1.1 "Pixelify Sans","Courier New",monospace}
+.pickhead small{display:block;margin-top:2px;color:var(--muted);font:600 12px "Nunito Sans",system-ui,sans-serif}
+.picker input[type="search"]{margin-top:12px;font:inherit;font-size:16px;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.pickhelp{margin-top:6px;margin-bottom:6px;font-size:12px;color:var(--muted)}
+.pickbody{flex:1;overflow-y:auto;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 24px)}
+.pickbody h2{margin:10px 4px 8px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin-bottom:6px}
+.tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;aspect-ratio:1/.85;padding:8px 6px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+.tile .tl{font:700 26px/1 "Pixelify Sans","Courier New",monospace;color:var(--accent)}
+.tile .tn{font:700 13px/1.15 "Nunito Sans",system-ui,sans-serif;text-align:center;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tile.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.tile.on .tl{color:#fff}
+.tile .tq{position:absolute;top:6px;right:8px;font:800 12px "Nunito Sans",system-ui,sans-serif}
+.tile.new{border-style:dashed}
+.pickhint{margin:28px auto;max-width:36ch;text-align:center;font-size:13px;color:var(--muted)}
 </style>
 </head>
 <body>

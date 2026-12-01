@@ -47,5 +47,7 @@
 
 - [x] Einkauf abrechnen (Preise + bezahlt von nach dem Einkauf), Ausgaben mit Ausgleich (v22)
 
+- [x] Kachel-Seite für den großen +: Tippen = auf/von der Liste, lange drücken = Details (v23)
+
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

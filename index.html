@@ -210,7 +210,10 @@ form.add.row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:cen
 .toggle small{color:var(--muted);font-size:12px}
 .catalog summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--muted);padding:4px 0}
 .catalog ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px}
-.catalog li{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:8px;background:var(--bg);font-size:14px}
+.catalog li{display:grid;gap:6px;padding:8px 10px;border-radius:8px;background:var(--bg);font-size:14px}
+.catalog .ctop,.catalog .cbot{display:flex;align-items:center;gap:8px}
+.catalog .cc{flex:none;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.catalog .cgin{flex:1;min-width:0;font:inherit;font-size:14px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
 .catalog li span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
 .catalog .cp{flex:none;color:var(--muted);font-variant-numeric:tabular-nums}
 .tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:3px;background:var(--surface);border:1px solid var(--line);border-radius:10px}

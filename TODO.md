@@ -39,5 +39,7 @@
 
 - [x] Einkaufsmodus: alles merken, Schnellauswahl im +, „Öfter gekauft“, Erledigte ans Ende / entfernen (v18)
 
+- [x] Gemerkte Einträge als Verwaltung: Gruppe, Preis, x-mal gekauft, ohne + (v19)
+
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 18;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 19;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -829,7 +829,8 @@
   }
 
   function rememberBox(l){
-    var on = !!l.remember, cat = l.catalog || {}, keys = Object.keys(cat).sort(function(a, b){ return cat[a].n.localeCompare(cat[b].n, 'de'); });
+    var on = !!l.remember, cat = l.catalog || {}, keys = Object.keys(cat).sort(function(a, b){
+      return (cat[b].c || 0) - (cat[a].c || 0) || cat[a].n.localeCompare(cat[b].n, 'de'); });
     var box = [h('label', {class:'toggle', for:'remember'}, [
       h('input', {type:'checkbox', id:'remember', checked: on, onchange: function(e){
         l.remember = e.target.checked; push(l, {remember: l.remember});
@@ -845,18 +846,23 @@
     if (on && keys.length) box.push(h('details', {class:'catalog', open: catOpen, ontoggle: function(e){ catOpen = e.target.open; }},
       [h('summary', {text:'Gemerkte Einträge (' + keys.length + ')'}),
       h('ul', null, keys.map(function(k){
-        var c = cat[k];
-        return h('li', null, [h('span', {class:'cn', text: c.n}),
+        var c = cat[k], save = function(msg){ var p = {}; p['catalog.' + k] = c; push(l, p); changed(msg); };
+        return h('li', null, [
+          h('div', {class:'ctop'}, [h('span', {class:'cn', text: c.n}), h('span', {class:'cc', text: (c.c || 0) + '× gekauft'})]),
+          h('div', {class:'cbot'}, [
+          h('select', {id:'cg-' + k, class:'cgin', 'aria-label':'Gruppe für ' + c.n, onchange: function(e){
+            c.g = e.target.value; save('Gruppe von „' + c.n + '“ gespeichert'); }},
+            [h('option', {value:'', text:'Gruppe …', selected: !l.groups.some(function(g){ return g.id === c.g; })})].concat(
+            l.groups.map(function(g){ return h('option', {value: g.id, text: g.t, selected: g.id === c.g}); }))),
           h('input', {id:'cp-' + k, class:'cpin', type:'number', inputmode:'decimal', min:'0', step:'0.01', value: typeof c.p === 'number' ? String(c.p) : '', placeholder:'€',
             'aria-label':'Preis pro Stück für ' + c.n, onchange: function(e){
               var v = parseFloat(e.target.value);
-              c.p = isNaN(v) ? null : v; var p = {}; p['catalog.' + k] = c; push(l, p);
-              changed(c.p === null ? 'Preis von „' + c.n + '“ entfernt' : 'Preis von „' + c.n + '“ gespeichert');
+              c.p = isNaN(v) ? null : v;
+              save(c.p === null ? 'Preis von „' + c.n + '“ entfernt' : 'Preis von „' + c.n + '“ gespeichert');
             }}),
-          h('button', {type:'button', class:'take', 'aria-label': c.n + ' in die Liste übernehmen', text:'+', onclick: function(){ takeOver(l, c); }}),
           confirmBtn('cat:' + k, '×', 'Vergessen?', 'attdel', function(){
-            delete l.catalog[k]; var p = {}; p['catalog.' + k] = DEL; push(l, p); changed();
-          })]);
+            delete l.catalog[k]; var p = {}; p['catalog.' + k] = DEL; push(l, p); changed('„' + c.n + '“ vergessen');
+          })])]);
       }))]));
     return h('div', {class:'rememberbox'}, box);
   }

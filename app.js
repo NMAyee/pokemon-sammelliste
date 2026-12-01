@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 7;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 8;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -35,6 +35,7 @@
   var $ = function(id){ return document.getElementById(id); };
   var filter = lsGet(KEY + ':filter') || 'all';
   var editing = false, openId = null, status = '', showLists = false, confirmKey = null, pendingRender = false;
+  var collapsed = parse(lsGet(KEY + ':collapsed')) || {}, linkFor = null, viewer = null;
 
   // Shared lists: Firestore doc lists/<sid> = {t, groups, items: {<itemId>: {g,n,note,p,d,o}}}; a list with
   // l.shared = sid mirrors that doc. Anyone with the secret link may edit (rules: get/create/update only).
@@ -64,7 +65,144 @@
   function spaceLink(id){ return location.origin + location.pathname + '#space-' + id; }
   function hide(sid){ data.hidden = (data.hidden || []).concat([sid]); }
   function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0}; }
-  function groupsDoc(l){ return l.groups.map(function(g){ return {id: g.id, t: g.t}; }); }
+  function attDoc(a){
+    return a.kind === 'link' ? {id: a.id, kind: 'link', name: a.name, url: a.url}
+      : {id: a.id, kind: 'file', name: a.name, type: a.type || '', size: a.size || 0, n: a.n || 0};
+  }
+  function groupsDoc(l){ return l.groups.map(function(g){ return {id: g.id, t: g.t, att: (g.att || []).map(attDoc)}; }); }
+
+  // Attachments: g.att = [{id, kind: 'link', name, url} | {id, kind: 'file', name, type, size, n}]. File bytes live in
+  // IndexedDB on the phone; in shared lists also as base64 chunk docs lists/<id>-<k>, k < n (n = 0: not uploaded).
+  var CHUNK = 700000, MAX_FILE = 5 * 1024 * 1024, idbP = null;
+  function idb(){
+    if (!idbP) idbP = new Promise(function(res, rej){
+      var r = indexedDB.open('nika-liste', 1);
+      r.onupgradeneeded = function(){ r.result.createObjectStore('files'); };
+      r.onsuccess = function(){ res(r.result); };
+      r.onerror = function(){ rej(r.error); };
+    });
+    return idbP;
+  }
+  function idbDo(mode, fn){
+    return idb().then(function(db){ return new Promise(function(res, rej){
+      var tx = db.transaction('files', mode), req = fn(tx.objectStore('files'));
+      tx.oncomplete = function(){ res(req.result); };
+      tx.onerror = function(){ rej(tx.error); };
+    }); });
+  }
+  function idbGet(k){ return idbDo('readonly', function(st){ return st.get(k); }).catch(function(){ return null; }); }
+  function idbPut(k, v){ return idbDo('readwrite', function(st){ return st.put(v, k); }); }
+  function idbDel(k){ return idbDo('readwrite', function(st){ return st.delete(k); }).catch(function(){}); }
+  function blobToB64(blob){
+    return new Promise(function(res, rej){
+      var r = new FileReader();
+      r.onload = function(){ res(String(r.result).split(',')[1] || ''); };
+      r.onerror = function(){ rej(r.error); };
+      r.readAsDataURL(blob);
+    });
+  }
+  function b64ToBlob(b64, type){
+    var bin = atob(b64), a = new Uint8Array(bin.length);
+    for (var k = 0; k < bin.length; k++) a[k] = bin.charCodeAt(k);
+    return new Blob([a], {type: type || 'application/octet-stream'});
+  }
+  function fileSize(n){ return n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1).replace('.', ',') + ' MB'; }
+  function safeUrl(u){ return /^https?:\/\//i.test(u || '') ? u : null; }
+
+  function uploadFile(a){
+    return Promise.all([initFirebase(), idbGet(a.id)]).then(function(r){
+      if (!r[1]) throw {code: 'Datei fehlt auf diesem Handy'};
+      return blobToB64(r[1]);
+    }).then(function(b64){
+      var fs = fb.fs, n = Math.max(1, Math.ceil(b64.length / CHUNK));
+      for (var k = 0; k < n; k++) fs.setDoc(fs.doc(fb.db, 'lists', a.id + '-' + k), {kind: 'chunk', b: b64.slice(k * CHUNK, (k + 1) * CHUNK)})
+        .catch(function(e){ status = 'Anhang nicht hochgeladen (' + (e.code || 'Fehler') + ').'; render(); });
+      a.n = n;
+    });
+  }
+  function blankChunks(a){
+    if (!a.n || !fb) return;
+    for (var k = 0; k < a.n; k++) fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', a.id + '-' + k), {kind: 'chunk', b: ''}).catch(function(){});
+  }
+  function dropFile(a){ if (a.kind === 'file'){ idbDel(a.id); blankChunks(a); } }
+
+  function fetchFile(a){
+    return idbGet(a.id).then(function(blob){
+      if (blob) return blob;
+      if (!a.n) throw {code: 'noch nicht hochgeladen'};
+      return initFirebase().then(function(){
+        var fs = fb.fs, g = [];
+        for (var k = 0; k < a.n; k++) g.push(fs.getDoc(fs.doc(fb.db, 'lists', a.id + '-' + k)));
+        return Promise.all(g);
+      }).then(function(snaps){
+        if (snaps.some(function(x){ return !x.exists() || !x.data().b; })) throw {code: 'noch nicht hochgeladen'};
+        var b = b64ToBlob(snaps.map(function(x){ return x.data().b; }).join(''), a.type);
+        idbPut(a.id, b).catch(function(){});
+        return b;
+      });
+    });
+  }
+
+  // Photos are scaled to 1600 px and saved as JPEG so they stay small in shared lists.
+  function prepare(file){
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type) || !window.createImageBitmap) return Promise.resolve(file);
+    return createImageBitmap(file).then(function(img){
+      var sc = Math.min(1, 1600 / Math.max(img.width, img.height));
+      if (sc === 1 && file.size < 600000) return file;
+      var c = document.createElement('canvas');
+      c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      return new Promise(function(res){ c.toBlob(function(b){ res(b || file); }, 'image/jpeg', 0.82); });
+    }).catch(function(){ return file; });
+  }
+
+  function addFile(l, g, file){
+    if (!file) return;
+    status = 'Anhang wird gespeichert …'; render();
+    prepare(file).then(function(blob){
+      if (blob.size > MAX_FILE) throw {code: 'größer als 5 MB'};
+      var a = {id: randomId(24), kind: 'file', name: file.name || 'Anhang', type: blob.type || file.type || 'application/octet-stream', size: blob.size};
+      return idbPut(a.id, blob).then(function(){ return l.shared ? uploadFile(a) : null; }).then(function(){
+        g.att = (g.att || []).concat([a]);
+        push(l, {groups: groupsDoc(l)});
+        changed('Anhang hinzugefügt');
+      });
+    }).catch(function(e){ status = 'Anhang nicht gespeichert (' + (e && (e.code || e.message) || 'Fehler') + ').'; render(); });
+  }
+
+  function addLink(l, g, url, name){
+    url = url.trim(); if (!url) return;
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    var a = {id: randomId(24), kind: 'link', name: name.trim() || url.replace(/^https?:\/\//i, '').split('/')[0], url: url};
+    g.att = (g.att || []).concat([a]); linkFor = null;
+    push(l, {groups: groupsDoc(l)});
+    changed('Link hinzugefügt');
+  }
+
+  function openAtt(a){
+    status = 'Anhang wird geladen …'; render();
+    fetchFile(a).then(function(blob){
+      status = '';
+      var url = URL.createObjectURL(blob);
+      if (/^image\//.test(a.type)){
+        viewer = {url: url, name: a.name};
+        try { history.pushState({viewer: 1}, ''); } catch(e){}
+        return render();
+      }
+      download(url, a.name);
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 60000);
+      render();
+    }, function(e){ status = 'Anhang nicht verfügbar (' + (e && e.code || 'Fehler') + ').'; render(); });
+  }
+  function download(url, name){
+    var link = h('a', {href: url, download: name});
+    document.body.appendChild(link); link.click(); link.remove();
+  }
+  function closeViewer(){
+    if (!viewer) return;
+    URL.revokeObjectURL(viewer.url); viewer = null; render();
+  }
+  window.addEventListener('popstate', closeViewer);
 
   function initFirebase(){
     if (fbLoading) return fbLoading;
@@ -185,6 +323,10 @@
   function shareList(l){
     status = 'Wird geteilt …'; render();
     initFirebase().then(function(){
+      var files = [];
+      l.groups.forEach(function(g){ (g.att || []).forEach(function(a){ if (a.kind === 'file' && !a.n) files.push(a); }); });
+      return Promise.all(files.map(function(a){ return uploadFile(a).catch(function(){}); }));
+    }).then(function(){
       var sid = randomId(24), items = {};
       l.items.forEach(function(i, ix){ if (typeof i.o !== 'number') i.o = ix; items[i.id] = itemDoc(i); });
       return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, created: fb.fs.serverTimestamp()})
@@ -289,18 +431,64 @@
       shown.forEach(function(i){ list.appendChild(row(l, i)); });
       if (!shown.length) list.appendChild(h('div', {class:'empty', text: !all.length ? 'Noch keine Einträge.' :
         filter === 'done' ? 'Noch nichts erledigt.' : 'Alles erledigt.'}));
-      root.appendChild(h('section', null, [editing ? groupHead(l, g, all.length) : groupTitle(g, all), list]));
+      var closed = !editing && !!collapsed[l.id + '/' + g.id];
+      root.appendChild(h('section', null, editing ? [groupHead(l, g, all.length), attEditor(l, g), list]
+        : [groupTitle(l, g, all, closed), closed ? null : attRow(g), closed ? null : list]));
     });
 
     if (editing){ root.appendChild(addForm(l)); root.appendChild(backup()); }
     root.appendChild(h('div', {class:'status', role:'status', text: status}));
     root.appendChild(h('div', {class:'status', text: 'Version ' + APP_VERSION}));
+    if (viewer) root.appendChild(h('div', {class:'viewer', role:'dialog', 'aria-label': viewer.name}, [
+      h('img', {src: viewer.url, alt: viewer.name}),
+      h('div', {class:'vbar'}, [h('span', {text: viewer.name}),
+        h('button', {type:'button', text:'Speichern', onclick: function(){ download(viewer.url, viewer.name); }}),
+        h('button', {type:'button', text:'Schließen', onclick: function(){ try { history.back(); } catch(e){ closeViewer(); } }})])]));
   }
 
-  function groupTitle(g, all){
-    var h2 = h('h2', {text: g.t});
-    h2.appendChild(h('span', {text: all.filter(function(i){ return i.d; }).length + '/' + all.length}));
-    return h2;
+  function groupTitle(l, g, all, closed){
+    var key = l.id + '/' + g.id, n = (g.att || []).length;
+    var toggle = h('button', {type:'button', class:'gtoggle', 'aria-expanded': String(!closed), onclick: function(){
+      if (closed) delete collapsed[key]; else collapsed[key] = true;
+      lsSet(KEY + ':collapsed', JSON.stringify(collapsed)); render();
+    }}, [h('span', {class:'caret', 'aria-hidden':'true', text: closed ? '▸' : '▾'}), h('span', {text: g.t})]);
+    return h('h2', null, [toggle, h('span', {text: (closed && n ? n + (n === 1 ? ' Anhang · ' : ' Anhänge · ') : '') +
+      all.filter(function(i){ return i.d; }).length + '/' + all.length})]);
+  }
+
+  function attChip(a){
+    var ic = a.kind === 'link' ? '↗' : /^image\//.test(a.type) ? '▣' : '▤';
+    var kids = [h('span', {class:'ic', 'aria-hidden':'true', text: ic}), h('span', {class:'nm', text: a.name})];
+    if (a.kind === 'file' && a.size) kids.push(h('span', {class:'sz', text: fileSize(a.size)}));
+    var url = a.kind === 'link' ? safeUrl(a.url) : null;
+    if (url) return h('a', {class:'att', href: url, target:'_blank', rel:'noopener noreferrer'}, kids);
+    return h('button', {type:'button', class:'att', onclick: function(){ if (a.kind === 'file') openAtt(a); }}, kids);
+  }
+  function attRow(g){
+    if (!g.att || !g.att.length) return null;
+    return h('div', {class:'atts'}, g.att.map(attChip));
+  }
+  function attEditor(l, g){
+    var chips = (g.att || []).map(function(a){
+      return h('span', {class:'att'}, [h('span', {class:'ic', 'aria-hidden':'true', text: a.kind === 'link' ? '↗' : '▤'}),
+        h('span', {class:'nm', text: a.name}),
+        confirmBtn('a:' + a.id, '×', 'Löschen?', 'attdel', function(){
+          g.att = (g.att || []).filter(function(x){ return x !== a; });
+          dropFile(a); push(l, {groups: groupsDoc(l)}); changed();
+        })]);
+    });
+    var file = h('input', {type:'file', id:'file-' + g.id, class:'visually-hidden',
+      accept:'image/*,application/pdf,.doc,.docx,.xls,.xlsx,.odt,.ods,.txt,.csv',
+      onchange: function(e){ addFile(l, g, e.target.files && e.target.files[0]); }});
+    chips.push(h('label', {class:'att add', for: 'file-' + g.id, text:'+ Foto / Datei'}), file);
+    chips.push(h('button', {type:'button', class:'att add', text:'+ Link', onclick: function(){ linkFor = linkFor === g.id ? null : g.id; render(); }}));
+    if (linkFor === g.id){
+      var url = h('input', {id:'link-url-' + g.id, inputmode:'url', autocapitalize:'off', placeholder:'https://…', 'aria-label':'Adresse'});
+      var nm = h('input', {id:'link-name-' + g.id, placeholder:'Titel (optional)', 'aria-label':'Titel', maxlength:'80'});
+      chips.push(h('form', {class:'linkform', onsubmit: function(e){ e.preventDefault(); addLink(l, g, url.value, nm.value); }},
+        [url, nm, h('button', {type:'submit', text:'Link hinzufügen'})]));
+    }
+    return h('div', {class:'atts'}, chips);
   }
 
   function groupHead(l, g, n){
@@ -309,6 +497,7 @@
         var t = e.target.value.trim(); if (t){ g.t = t; push(l, {groups: groupsDoc(l)}); changed(); } }}),
       confirmBtn('g:' + g.id, '×', n ? 'Mit ' + n + ' Einträgen löschen?' : 'Löschen?', 'del', function(){
         var p = {};
+        (g.att || []).forEach(dropFile);
         l.items.forEach(function(i){ if (i.g === g.id) p['items.' + i.id] = DEL; });
         l.groups = l.groups.filter(function(x){ return x !== g; });
         l.items = l.items.filter(function(i){ return i.g !== g.id; });
@@ -453,7 +642,7 @@
     var ta = h('textarea', {id:'backup-text', rows:'3', 'aria-label':'Backup', placeholder:'Backup hier einfügen'});
     return h('div', {class:'add'}, [
       h('h3', {text:'Backup'}),
-      h('p', {class:'hint', text:'Nicht geteilte Listen sind nur auf diesem Handy gespeichert. Kopiere ab und zu ein Backup, z. B. in eine Notiz.'}),
+      h('p', {class:'hint', text:'Nicht geteilte Listen sind nur auf diesem Handy gespeichert. Kopiere ab und zu ein Backup, z. B. in eine Notiz. Datei-Anhänge sind im Backup nicht enthalten.'}),
       ta,
       h('div', {class:'row'}, [
         h('button', {type:'button', class:'ghost', text:'Backup kopieren', onclick: function(){

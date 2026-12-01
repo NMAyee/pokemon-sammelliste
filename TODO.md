@@ -17,5 +17,7 @@
 
 - [x] App-Name „Nika-Liste“ + neues Symbol (v7)
 
+- [x] Gruppen ein-/ausklappen, Anhänge (Foto, Datei, Link) pro Gruppe (v8)
+
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 20;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 21;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -106,11 +106,13 @@
       .sort(function(a, b){ return (b.c || 0) - (a.c || 0) || (b.t || 0) - (a.t || 0) || a.n.localeCompare(b.n, 'de'); });
   }
   function openItem(l, n){ return l.items.filter(function(i){ return !i.d && i.n.toLowerCase() === n.toLowerCase(); })[0]; }
-  function quickChips(l, list){
+  // onPick given: the chip only fills the form (+ dialog); without it, one tap adds the entry ("Öfter gekauft").
+  function quickChips(l, list, onPick, picked){
     return list.map(function(c){
-      var ex = openItem(l, c.n);
-      return h('button', {type:'button', class:'qchip' + (ex ? ' in' : ''), 'aria-label': c.n + (ex ? ', schon in der Liste' : '') + ' hinzufügen',
-        onclick: function(){ takeOver(l, c); }}, [h('span', {text: c.n}), ex ? h('span', {class:'qn', text: qty(ex) + '×'}) : null]);
+      var ex = openItem(l, c.n), sel = picked && picked.toLowerCase() === c.n.toLowerCase();
+      return h('button', {type:'button', class:'qchip' + (ex ? ' in' : '') + (sel ? ' sel' : ''), 'aria-pressed': onPick ? String(!!sel) : null,
+        'aria-label': c.n + (ex ? ', schon in der Liste' : '') + (onPick ? ' übernehmen' : ' hinzufügen'),
+        onclick: function(){ if (onPick) onPick(c); else takeOver(l, c); }}, [h('span', {text: c.n}), ex ? h('span', {class:'qn', text: qty(ex) + '×'}) : null]);
     });
   }
   function toast(msg){
@@ -941,7 +943,11 @@
         q = (q || '').trim().toLowerCase();
         var list = catSorted(l).filter(function(c){ return !q || c.n.toLowerCase().indexOf(q) >= 0; }).slice(0, 12);
         f.quick.textContent = '';
-        quickChips(l, list).forEach(function(b){ f.quick.appendChild(b); });
+        quickChips(l, list, function(c){
+          f.name.value = c.n;
+          f.name.dispatchEvent(new Event('input'));
+          f.hint.textContent = '„' + c.n + '“ übernommen – Anzahl, Person oder Preis anpassen, dann „Hinzufügen“.';
+        }, f.name.value.trim()).forEach(function(b){ f.quick.appendChild(b); });
       };
       f.fillQuick('');
     }
@@ -978,11 +984,21 @@
     return h('form', {class:'add', onsubmit: function(e){
       e.preventDefault();
       var v = read(l, f); if (!v) return;
-      var ni = {id: uid('i'), g:v.g, n:v.n, note:v.note, p:v.p, d:false, o: Date.now(), a: v.a, q: v.q};
-      l.items.push(ni); pushItem(l, ni); remember(l, v);
+      var ex = openItem(l, v.n), msg;
+      if (ex){
+        ex.q = qty(ex) + v.q;
+        if (v.p !== null) ex.p = v.p;
+        if (v.a) ex.a = v.a;
+        if (v.note) ex.note = v.note;
+        pushItem(l, ex); v.g = ex.g; msg = '„' + ex.n + '“: jetzt ' + ex.q + ' Stück';
+      } else {
+        var ni = {id: uid('i'), g:v.g, n:v.n, note:v.note, p:v.p, d:false, o: Date.now(), a: v.a, q: v.q};
+        l.items.push(ni); pushItem(l, ni); msg = '„' + v.n + '“ hinzugefügt';
+      }
+      remember(l, v);
       adding = addGroup = v.g;
       if (collapsed[l.id + '/' + v.g]){ delete collapsed[l.id + '/' + v.g]; lsSet(KEY + ':collapsed', JSON.stringify(collapsed)); }
-      changed('„' + v.n + '“ hinzugefügt');
+      changed(msg);
       var again = $('add-name'); if (again) again.focus();
     }}, [h('div', {class:'sheethead'}, [h('h3', {text:'Eintrag hinzufügen'}),
         h('button', {type:'button', class:'ghost', text:'Schließen', onclick: function(){ adding = null; render(); }})]),

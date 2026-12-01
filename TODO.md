@@ -43,5 +43,7 @@
 
 - [x] Eintrag- und Anhang-Fenster mittig, Tastatur schiebt die Ansicht (v20)
 
+- [x] Schnellauswahl im +-Fenster füllt nur das Formular; gleicher offener Eintrag erhöht die Anzahl (v21)
+
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

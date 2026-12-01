@@ -37,5 +37,7 @@
 
 - [x] Vorhandene Einträge beim Einschalten von „Einträge merken“ übernehmen (v17)
 
+- [x] Einkaufsmodus: alles merken, Schnellauswahl im +, „Öfter gekauft“, Erledigte ans Ende / entfernen (v18)
+
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

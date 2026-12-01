@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 17;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 18;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -93,12 +93,31 @@
 
   // Remembered entries (per list, l.remember on): l.catalog[key] = {n, p}; typing a known name fills in its price.
   function catKey(n){ return n.trim().toLowerCase().replace(/[.~*\/\[\]`]/g, '_'); }
-  function remember(l, v){
-    if (!l.remember || typeof v.p !== 'number') return;
-    var k = catKey(v.n), c = (l.catalog = l.catalog || {})[k];
-    if (c && c.n === v.n && c.p === v.p) return;
-    c = l.catalog[k] = {n: v.n, p: v.p};
+  function remember(l, v, edit){
+    if (!l.remember) return;
+    var k = catKey(v.n), old = (l.catalog = l.catalog || {})[k] || {};
+    var c = l.catalog[k] = {n: v.n, p: typeof v.p === 'number' ? v.p : typeof old.p === 'number' ? old.p : null,
+      g: v.g || old.g || '', c: (old.c || 0) + (edit ? 0 : 1), t: edit ? old.t || Date.now() : Date.now()};
     var p = {}; p['catalog.' + k] = c; push(l, p);
+  }
+  function catSorted(l){
+    var cat = l.catalog || {};
+    return Object.keys(cat).map(function(k){ return cat[k]; })
+      .sort(function(a, b){ return (b.c || 0) - (a.c || 0) || (b.t || 0) - (a.t || 0) || a.n.localeCompare(b.n, 'de'); });
+  }
+  function openItem(l, n){ return l.items.filter(function(i){ return !i.d && i.n.toLowerCase() === n.toLowerCase(); })[0]; }
+  function quickChips(l, list){
+    return list.map(function(c){
+      var ex = openItem(l, c.n);
+      return h('button', {type:'button', class:'qchip' + (ex ? ' in' : ''), 'aria-label': c.n + (ex ? ', schon in der Liste' : '') + ' hinzufügen',
+        onclick: function(){ takeOver(l, c); }}, [h('span', {text: c.n}), ex ? h('span', {class:'qn', text: qty(ex) + '×'}) : null]);
+    });
+  }
+  function toast(msg){
+    [].forEach.call(document.querySelectorAll('.toast'), function(x){ x.remove(); });
+    var t = h('div', {class:'toast', role:'status', text: msg});
+    document.body.appendChild(t);
+    setTimeout(function(){ t.remove(); }, 2200);
   }
   function attDoc(a){
     return a.kind === 'link' ? {id: a.id, kind: 'link', name: a.name, url: a.url}
@@ -557,7 +576,8 @@
 
     if (mode !== 'list' && mode !== 'backup') l.groups.forEach(function(g){
       var all = items.filter(function(i){ return i.g === g.id; });
-      var shown = all.filter(function(i){ return filter === 'all' || (filter === 'done') === !!i.d; });
+      var shown = all.filter(function(i){ return filter === 'all' || (filter === 'done') === !!i.d; })
+        .sort(function(a, b){ return (a.d ? 1 : 0) - (b.d ? 1 : 0); });
       var list = h('div', {class:'list'});
       shown.forEach(function(i){ list.appendChild(row(l, i)); });
       if (!shown.length) list.appendChild(h('div', {class:'empty', text: !all.length ? 'Noch keine Einträge.' :
@@ -570,6 +590,14 @@
     });
 
     if (mode === 'groups') root.appendChild(groupAdd(l));
+    if (!mode){ var often = oftenSection(l); if (often) root.appendChild(often); }
+    if (!mode && done) root.appendChild(h('div', {class:'clearrow'}, [confirmBtn('clear', 'Erledigte entfernen (' + done + ')',
+      done + (done === 1 ? ' Eintrag' : ' Einträge') + ' wirklich entfernen?', 'clearbtn', function(){
+        var p = {};
+        l.items.forEach(function(i){ if (i.d) p['items.' + i.id] = DEL; });
+        l.items = l.items.filter(function(i){ return !i.d; });
+        push(l, p); changed(); toast('Erledigte entfernt');
+      })]));
     if (!mode && !viewer) root.appendChild(h('button', {type:'button', class:'fab', 'aria-label':'Eintrag hinzufügen', text:'+',
       onclick: function(){ openAdd(''); }}));
     if (adding !== null) root.appendChild(addSheet(l));
@@ -618,6 +646,18 @@
           h('label', {class:'filepick', for:'att-file', text:'Foto oder Datei wählen'}), file,
           h('p', {class:'hint', text:'oder einen Link anheften:'}),
           url, nm, h('button', {type:'submit', class:'ghost', text:'Link anheften'})])])]);
+  }
+
+  function oftenSection(l){
+    var list = l.remember ? catSorted(l) : [];
+    if (!list.length) return null;
+    var key = l.id + '/__often', closed = !!collapsed[key];
+    var toggle = h('button', {type:'button', class:'gtoggle', 'aria-expanded': String(!closed), onclick: function(){
+      if (closed) delete collapsed[key]; else collapsed[key] = true;
+      lsSet(KEY + ':collapsed', JSON.stringify(collapsed)); render();
+    }}, [h('span', {class:'caret', 'aria-hidden':'true', text: closed ? '▸' : '▾'}), h('span', {text:'Öfter gekauft'})]);
+    return h('section', {class:'often'}, [h('h2', null, [toggle, h('span', {text: String(list.length)})]),
+      closed ? null : h('div', {class:'quick'}, quickChips(l, list))]);
   }
 
   function plainTitle(g, all){
@@ -759,27 +799,31 @@
   // One tap adds a remembered entry; if it is already open in the list, its quantity goes up by one.
   var catOpen = false;
   function takeOver(l, c){
-    var ex = l.items.filter(function(i){ return !i.d && i.n.toLowerCase() === c.n.toLowerCase(); })[0];
-    if (ex){ ex.q = qty(ex) + 1; pushItem(l, ex); return changed('„' + c.n + '“: jetzt ' + ex.q + ' Stück'); }
-    var g = l.groups.filter(function(x){ return x.id === addGroup; })[0] || l.groups[0];
-    if (!g){ g = {id: uid('g'), t: 'Allgemein'}; l.groups.push(g); push(l, {groups: groupsDoc(l)}); }
-    var ni = {id: uid('i'), g: g.id, n: c.n, note: '', p: c.p, d: false, o: Date.now(), a: '', q: 1};
-    l.items.push(ni); pushItem(l, ni);
-    changed('„' + c.n + '“ hinzugefügt');
+    var ex = openItem(l, c.n), msg;
+    if (ex){ ex.q = qty(ex) + 1; pushItem(l, ex); msg = '„' + c.n + '“: jetzt ' + ex.q + ' Stück'; }
+    else {
+      var g = l.groups.filter(function(x){ return x.id === c.g; })[0] || l.groups.filter(function(x){ return x.id === addGroup; })[0] || l.groups[0];
+      if (!g){ g = {id: uid('g'), t: 'Allgemein'}; l.groups.push(g); push(l, {groups: groupsDoc(l)}); }
+      var ni = {id: uid('i'), g: g.id, n: c.n, note: '', p: typeof c.p === 'number' ? c.p : null, d: false, o: Date.now(), a: '', q: 1};
+      l.items.push(ni); pushItem(l, ni);
+      msg = '„' + c.n + '“ hinzugefügt';
+    }
+    remember(l, {n: c.n, p: c.p, g: c.g});
+    changed(msg); toast(msg);
   }
 
   function unremembered(l){
     var cat = l.catalog || {}, seen = {};
     return l.items.filter(function(i){
       var k = catKey(i.n);
-      if (typeof i.p !== 'number' || cat[k] || seen[k]) return false;
+      if (cat[k] || seen[k]) return false;
       return (seen[k] = true);
     });
   }
   function rememberExisting(l){
     var miss = unremembered(l), p = {};
     l.catalog = l.catalog || {};
-    miss.forEach(function(i){ var k = catKey(i.n); l.catalog[k] = {n: i.n, p: i.p}; p['catalog.' + k] = l.catalog[k]; });
+    miss.forEach(function(i){ var k = catKey(i.n); l.catalog[k] = {n: i.n, p: typeof i.p === 'number' ? i.p : null, g: i.g, c: 1, t: i.o || Date.now()}; p['catalog.' + k] = l.catalog[k]; });
     if (miss.length) push(l, p);
     return miss.length;
   }
@@ -793,20 +837,21 @@
         if (n) catOpen = true;
         changed(!l.remember ? 'Einträge werden nicht mehr gemerkt' : n ? 'Einträge werden gemerkt – ' + n + ' vorhandene übernommen' : 'Einträge werden gemerkt');
       }}),
-      h('span', null, [h('b', {text:'Einträge merken'}), h('small', {text:'Bekannte Einträge werden beim Tippen vorgeschlagen, der Preis wird übernommen.'})])])];
+      h('span', null, [h('b', {text:'Einträge merken'}), h('small', {text:'Jeder Eintrag wird gespeichert und unter „Öfter gekauft“ und im +-Fenster zum schnellen Hinzufügen angeboten. Preis und Gruppe werden übernommen.'})])])];
     var miss = on ? unremembered(l).length : 0;
     if (miss) box.push(h('button', {type:'button', class:'ghost', text: miss + (miss === 1 ? ' vorhandenen Eintrag' : ' vorhandene Einträge') + ' merken',
       onclick: function(){ var n = rememberExisting(l); catOpen = true; changed(n + ' Einträge gemerkt'); }}));
-    if (on && !keys.length && !miss) box.push(h('p', {class:'hint', text:'Noch nichts gemerkt – Einträge mit Preis werden ab jetzt gespeichert.'}));
+    if (on && !keys.length && !miss) box.push(h('p', {class:'hint', text:'Noch nichts gemerkt – neue Einträge werden ab jetzt gespeichert.'}));
     if (on && keys.length) box.push(h('details', {class:'catalog', open: catOpen, ontoggle: function(e){ catOpen = e.target.open; }},
       [h('summary', {text:'Gemerkte Einträge (' + keys.length + ')'}),
       h('ul', null, keys.map(function(k){
         var c = cat[k];
         return h('li', null, [h('span', {class:'cn', text: c.n}),
-          h('input', {id:'cp-' + k, class:'cpin', type:'number', inputmode:'decimal', min:'0', step:'0.01', value: String(c.p),
+          h('input', {id:'cp-' + k, class:'cpin', type:'number', inputmode:'decimal', min:'0', step:'0.01', value: typeof c.p === 'number' ? String(c.p) : '', placeholder:'€',
             'aria-label':'Preis pro Stück für ' + c.n, onchange: function(e){
-              var v = parseFloat(e.target.value); if (isNaN(v)) return;
-              c.p = v; var p = {}; p['catalog.' + k] = {n: c.n, p: v}; push(l, p); changed('Preis von „' + c.n + '“ gespeichert');
+              var v = parseFloat(e.target.value);
+              c.p = isNaN(v) ? null : v; var p = {}; p['catalog.' + k] = c; push(l, p);
+              changed(c.p === null ? 'Preis von „' + c.n + '“ entfernt' : 'Preis von „' + c.n + '“ gespeichert');
             }}),
           h('button', {type:'button', class:'take', 'aria-label': c.n + ' in die Liste übernehmen', text:'+', onclick: function(){ takeOver(l, c); }}),
           confirmBtn('cat:' + k, '×', 'Vergessen?', 'attdel', function(){
@@ -865,8 +910,10 @@
       name: h('input', {id: prefix + '-name', 'aria-label':'Titel', placeholder:'Titel', value: i ? i.n : null, required:true, maxlength:'120',
         list: l.remember ? prefix + '-known' : null, autocomplete:'off', oninput: function(){
           var c = cat[catKey(f.name.value)];
-          if (c && (!f.price.value || f.price.dataset.auto)){ f.price.value = String(c.p); f.price.dataset.auto = '1'; f.hint.textContent = 'Preis von „' + c.n + '“ übernommen'; }
-          else if (!c && f.price.dataset.auto){ f.price.value = ''; delete f.price.dataset.auto; f.hint.textContent = ''; }
+          if (c && c.g && !f.grp.dataset.touched && l.groups.some(function(g){ return g.id === c.g; })) f.grp.value = c.g;
+          if (c && typeof c.p === 'number' && (!f.price.value || f.price.dataset.auto)){ f.price.value = String(c.p); f.price.dataset.auto = '1'; f.hint.textContent = 'Preis von „' + c.n + '“ übernommen'; }
+          else if ((!c || typeof c.p !== 'number') && f.price.dataset.auto){ f.price.value = ''; delete f.price.dataset.auto; f.hint.textContent = ''; }
+          if (f.quick) f.fillQuick(f.name.value);
         }}),
       known: l.remember ? h('datalist', {id: prefix + '-known'}, Object.keys(cat).map(function(k){ return h('option', {value: cat[k].n}); })) : null,
       hint: h('p', {class:'hint autohint', 'aria-live':'polite'}),
@@ -881,11 +928,22 @@
       people: h('datalist', {id: prefix + '-people'}, personNames(l).map(function(n){ return h('option', {value: n}); }))
     };
     f.price.addEventListener('input', function(){ delete f.price.dataset.auto; f.hint.textContent = ''; });
+    f.grp.addEventListener('change', function(){ f.grp.dataset.touched = '1'; });
+    if (l.remember && !i && catSorted(l).length){
+      f.quick = h('div', {class:'quick', 'aria-label':'Öfter gekauft'});
+      f.fillQuick = function(q){
+        q = (q || '').trim().toLowerCase();
+        var list = catSorted(l).filter(function(c){ return !q || c.n.toLowerCase().indexOf(q) >= 0; }).slice(0, 12);
+        f.quick.textContent = '';
+        quickChips(l, list).forEach(function(b){ f.quick.appendChild(b); });
+      };
+      f.fillQuick('');
+    }
     f.price.setAttribute('placeholder', 'Preis/Stück €');
     return f;
   }
   function formBody(f){
-    return [f.name, f.known, f.note, h('div', {class:'row'}, [f.grp, f.who]), f.people, h('div', {class:'row'}, [f.qty, f.price]), f.hint];
+    return [f.name, f.known, f.quick, f.note, h('div', {class:'row'}, [f.grp, f.who]), f.people, h('div', {class:'row'}, [f.qty, f.price]), f.hint];
   }
   function read(l, f){
     var n = f.name.value.trim(), p = parseFloat(f.price.value), g = f.grp.value;
@@ -902,7 +960,7 @@
       e.preventDefault();
       var v = read(l, f); if (!v) return;
       i.n = v.n; i.note = v.note; i.p = v.p; i.g = v.g; i.a = v.a; i.q = v.q;
-      pushItem(l, i); remember(l, v); openId = null; changed();
+      pushItem(l, i); remember(l, v, true); openId = null; changed();
     }}, formBody(f).concat([
       h('div', {class:'row'}, [
         h('button', {type:'button', class:'ghost', text:'Abbrechen', onclick: function(){ openId = null; render(); }}),

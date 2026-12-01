@@ -11,7 +11,7 @@ Die erste Version war ein claude.ai-Artifact (https://claude.ai/artifact/KmxoqHS
 | Datei | Zweck |
 |---|---|
 | `index.html` | Seite + CSS (Design aus dem Artifact) |
-| `app.js` | Logik; `SEED` = Pokémon-Startliste beim allerersten Öffnen |
+| `app.js` | Logik; neue Installationen starten mit einer leeren „Meine Liste“ (wird beim ersten Beitreten entfernt, solange sie leer ist) |
 | `manifest.webmanifest`, `icon-*.png` | Installation als App (Name, Symbol, Vollbild) |
 | `sw.js` | Offline-Cache. **Bei jeder Änderung `VERSION` hochzählen**, sonst bekommt das Handy die neue Version nicht |
 
@@ -26,4 +26,5 @@ Link in **Chrome** öffnen → Menü (⋮) → **App installieren** (oder „Zum
 - Firestore-Regeln: nur `get`/`create`/`update` auf `lists/{id}` mit ID ≥ 20 Zeichen, kein `list`/`delete` – man kommt nur mit dem geheimen Link an eine Liste.
 - Dokument `lists/<sid>` = `{t, groups, items: {<itemId>: {g, n, note, p, d, o}}}`; Änderungen gehen feldweise (`items.<id>.d`), damit gleichzeitige Haken sich nicht überschreiben.
 - Teilen-Link: `…/#join-<sid>`. „Teilen beenden“ / „Liste löschen“ entfernen die Liste nur lokal; das Dokument bleibt (löschen nur in der Firebase-Konsole).
+- Verbundene Handys: Dokument `lists/<spaceId>` = `{kind: 'space', lists: {<sid>: {t}}}` (gleiche Collection, damit die Regeln passen). Link `…/#space-<id>`; jede geteilte Liste wird dort eingetragen und erscheint auf allen verbundenen Handys. Lokal gelöschte / nicht mehr geteilte Listen stehen in `data.hidden`, damit sie nicht wiederkommen.
 - Test-Dokument vom 2026-12-01: `lists/0i36yjkfouuqxm2w3ob7p0mv` (kann in der Konsole gelöscht werden).

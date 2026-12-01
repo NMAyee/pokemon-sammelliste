@@ -1,50 +1,22 @@
 (function(){
-  // Starting content of the first list (used once, when no saved data exists).
-  var SEED = {groups:[{id:'main',t:'Main Line'},{id:'md',t:'Mystery Dungeon'},{id:'rumble',t:'Rumble'},{id:'rest',t:'Rest'}], items:[
-    {id:'feuerrot',g:'main',n:'Pokémon Feuerrot',note:'GBA – nur Spiel',p:null,d:false},
-    {id:'platin',g:'main',n:'Pokémon Platin',note:'Nur Box oder Box + DE-Spiel',p:null,d:false},
-    {id:'weiss2',g:'main',n:'Pokémon Weiß 2',note:'Nur Spiel + Anleitung',p:100,d:false},
-    {id:'letsgo',g:'main',n:"Pokémon Let's Go Evoli",note:'Habe nur die Online-Version – Hülle reicht',p:30,d:false},
-    {id:'arceus',g:'main',n:'Pokémon Legenden: Arceus',note:'Habe nur die Online-Version – Hülle reicht',p:30,d:false},
-    {id:'md-dunkel',g:'md',n:'Pokémon Mystery Dungeon: Erkundungsteam Dunkelheit',note:'',p:null,d:false},
-    {id:'md-dx',g:'md',n:'Pokémon Mystery Dungeon: Retterteam DX',note:'Habe nur die Online-Version – Hülle reicht',p:null,d:false},
-    {id:'rumble-world',g:'rumble',n:'Pokémon Rumble World',note:'',p:null,d:false},
-    {id:'rumble-super',g:'rumble',n:'Super Pokémon Rumble',note:'',p:null,d:false},
-    {id:'rumble-u',g:'rumble',n:'Pokémon Rumble U',note:'',p:null,d:false},
-    {id:'detektiv',g:'rest',n:'Meisterdetektiv Pikachu',note:'',p:null,d:false},
-    {id:'detektiv2',g:'rest',n:'Meisterdetektiv Pikachu kehrt zurück',note:'',p:null,d:false},
-    {id:'tekken',g:'rest',n:'Pokémon Tekken',note:'',p:null,d:false},
-    {id:'snap',g:'rest',n:'Pokémon Snap',note:'',p:null,d:false},
-    {id:'newsnap',g:'rest',n:'New Pokémon Snap',note:'Nur Hülle',p:null,d:false},
-    {id:'tasten',g:'rest',n:'Pokémon Tastenabenteuer',note:'',p:null,d:false},
-    {id:'conquest',g:'rest',n:'Pokémon Conquest',note:'',p:null,d:false},
-    {id:'link',g:'rest',n:'Pokémon Link',note:'',p:null,d:false},
-    {id:'dash',g:'rest',n:'Pokémon Dash',note:'',p:null,d:false},
-    {id:'channel',g:'rest',n:'Pokémon Channel',note:'',p:null,d:false},
-    {id:'box',g:'rest',n:'Pokémon Box',note:'',p:null,d:false},
-    {id:'stadium',g:'rest',n:'Pokémon Stadium',note:'',p:null,d:false},
-    {id:'stadium2',g:'rest',n:'Pokémon Stadium 2',note:'',p:null,d:false},
-    {id:'puzzle-league',g:'rest',n:'Pokémon Puzzle League',note:'',p:null,d:false},
-    {id:'puzzle-challenge',g:'rest',n:'Pokémon Puzzle Challenge',note:'',p:null,d:false},
-    {id:'tcg',g:'rest',n:'Pokémon Trading Card Game',note:'',p:null,d:false}
-  ]};
-
-  var APP_VERSION = 5;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 6;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
   function parse(s){ try { return JSON.parse(s); } catch(e){ return null; } }
-  function clone(o){ return JSON.parse(JSON.stringify(o)); }
   function uid(p){ return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function validList(l){ return !!l && Array.isArray(l.groups) && Array.isArray(l.items); }
   function validData(d){ return !!d && Array.isArray(d.lists) && d.lists.every(validList); }
   function blankList(t){ return {id: uid('l'), t: t, groups: [{id: uid('g'), t: 'Allgemein'}], items: []}; }
+  function untouched(x){ return !x.shared && !x.items.length && x.t === 'Meine Liste'; }
 
   // Data v2 = several lists; v1 (one Pokémon list under the old key) is taken over once and left in place.
+  // A new install starts with one empty list.
   var data = parse(lsGet(KEY + ':data'));
   if (!validData(data)){
-    var old = parse(lsGet(OLD + ':state')), pk = clone(validList(old) ? old : SEED);
-    data = {v: 2, current: 'pokemon', lists: [{id: 'pokemon', t: 'Pokémon-Spiele', groups: pk.groups, items: pk.items}]};
+    var old = parse(lsGet(OLD + ':state'));
+    data = validList(old) ? {v: 2, current: 'pokemon', lists: [{id: 'pokemon', t: 'Pokémon-Spiele', groups: old.groups, items: old.items}]}
+                          : {v: 2, lists: [blankList('Meine Liste')]};
     lsSet(KEY + ':data', JSON.stringify(data));
   }
   // Version 3 added an example "Testliste" once; remove it once again.
@@ -76,6 +48,9 @@
   };
   var FB_SDK = 'https://www.gstatic.com/firebasejs/12.6.0/';
   var fb = null, fbLoading = null, subs = {}, syncInfo = {}, queue = [];
+  // Connected phones share a space doc lists/<spaceId> = {kind: 'space', lists: {<sid>: {t}}}; every list in it
+  // shows up on all connected phones. data.hidden = sids removed here, so the space does not bring them back.
+  var spaceSub = null, spaceInfo = '';
   var DEL = {};
 
   function byShared(sid){ return data.lists.filter(function(x){ return x.shared === sid; })[0]; }
@@ -86,6 +61,8 @@
     return s;
   }
   function shareLink(sid){ return location.origin + location.pathname + '#join-' + sid; }
+  function spaceLink(id){ return location.origin + location.pathname + '#space-' + id; }
+  function hide(sid){ data.hidden = (data.hidden || []).concat([sid]); }
   function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0}; }
   function groupsDoc(l){ return l.groups.map(function(g){ return {id: g.id, t: g.t}; }); }
 
@@ -131,6 +108,53 @@
         function(e){ syncInfo[sid] = 'Abgleich fehlgeschlagen (' + (e.code || 'Fehler') + ')'; requestRender(); });
     });
     for (var sid in subs) if (!live[sid]){ subs[sid](); delete subs[sid]; }
+    subscribeSpace();
+  }
+
+  function subscribeSpace(){
+    var sp = data.space, fs = fb.fs;
+    if (spaceSub && spaceSub.id !== sp){ spaceSub.off(); spaceSub = null; }
+    if (!sp || spaceSub) return;
+    spaceSub = {id: sp, off: fs.onSnapshot(fs.doc(fb.db, 'lists', sp), function(snap){ applySpace(sp, snap); },
+      function(e){ spaceInfo = 'Verbindung gestört (' + (e.code || 'Fehler') + ')'; requestRender(); })};
+  }
+
+  function spacePush(patch){
+    if (!data.space || !fb) return;
+    var fs = fb.fs, upd = {};
+    for (var k in patch) upd[k] = patch[k] === DEL ? fs.deleteField() : patch[k];
+    fs.updateDoc(fs.doc(fb.db, 'lists', data.space), upd).catch(function(){});
+  }
+
+  function applySpace(sp, snap){
+    if (data.space !== sp) return;
+    if (!snap.exists()){
+      if (snap.metadata.fromCache) return;
+      delete data.space; save();
+      status = 'Diese Verbindung gibt es nicht – ist der Link vollständig?';
+      return requestRender();
+    }
+    var ls = snap.data().lists || {}, hidden = data.hidden || [], added = 0, p = {}, own = 0;
+    Object.keys(ls).forEach(function(sid){
+      if (byShared(sid) || hidden.indexOf(sid) >= 0 || !/^[a-z0-9]{20,40}$/.test(sid)) return;
+      data.lists.push({id: uid('l'), t: (ls[sid] && ls[sid].t) || 'Geteilte Liste', groups: [], items: [], shared: sid, joining: true});
+      added++;
+    });
+    data.lists.forEach(function(l){ if (l.shared && !l.joining && !ls[l.shared]){ p['lists.' + l.shared] = {t: l.t}; own++; } });
+    if (own) spacePush(p);
+    spaceInfo = 'Verbunden';
+    if (added){ data.lists = data.lists.filter(function(x){ return !untouched(x); }); save(); subscribeAll(); }
+    requestRender();
+  }
+
+  function connectSpace(){
+    status = 'Wird verbunden …'; render();
+    initFirebase().then(function(){
+      var id = randomId(24), ls = {};
+      data.lists.forEach(function(l){ if (l.shared) ls[l.shared] = {t: l.t}; });
+      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', id), {kind: 'space', lists: ls, created: fb.fs.serverTimestamp()})
+        .then(function(){ data.space = id; changed('Verbunden – jetzt den Link ans andere Handy senden'); });
+    }).catch(function(e){ status = 'Verbinden fehlgeschlagen' + (e && e.code ? ' (' + e.code + ')' : '') + ' – bist du online?'; render(); });
   }
 
   function applySnap(sid, snap){
@@ -141,6 +165,7 @@
       syncInfo[sid] = 'Geteilte Liste nicht gefunden';
       if (!l.items.length && l.joining){
         data.lists = data.lists.filter(function(x){ return x !== l; });
+        hide(sid);
         status = 'Diese geteilte Liste gibt es nicht – ist der Link vollständig?';
         save();
       }
@@ -163,14 +188,25 @@
       var sid = randomId(24), items = {};
       l.items.forEach(function(i, ix){ if (typeof i.o !== 'number') i.o = ix; items[i.id] = itemDoc(i); });
       return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, created: fb.fs.serverTimestamp()})
-        .then(function(){ l.shared = sid; changed('Geteilt – jetzt den Link senden'); });
+        .then(function(){
+          l.shared = sid;
+          var p = {}; p['lists.' + sid] = {t: l.t}; spacePush(p);
+          changed(data.space ? 'Geteilt – erscheint auch auf den verbundenen Handys' : 'Geteilt – jetzt den Link senden');
+        });
     }).catch(function(e){ status = 'Teilen fehlgeschlagen' + (e && e.code ? ' (' + e.code + ')' : '') + ' – bist du online?'; render(); });
   }
 
   function joinFromHash(){
+    var sp = /^#space-([a-z0-9]{20,40})$/.exec(location.hash);
+    if (sp){
+      try { history.replaceState(null, '', location.pathname); } catch(e){}
+      data.space = sp[1]; showLists = true; editing = false;
+      return changed('Wird verbunden …');
+    }
     var m = /^#join-([a-z0-9]{20,40})$/.exec(location.hash);
     if (!m) return;
     try { history.replaceState(null, '', location.pathname); } catch(e){}
+    data.lists = data.lists.filter(function(x){ return !untouched(x); });
     var l = byShared(m[1]);
     if (!l){
       l = {id: uid('l'), t: 'Geteilte Liste wird geladen …', groups: [], items: [], shared: m[1], joining: true};
@@ -293,7 +329,32 @@
       var nl = blankList(t);
       data.lists.push(nl); data.current = nl.id; showLists = false; editing = true;
       changed('Liste angelegt – jetzt Einträge hinzufügen');
-    }}, [name, h('button', {type:'submit', text:'Anlegen'})])]));
+    }}, [name, h('button', {type:'submit', text:'Anlegen'})]), spaceBox()]));
+  }
+
+  function spaceBox(){
+    if (!data.space) return h('div', {class:'spacebox'}, [
+      h('p', {class:'hint', text:'Mit einem anderen Handy verbinden: Jede geteilte Liste erscheint dann automatisch auf beiden Handys.'}),
+      h('button', {type:'button', class:'ghost', text:'Handy verbinden', onclick: connectSpace})]);
+    return h('div', {class:'spacebox'}, [
+      h('p', {class:'hint', text: (spaceInfo || (fb ? 'Verbunden' : 'Verbindet …')) + ' – geteilte Listen erscheinen auf allen verbundenen Handys. Dieser Link verbindet ein weiteres Handy:'})]
+      .concat(linkTools(spaceLink(data.space), 'space-link', 'Sammelliste verbinden', 'Verbinde dein Handy mit meiner Sammelliste:'))
+      .concat([confirmBtn('space', 'Verbindung trennen', 'Wirklich trennen?', 'ghost', function(){
+        delete data.space; spaceInfo = ''; changed('Verbindung getrennt – geteilte Listen bleiben erhalten');
+      })]));
+  }
+
+  function linkTools(link, id, title, text){
+    var out = h('input', {id: id, readonly:true, value: link, 'aria-label':'Link', onfocus: function(e){ e.target.select(); }});
+    return [out, h('div', {class:'row'}, [
+      h('button', {type:'button', class:'ghost', text:'Link kopieren', onclick: function(){
+        var ok = function(){ status = 'Link kopiert'; render(); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(ok, function(){ out.select(); });
+        else out.select();
+      }}),
+      navigator.share ? h('button', {type:'button', text:'Senden', onclick: function(){
+        navigator.share({title: title, text: text, url: link}).catch(function(){});
+      }}) : null])];
   }
 
   function listSettings(l){
@@ -310,6 +371,7 @@
       shareBox(l),
       confirmBtn('list', 'Liste löschen', l.shared ? 'Nur auf diesem Handy löschen?' : 'Liste „' + l.t + '“ wirklich löschen?', 'danger', function(){
         data.lists = data.lists.filter(function(x){ return x !== l; });
+        if (l.shared) hide(l.shared);
         editing = false; changed('Liste gelöscht');
       })
     ]);
@@ -317,24 +379,14 @@
 
   function shareBox(l){
     if (!l.shared) return h('button', {type:'button', class:'ghost', text:'Liste teilen', onclick: function(){ shareList(l); }});
-    var link = shareLink(l.shared);
-    var out = h('input', {id:'share-link', readonly:true, value: link, 'aria-label':'Teilen-Link', onfocus: function(e){ e.target.select(); }});
     return h('div', {class:'sharebox'}, [
-      h('p', {class:'hint', text:'Geteilt: Wer diesen Link in der App öffnet, sieht und bearbeitet die Liste mit. Gib ihn nur an Leute weiter, die mitmachen sollen.'}),
-      out,
-      h('div', {class:'row'}, [
-        h('button', {type:'button', class:'ghost', text:'Link kopieren', onclick: function(){
-          var ok = function(){ status = 'Link kopiert'; render(); };
-          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(ok, function(){ out.select(); });
-          else out.select();
-        }}),
-        navigator.share ? h('button', {type:'button', text:'Senden', onclick: function(){
-          navigator.share({title: l.t, text: 'Liste „' + l.t + '“ in der Sammelliste:', url: link}).catch(function(){});
-        }}) : null]),
-      confirmBtn('unshare', 'Teilen beenden', 'Ab jetzt nur noch auf diesem Handy?', 'ghost', function(){
+      h('p', {class:'hint', text: data.space ? 'Geteilt – erscheint automatisch auf den verbundenen Handys. Mit diesem Link kann zusätzlich jemand nur diese Liste öffnen:'
+        : 'Geteilt: Wer diesen Link in der App öffnet, sieht und bearbeitet die Liste mit. Gib ihn nur an Leute weiter, die mitmachen sollen.'})]
+      .concat(linkTools(shareLink(l.shared), 'share-link', l.t, 'Liste „' + l.t + '“ in der Sammelliste:'))
+      .concat([confirmBtn('unshare', 'Teilen beenden', 'Ab jetzt nur noch auf diesem Handy?', 'ghost', function(){
+        var p = {}; p['lists.' + l.shared] = DEL; spacePush(p); hide(l.shared);
         delete l.shared; changed('Liste wird nicht mehr abgeglichen');
-      })
-    ]);
+      })]));
   }
 
   function row(l, i){
@@ -428,7 +480,7 @@
     cur();
     status = save() ? (msg || '') : 'Speichern nicht möglich – Speicher voll oder gesperrt.';
     if (fb) subscribeAll();
-    else if (data.lists.some(function(x){ return x.shared; })) initFirebase();
+    else if (data.space || data.lists.some(function(x){ return x.shared; })) initFirebase();
     render();
   }
 
@@ -437,5 +489,5 @@
   window.addEventListener('hashchange', joinFromHash);
   render();
   joinFromHash();
-  if (data.lists.some(function(x){ return x.shared; })) initFirebase();
+  if (data.space || data.lists.some(function(x){ return x.shared; })) initFirebase();
 })();

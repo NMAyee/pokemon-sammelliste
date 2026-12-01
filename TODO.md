@@ -10,5 +10,8 @@
 
 - [x] Testliste wieder entfernt (v4)
 
+- [x] Gemeinsame Listen über Firebase (v5), am PC mit zwei Sitzungen getestet
+- [ ] Teilen am Handy mit der zweiten Person testen
+
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

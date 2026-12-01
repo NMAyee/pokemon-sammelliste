@@ -18,3 +18,11 @@ Die erste Version war ein claude.ai-Artifact (https://claude.ai/artifact/KmxoqHS
 ## Am Android-Handy installieren
 
 Link in **Chrome** öffnen → Menü (⋮) → **App installieren** (oder „Zum Startbildschirm hinzufügen“). Danach liegt die App in der App-Liste und startet ohne Browserleiste.
+
+## Geteilte Listen (Firebase)
+
+- Firebase-Projekt `nika-c3127` (Konto des Users): anonyme Anmeldung + Firestore (Region Europa). Konfiguration steht in `app.js` (`FB_CONFIG`, öffentlich – geschützt wird über die Regeln).
+- Firestore-Regeln: nur `get`/`create`/`update` auf `lists/{id}` mit ID ≥ 20 Zeichen, kein `list`/`delete` – man kommt nur mit dem geheimen Link an eine Liste.
+- Dokument `lists/<sid>` = `{t, groups, items: {<itemId>: {g, n, note, p, d, o}}}`; Änderungen gehen feldweise (`items.<id>.d`), damit gleichzeitige Haken sich nicht überschreiben.
+- Teilen-Link: `…/#join-<sid>`. „Teilen beenden“ / „Liste löschen“ entfernen die Liste nur lokal; das Dokument bleibt (löschen nur in der Firebase-Konsole).
+- Test-Dokument vom 2026-12-01: `lists/0i36yjkfouuqxm2w3ob7p0mv` (kann in der Konsole gelöscht werden).

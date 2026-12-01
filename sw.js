@@ -1,6 +1,8 @@
-// Offline cache: app files cache-first (bump VERSION on every release), fonts cached on first use.
-var VERSION = 'v4';
+// Offline cache: app files cache-first (bump VERSION on every release), fonts and Firebase SDK cached on first use.
+// Firestore / auth traffic is not touched.
+var VERSION = 'v5';
 var FILES = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+var RUNTIME = /^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|www\.gstatic\.com\/firebasejs\/)/;
 
 self.addEventListener('install', function(e){
   e.waitUntil(caches.open(VERSION).then(function(c){ return c.addAll(FILES.map(function(f){ return new Request(f, {cache: 'reload'}); })); }).then(function(){ return self.skipWaiting(); }));
@@ -11,10 +13,12 @@ self.addEventListener('activate', function(e){
   }).then(function(){ return self.clients.claim(); }));
 });
 self.addEventListener('fetch', function(e){
+  var url = e.request.url;
   if (e.request.method !== 'GET') return;
-  e.respondWith(caches.match(e.request).then(function(hit){
+  if (url.indexOf(self.registration.scope) !== 0 && !RUNTIME.test(url)) return;
+  e.respondWith(caches.match(e.request, {ignoreSearch: url.indexOf(self.registration.scope) === 0}).then(function(hit){
     return hit || fetch(e.request).then(function(res){
-      if (res.ok && /fonts\.(googleapis|gstatic)\.com/.test(e.request.url)){
+      if (res.ok && RUNTIME.test(url)){
         var copy = res.clone();
         caches.open(VERSION).then(function(c){ c.put(e.request, copy); });
       }

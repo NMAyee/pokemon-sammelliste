@@ -29,7 +29,7 @@
     {id:'tcg',g:'rest',n:'Pokémon Trading Card Game',note:'',p:null,d:false}
   ]};
 
-  var APP_VERSION = 4;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 5;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -62,7 +62,133 @@
 
   var $ = function(id){ return document.getElementById(id); };
   var filter = lsGet(KEY + ':filter') || 'all';
-  var editing = false, openId = null, status = '', showLists = false, confirmKey = null;
+  var editing = false, openId = null, status = '', showLists = false, confirmKey = null, pendingRender = false;
+
+  // Shared lists: Firestore doc lists/<sid> = {t, groups, items: {<itemId>: {g,n,note,p,d,o}}}; a list with
+  // l.shared = sid mirrors that doc. Anyone with the secret link may edit (rules: get/create/update only).
+  var FB_CONFIG = {
+    apiKey: 'AIzaSyA4A8NVEzrqIBQN0WBfYNMKhcpb1_hc0_0',
+    authDomain: 'nika-c3127.firebaseapp.com',
+    projectId: 'nika-c3127',
+    storageBucket: 'nika-c3127.firebasestorage.app',
+    messagingSenderId: '872210210643',
+    appId: '1:872210210643:web:34c8d7c5e05c0b9bf44ba6'
+  };
+  var FB_SDK = 'https://www.gstatic.com/firebasejs/12.6.0/';
+  var fb = null, fbLoading = null, subs = {}, syncInfo = {}, queue = [];
+  var DEL = {};
+
+  function byShared(sid){ return data.lists.filter(function(x){ return x.shared === sid; })[0]; }
+  function randomId(n){
+    var a = new Uint8Array(n), abc = 'abcdefghijklmnopqrstuvwxyz0123456789', s = '';
+    crypto.getRandomValues(a);
+    for (var k = 0; k < n; k++) s += abc[a[k] % 36];
+    return s;
+  }
+  function shareLink(sid){ return location.origin + location.pathname + '#join-' + sid; }
+  function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0}; }
+  function groupsDoc(l){ return l.groups.map(function(g){ return {id: g.id, t: g.t}; }); }
+
+  function initFirebase(){
+    if (fbLoading) return fbLoading;
+    fbLoading = Promise.all([import(FB_SDK + 'firebase-app.js'), import(FB_SDK + 'firebase-auth.js'), import(FB_SDK + 'firebase-firestore.js')])
+      .then(function(m){
+        var app = m[0].getApps().length ? m[0].getApp() : m[0].initializeApp(FB_CONFIG), auth = m[1].getAuth(app), fs = m[2], db;
+        try { db = fs.initializeFirestore(app, {localCache: fs.persistentLocalCache({tabManager: fs.persistentMultipleTabManager()})}); }
+        catch(e){ db = fs.getFirestore(app); }
+        return auth.authStateReady().then(function(){ return auth.currentUser || m[1].signInAnonymously(auth); })
+          .then(function(){
+            fb = {db: db, fs: fs};
+            subscribeAll();
+            queue.splice(0).forEach(function(q){ push(q[0], q[1]); });
+            return fb;
+          });
+      });
+    fbLoading.catch(function(){ fbLoading = null; status = 'Keine Verbindung zum Teilen-Dienst – geteilte Listen gleichen sich später ab.'; render(); });
+    return fbLoading;
+  }
+
+  function push(l, patch){
+    if (!l.shared) return;
+    if (!fb){ queue.push([l, patch]); initFirebase(); return; }
+    var fs = fb.fs, upd = {};
+    for (var k in patch) upd[k] = patch[k] === DEL ? fs.deleteField() : patch[k];
+    fs.updateDoc(fs.doc(fb.db, 'lists', l.shared), upd).catch(function(e){
+      status = 'Änderung nicht geteilt (' + (e.code || 'Fehler') + ').'; render();
+    });
+  }
+  function pushItem(l, i){ var p = {}; p['items.' + i.id] = itemDoc(i); push(l, p); }
+
+  function subscribeAll(){
+    if (!fb) return;
+    var live = {};
+    data.lists.forEach(function(l){
+      if (!l.shared) return;
+      live[l.shared] = true;
+      if (subs[l.shared]) return;
+      var sid = l.shared, fs = fb.fs;
+      subs[sid] = fs.onSnapshot(fs.doc(fb.db, 'lists', sid), {includeMetadataChanges: true}, function(snap){ applySnap(sid, snap); },
+        function(e){ syncInfo[sid] = 'Abgleich fehlgeschlagen (' + (e.code || 'Fehler') + ')'; requestRender(); });
+    });
+    for (var sid in subs) if (!live[sid]){ subs[sid](); delete subs[sid]; }
+  }
+
+  function applySnap(sid, snap){
+    var l = byShared(sid);
+    if (!l) return;
+    if (!snap.exists()){
+      if (snap.metadata.fromCache) return;
+      syncInfo[sid] = 'Geteilte Liste nicht gefunden';
+      if (!l.items.length && l.joining){
+        data.lists = data.lists.filter(function(x){ return x !== l; });
+        status = 'Diese geteilte Liste gibt es nicht – ist der Link vollständig?';
+        save();
+      }
+      return requestRender();
+    }
+    var d = snap.data(), items = d.items || {};
+    l.t = d.t || l.t;
+    l.groups = Array.isArray(d.groups) ? d.groups : [];
+    l.items = Object.keys(items).map(function(k){ var i = items[k]; i.id = k; return i; })
+      .sort(function(a, b){ return (a.o || 0) - (b.o || 0); });
+    delete l.joining;
+    syncInfo[sid] = snap.metadata.hasPendingWrites || snap.metadata.fromCache ? 'Geteilt · wird abgeglichen …' : 'Geteilt · aktuell';
+    save();
+    requestRender();
+  }
+
+  function shareList(l){
+    status = 'Wird geteilt …'; render();
+    initFirebase().then(function(){
+      var sid = randomId(24), items = {};
+      l.items.forEach(function(i, ix){ if (typeof i.o !== 'number') i.o = ix; items[i.id] = itemDoc(i); });
+      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, created: fb.fs.serverTimestamp()})
+        .then(function(){ l.shared = sid; changed('Geteilt – jetzt den Link senden'); });
+    }).catch(function(e){ status = 'Teilen fehlgeschlagen' + (e && e.code ? ' (' + e.code + ')' : '') + ' – bist du online?'; render(); });
+  }
+
+  function joinFromHash(){
+    var m = /^#join-([a-z0-9]{20,40})$/.exec(location.hash);
+    if (!m) return;
+    try { history.replaceState(null, '', location.pathname); } catch(e){}
+    var l = byShared(m[1]);
+    if (!l){
+      l = {id: uid('l'), t: 'Geteilte Liste wird geladen …', groups: [], items: [], shared: m[1], joining: true};
+      data.lists.push(l);
+    }
+    data.current = l.id; showLists = false; editing = false;
+    changed();
+  }
+
+  // Snapshots can arrive while someone types; re-render after the field loses focus instead.
+  function requestRender(){
+    var a = document.activeElement;
+    if (a && $('root').contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox') pendingRender = true;
+    else render();
+  }
+  document.addEventListener('focusout', function(){
+    if (pendingRender) setTimeout(function(){ if (pendingRender){ pendingRender = false; requestRender(); } }, 0);
+  });
 
   function h(tag, attrs, kids){
     var el = document.createElement(tag);
@@ -114,7 +240,8 @@
 
     root.appendChild(h('header', {class:'top'}, [
       h('div', {class:'titlerow'}, [title, editBtn]),
-      cnt, bar, h('div', {class:'meta'}, [chips, budget])
+      cnt, bar, h('div', {class:'meta'}, [chips, budget]),
+      l.shared ? h('div', {class:'sync', text: syncInfo[l.shared] || (fb ? 'Geteilt' : 'Geteilt · verbindet …')}) : null
     ]));
     if (showLists) root.appendChild(listSheet(l));
     if (editing) root.appendChild(listSettings(l));
@@ -143,10 +270,13 @@
   function groupHead(l, g, n){
     return h('div', {class:'grouphead'}, [
       h('input', {id:'g-' + g.id, 'aria-label':'Gruppenname', value: g.t, maxlength:'60', onchange: function(e){
-        var t = e.target.value.trim(); if (t){ g.t = t; changed(); } }}),
+        var t = e.target.value.trim(); if (t){ g.t = t; push(l, {groups: groupsDoc(l)}); changed(); } }}),
       confirmBtn('g:' + g.id, '×', n ? 'Mit ' + n + ' Einträgen löschen?' : 'Löschen?', 'del', function(){
+        var p = {};
+        l.items.forEach(function(i){ if (i.g === g.id) p['items.' + i.id] = DEL; });
         l.groups = l.groups.filter(function(x){ return x !== g; });
         l.items = l.items.filter(function(i){ return i.g !== g.id; });
+        p.groups = groupsDoc(l); push(l, p);
         changed();
       })]);
   }
@@ -156,7 +286,7 @@
     return h('div', {class:'sheet'}, data.lists.map(function(x){
       return h('button', {type:'button', class:'lrow', 'aria-current': String(x === l), onclick: function(){
         data.current = x.id; showLists = false; openId = null; confirmKey = null; changed(); }},
-        [h('b', {text: x.t}), h('span', {text: doneOf(x) + '/' + x.items.length})]);
+        [h('b', {text: x.t}), h('span', {text: (x.shared ? 'geteilt · ' : '') + doneOf(x) + '/' + x.items.length})]);
     }).concat([h('form', {onsubmit: function(e){
       e.preventDefault();
       var t = name.value.trim(); if (!t) return;
@@ -171,15 +301,38 @@
     return h('div', {class:'add'}, [
       h('h3', {text:'Liste'}),
       h('input', {id:'list-name', 'aria-label':'Name der Liste', value: l.t, maxlength:'60', onchange: function(e){
-        var t = e.target.value.trim(); if (t){ l.t = t; changed(); } }}),
+        var t = e.target.value.trim(); if (t){ l.t = t; push(l, {t: t}); changed(); } }}),
       h('form', {class:'row', onsubmit: function(e){
         e.preventDefault();
         var t = gname.value.trim(); if (!t) return;
-        l.groups.push({id: uid('g'), t: t}); changed();
+        l.groups.push({id: uid('g'), t: t}); push(l, {groups: groupsDoc(l)}); changed();
       }}, [gname, h('button', {type:'submit', class:'ghost', text:'Gruppe hinzufügen'})]),
-      confirmBtn('list', 'Liste löschen', 'Liste „' + l.t + '“ wirklich löschen?', 'danger', function(){
+      shareBox(l),
+      confirmBtn('list', 'Liste löschen', l.shared ? 'Nur auf diesem Handy löschen?' : 'Liste „' + l.t + '“ wirklich löschen?', 'danger', function(){
         data.lists = data.lists.filter(function(x){ return x !== l; });
         editing = false; changed('Liste gelöscht');
+      })
+    ]);
+  }
+
+  function shareBox(l){
+    if (!l.shared) return h('button', {type:'button', class:'ghost', text:'Liste teilen', onclick: function(){ shareList(l); }});
+    var link = shareLink(l.shared);
+    var out = h('input', {id:'share-link', readonly:true, value: link, 'aria-label':'Teilen-Link', onfocus: function(e){ e.target.select(); }});
+    return h('div', {class:'sharebox'}, [
+      h('p', {class:'hint', text:'Geteilt: Wer diesen Link in der App öffnet, sieht und bearbeitet die Liste mit. Gib ihn nur an Leute weiter, die mitmachen sollen.'}),
+      out,
+      h('div', {class:'row'}, [
+        h('button', {type:'button', class:'ghost', text:'Link kopieren', onclick: function(){
+          var ok = function(){ status = 'Link kopiert'; render(); };
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(ok, function(){ out.select(); });
+          else out.select();
+        }}),
+        navigator.share ? h('button', {type:'button', text:'Senden', onclick: function(){
+          navigator.share({title: l.t, text: 'Liste „' + l.t + '“ in der Sammelliste:', url: link}).catch(function(){});
+        }}) : null]),
+      confirmBtn('unshare', 'Teilen beenden', 'Ab jetzt nur noch auf diesem Handy?', 'ghost', function(){
+        delete l.shared; changed('Liste wird nicht mehr abgeglichen');
       })
     ]);
   }
@@ -187,7 +340,7 @@
   function row(l, i){
     if (editing && openId === i.id) return editForm(l, i);
     var cb = h('input', {type:'checkbox', id:'c-' + i.id, checked: i.d,
-      'aria-label': i.n, onchange: function(){ i.d = cb.checked; changed(); }});
+      'aria-label': i.n, onchange: function(){ i.d = cb.checked; var p = {}; p['items.' + i.id + '.d'] = i.d; push(l, p); changed(); }});
     var txt = h('div', {class:'txt'}, [h('div', {class:'name', text: i.n}), i.note ? h('div', {class:'note', text: i.note}) : null]);
     var kids = [cb, txt];
     if (typeof i.p === 'number') kids.push(h('span', {class:'price', text: euro(i.p)}));
@@ -195,7 +348,8 @@
       kids.push(h('button', {class:'chg', type:'button', 'aria-label': i.n + ' ändern', text:'Ändern',
         onclick: function(e){ e.preventDefault(); openId = i.id; render(); }}));
       kids.push(h('button', {class:'del', type:'button', 'aria-label': i.n + ' entfernen', text:'×',
-        onclick: function(e){ e.preventDefault(); l.items = l.items.filter(function(x){ return x !== i; }); changed(); }}));
+        onclick: function(e){ e.preventDefault(); l.items = l.items.filter(function(x){ return x !== i; });
+          var p = {}; p['items.' + i.id] = DEL; push(l, p); changed(); }}));
     }
     return h('label', {class:'item' + (i.d ? ' done' : ''), for: 'c-' + i.id}, kids);
   }
@@ -213,7 +367,7 @@
   function read(l, f){
     var n = f.name.value.trim(), p = parseFloat(f.price.value), g = f.grp.value;
     if (!n) return null;
-    if (!g){ g = uid('g'); l.groups.push({id: g, t: 'Allgemein'}); }
+    if (!g){ g = uid('g'); l.groups.push({id: g, t: 'Allgemein'}); push(l, {groups: groupsDoc(l)}); }
     return {n:n, note:f.note.value.trim(), p: isNaN(p) ? null : p, g:g};
   }
 
@@ -223,7 +377,7 @@
       e.preventDefault();
       var v = read(l, f); if (!v) return;
       i.n = v.n; i.note = v.note; i.p = v.p; i.g = v.g;
-      openId = null; changed();
+      pushItem(l, i); openId = null; changed();
     }}, [f.name, f.note, h('div', {class:'row'}, [f.grp, f.price]),
       h('div', {class:'row'}, [
         h('button', {type:'button', class:'ghost', text:'Abbrechen', onclick: function(){ openId = null; render(); }}),
@@ -235,7 +389,8 @@
     return h('form', {class:'add', onsubmit: function(e){
       e.preventDefault();
       var v = read(l, f); if (!v) return;
-      l.items.push({id: uid('i'), g:v.g, n:v.n, note:v.note, p:v.p, d:false});
+      var ni = {id: uid('i'), g:v.g, n:v.n, note:v.note, p:v.p, d:false, o: Date.now()};
+      l.items.push(ni); pushItem(l, ni);
       changed();
       var again = $('add-name'); if (again) again.focus();
     }}, [h('h3', {text:'Eintrag hinzufügen'}), f.name, f.note, h('div', {class:'row'}, [f.grp, f.price]), h('button', {type:'submit', text:'Hinzufügen'})]);
@@ -246,7 +401,7 @@
     var ta = h('textarea', {id:'backup-text', rows:'3', 'aria-label':'Backup', placeholder:'Backup hier einfügen'});
     return h('div', {class:'add'}, [
       h('h3', {text:'Backup'}),
-      h('p', {class:'hint', text:'Alle Listen sind nur auf diesem Handy gespeichert. Kopiere ab und zu ein Backup, z. B. in eine Notiz.'}),
+      h('p', {class:'hint', text:'Nicht geteilte Listen sind nur auf diesem Handy gespeichert. Kopiere ab und zu ein Backup, z. B. in eine Notiz.'}),
       ta,
       h('div', {class:'row'}, [
         h('button', {type:'button', class:'ghost', text:'Backup kopieren', onclick: function(){
@@ -268,13 +423,19 @@
     ]);
   }
 
+  function save(){ return lsSet(KEY + ':data', JSON.stringify(data)); }
   function changed(msg){
     cur();
-    status = lsSet(KEY + ':data', JSON.stringify(data)) ? (msg || '') : 'Speichern nicht möglich – Speicher voll oder gesperrt.';
+    status = save() ? (msg || '') : 'Speichern nicht möglich – Speicher voll oder gesperrt.';
+    if (fb) subscribeAll();
+    else if (data.lists.some(function(x){ return x.shared; })) initFirebase();
     render();
   }
 
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function(){});
   if ('serviceWorker' in navigator) window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
+  window.addEventListener('hashchange', joinFromHash);
   render();
+  joinFromHash();
+  if (data.lists.some(function(x){ return x.shared; })) initFirebase();
 })();

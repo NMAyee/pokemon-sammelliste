@@ -22,6 +22,7 @@ Link in **Chrome** öffnen → Menü (⋮) → **App installieren** (oder „Zum
 ## Geteilte Listen (Firebase)
 
 - Firebase-Projekt `nika-c3127` (Konto des Users): anonyme Anmeldung + Firestore (Region Europa). Konfiguration steht in `app.js` (`FB_CONFIG`, öffentlich – geschützt wird über die Regeln).
+- API-Schlüssel in der Google Cloud Console auf `https://nmayee.github.io/*` und die Firebase-APIs eingeschränkt (2026-12-01); lokale Tests über localhost gehen damit nicht mehr. GitHub-Secret-Alarm dazu: Won't fix.
 - Firestore-Regeln: nur `get`/`create`/`update` auf `lists/{id}` mit ID ≥ 20 Zeichen, kein `list`/`delete` – man kommt nur mit dem geheimen Link an eine Liste.
 - Dokument `lists/<sid>` = `{t, groups, items: {<itemId>: {g, n, note, p, d, o}}}`; Änderungen gehen feldweise (`items.<id>.d`), damit gleichzeitige Haken sich nicht überschreiben.
 - Teilen-Link: `…/#join-<sid>`. „Teilen beenden“ / „Liste löschen“ entfernen die Liste nur lokal; das Dokument bleibt (löschen nur in der Firebase-Konsole).

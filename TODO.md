@@ -35,5 +35,7 @@
 
 - [x] Gemerkte Einträge: Preis ändern, mit + übernehmen (v16)
 
+- [x] Vorhandene Einträge beim Einschalten von „Einträge merken“ übernehmen (v17)
+
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

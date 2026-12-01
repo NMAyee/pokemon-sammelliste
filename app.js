@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 16;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 17;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -768,14 +768,36 @@
     changed('„' + c.n + '“ hinzugefügt');
   }
 
+  function unremembered(l){
+    var cat = l.catalog || {}, seen = {};
+    return l.items.filter(function(i){
+      var k = catKey(i.n);
+      if (typeof i.p !== 'number' || cat[k] || seen[k]) return false;
+      return (seen[k] = true);
+    });
+  }
+  function rememberExisting(l){
+    var miss = unremembered(l), p = {};
+    l.catalog = l.catalog || {};
+    miss.forEach(function(i){ var k = catKey(i.n); l.catalog[k] = {n: i.n, p: i.p}; p['catalog.' + k] = l.catalog[k]; });
+    if (miss.length) push(l, p);
+    return miss.length;
+  }
+
   function rememberBox(l){
     var on = !!l.remember, cat = l.catalog || {}, keys = Object.keys(cat).sort(function(a, b){ return cat[a].n.localeCompare(cat[b].n, 'de'); });
     var box = [h('label', {class:'toggle', for:'remember'}, [
       h('input', {type:'checkbox', id:'remember', checked: on, onchange: function(e){
         l.remember = e.target.checked; push(l, {remember: l.remember});
-        changed(l.remember ? 'Einträge werden gemerkt' : 'Einträge werden nicht mehr gemerkt');
+        var n = l.remember ? rememberExisting(l) : 0;
+        if (n) catOpen = true;
+        changed(!l.remember ? 'Einträge werden nicht mehr gemerkt' : n ? 'Einträge werden gemerkt – ' + n + ' vorhandene übernommen' : 'Einträge werden gemerkt');
       }}),
       h('span', null, [h('b', {text:'Einträge merken'}), h('small', {text:'Bekannte Einträge werden beim Tippen vorgeschlagen, der Preis wird übernommen.'})])])];
+    var miss = on ? unremembered(l).length : 0;
+    if (miss) box.push(h('button', {type:'button', class:'ghost', text: miss + (miss === 1 ? ' vorhandenen Eintrag' : ' vorhandene Einträge') + ' merken',
+      onclick: function(){ var n = rememberExisting(l); catOpen = true; changed(n + ' Einträge gemerkt'); }}));
+    if (on && !keys.length && !miss) box.push(h('p', {class:'hint', text:'Noch nichts gemerkt – Einträge mit Preis werden ab jetzt gespeichert.'}));
     if (on && keys.length) box.push(h('details', {class:'catalog', open: catOpen, ontoggle: function(e){ catOpen = e.target.open; }},
       [h('summary', {text:'Gemerkte Einträge (' + keys.length + ')'}),
       h('ul', null, keys.map(function(k){

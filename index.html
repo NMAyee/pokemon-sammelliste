@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#EEF1F5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#11151C" media="(prefers-color-scheme: dark)">
+<title>Pokémon Sammelliste</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,800&display=swap">
+<style>
+:root{
+  --bg:#EEF1F5;--surface:#FFFFFF;--ink:#1B2230;--muted:#5F6B7D;--line:#D9DEE6;
+  --accent:#D93A1E;--accent-soft:#FBE4DE;--ok:#2E8F57;--ok-soft:#DDF1E5;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#11151C;--surface:#1A2029;--ink:#E7EBF1;--muted:#97A2B2;--line:#2B3340;
+  --accent:#FF5B3A;--accent-soft:#3A1F1A;--ok:#5CC98A;--ok-soft:#173225;color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#11151C;--surface:#1A2029;--ink:#E7EBF1;--muted:#97A2B2;--line:#2B3340;
+  --accent:#FF5B3A;--accent-soft:#3A1F1A;--ok:#5CC98A;--ok-soft:#173225;color-scheme:dark;}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.4 "Nunito Sans",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-tap-highlight-color:transparent}
+#root{max-width:640px;margin:0 auto;padding:0 16px 48px}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:16px 12px;display:grid;gap:10px}
+.titlerow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font:700 26px/1.1 "Pixelify Sans","Courier New",monospace;margin:0;letter-spacing:.01em;text-wrap:balance}
+.count{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:600}
+.count b{color:var(--ink);font-weight:800}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);transition:width .3s}
+.meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.chips{display:flex;gap:6px}
+.chip{border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:13px;font-weight:600;padding:6px 12px;border-radius:999px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.budget{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.budget b{color:var(--ink)}
+section{margin-top:18px}
+h2{display:flex;justify-content:space-between;align-items:baseline;font:700 15px/1.2 "Pixelify Sans","Courier New",monospace;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 4px 8px}
+h2 span{font:600 13px "Nunito Sans",system-ui,sans-serif;letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums}
+.list{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.item{display:flex;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid var(--line);cursor:pointer}
+.item:first-child{border-top:0}
+.item .txt{flex:1;min-width:0}
+.item .name{font-weight:700;overflow-wrap:anywhere}
+.item .note{font-size:13px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+.item.done .name{text-decoration:line-through;text-decoration-thickness:1.5px;color:var(--muted)}
+.price{flex:none;font-size:13px;font-weight:800;font-variant-numeric:tabular-nums;padding:3px 9px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
+.item.done .price{background:var(--ok-soft);color:var(--ok)}
+input[type="checkbox"]{appearance:none;-webkit-appearance:none;flex:none;width:28px;height:28px;margin:0;border-radius:50%;border:2px solid var(--muted);background:var(--surface);cursor:pointer;transition:transform .15s}
+input[type="checkbox"]:checked{border-color:var(--ink);background:
+  radial-gradient(circle,var(--surface) 0 3px,var(--ink) 3.5px 6px,transparent 6.5px),
+  linear-gradient(to bottom,var(--accent) 0 43%,var(--ink) 43% 57%,var(--surface) 57%)}
+input[type="checkbox"]:active{transform:scale(.88)}
+input[type="checkbox"]:disabled{cursor:default;opacity:.7}
+input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.del{flex:none;width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--accent);font:700 18px/1 system-ui,sans-serif;cursor:pointer}
+.empty{padding:14px;color:var(--muted);font-size:13px}
+.editbtn{border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 13px "Nunito Sans",system-ui,sans-serif;padding:6px 12px;border-radius:8px;cursor:pointer}
+.editbtn[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+form.add{margin-top:18px;display:grid;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
+form.add h3{margin:0;font:700 14px "Pixelify Sans","Courier New",monospace;letter-spacing:.06em;text-transform:uppercase}
+form.add .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+form.add input,form.add select{width:100%;font:inherit;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+form.add button{font:800 14px "Nunito Sans",system-ui,sans-serif;padding:10px;border:0;border-radius:8px;background:var(--accent);color:#fff;cursor:pointer}
+form.add.edit{margin:0;border:0;border-top:1px solid var(--line);border-radius:0;background:var(--accent-soft)}
+form.add.edit:first-child{border-top:0}
+form.add button.ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+.chg{flex:none;height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 13px "Nunito Sans",system-ui,sans-serif;cursor:pointer}
+.status{margin-top:20px;text-align:center;font-size:12px;color:var(--muted);min-height:1.4em}
+.status button{font:inherit;color:var(--accent);background:none;border:0;text-decoration:underline;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+      '<script id="state" type="application/json">' + json + '</' + 'script>' +
+      '<script id="app">' + $('app').textContent + '</' + 'script></body></html>';
+  }
+
+  function flush(){
+    clearTimeout(timer);
+    if (!dirty || !art) return;
+    dirty = false;
+    state.rev = (state.rev || 0) + 1;
+    setStatus('Speichert …');
+    art.publish(buildDoc()).then(function(){ setStatus('Gespeichert'); }, function(e){
+      var c = e && e.code;
+      if (c === 'conflict') setStatus('Neuere Version wird geladen …');
+      else if (c === 'rate_limited'){ dirty = true; timer = setTimeout(flush, 8000); setStatus('Viele Änderungen – speichert gleich'); }
+      else if (c === 'upstream_error' && !retried){ retried = true; dirty = true; timer = setTimeout(flush, 1000 + Math.random() * 2000); }
+      else if (['not_writer','not_granted','not_declared','consent_required','capability_disabled','capability_removed'].indexOf(c) >= 0){
+        mode = 'readonly'; editing = false; setStatus('Nur Ansicht – diese Liste kannst du nicht ändern');
+      } else { dirty = true; setStatus('Nicht gespeichert.', true); }
+    });
+  }
+
+  document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'hidden') flush(); });
+
+  render();
+  var use = window.claude && window.claude.use ? window.claude.use('artifact') : Promise.resolve(null);
+  use.then(function(a){
+    if (a){ art = a; mode = 'shared'; if (dirty) changed(); else setStatus(''); return; }
+    mode = 'local';
+    var saved = lsGet(LS + ':state');
+    if (saved && !dirty){ try { var s = JSON.parse(saved); if (s && s.items && (s.rev || 0) >= (state.rev || 0)) state = s; } catch(e){} }
+    if (dirty) changed(); else setStatus('Nur auf diesem Gerät gespeichert');
+  }, function(){ mode = 'local'; setStatus('Nur auf diesem Gerät gespeichert'); });
+})();
+</script>
+form.add textarea{width:100%;font:13px/1.3 ui-monospace,Consolas,monospace;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);resize:vertical}
+form.add .hint,div.add .hint{margin:0;font-size:13px;color:var(--muted)}
+div.add{margin-top:18px;display:grid;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
+div.add h3{margin:0;font:700 14px "Pixelify Sans","Courier New",monospace;letter-spacing:.06em;text-transform:uppercase}
+div.add .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+div.add textarea{width:100%;font:13px/1.3 ui-monospace,Consolas,monospace;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);resize:vertical}
+div.add button{font:800 14px "Nunito Sans",system-ui,sans-serif;padding:10px;border:0;border-radius:8px;background:var(--accent);color:#fff;cursor:pointer}
+div.add button.ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<main id="root"></main>
+<script src="app.js"></script>
+</body>
+</html>

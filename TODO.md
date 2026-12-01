@@ -1,7 +1,8 @@
 # Pokémon-Sammelliste – TODO
 
-## Widget
-- [x] widget.json + make-widget.ps1, Repo NMAyee/pokemon-sammelliste
-- [ ] KWGT-Widget am Handy einrichten (Anleitung in README.md)
+## App
+- [x] PWA auf GitHub Pages (Design aus dem Artifact, Offline, Backup)
+- [ ] App am Handy über Chrome installieren und testen
 
 ## Done
+- [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

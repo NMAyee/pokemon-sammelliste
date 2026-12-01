@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 14;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 15;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -35,7 +35,7 @@
   var $ = function(id){ return document.getElementById(id); };
   var filter = lsGet(KEY + ':filter') || 'all';
   // mode: '' = normal, 'items' | 'groups' | 'list' | 'backup' = one edit area; adding = add sheet open (group id or '').
-  var mode = '', menuOpen = false, adding = null, addGroup = null, attFor = null, openId = null, status = '', showLists = false, confirmKey = null, pendingRender = false;
+  var mode = '', adding = null, addGroup = null, attFor = null, openId = null, status = '', showLists = false, confirmKey = null, pendingRender = false;
   var collapsed = parse(lsGet(KEY + ':collapsed')) || {}, linkFor = null, viewer = null;
 
   // Shared lists: Firestore doc lists/<sid> = {t, groups, items: {<itemId>: {g,n,note,p,d,o}}}; a list with
@@ -523,9 +523,8 @@
       'aria-label': 'Liste wechseln, aktuell ' + l.t, onclick: function(){ showLists = !showLists; render(); }},
       [h('span', {class:'lt', text: l.t}), h('span', {class:'caret', 'aria-hidden':'true', text: showLists ? '▴' : '▾'})])]);
     var editBtn = mode
-      ? h('button', {class:'editbtn', type:'button', 'aria-pressed':'true', text:'Fertig', onclick: function(){ setMode(''); }})
-      : h('button', {class:'editbtn', type:'button', 'aria-expanded': String(menuOpen), text:'Bearbeiten',
-          onclick: function(){ menuOpen = !menuOpen; showLists = false; render(); }});
+      ? h('button', {class:'editbtn on', type:'button', 'aria-pressed':'true', text:'✓ Fertig', onclick: function(){ setMode(''); }})
+      : h('button', {class:'editbtn', type:'button', 'aria-pressed':'false', text:'Bearbeiten', onclick: function(){ setMode('items'); }});
     var bar = h('div', {class:'bar'}, [h('i')]);
     bar.firstChild.style.width = (items.length ? done / items.length * 100 : 0) + '%';
     var cnt = h('div', {class:'count'});
@@ -542,7 +541,9 @@
 
     root.appendChild(h('header', {class:'top'}, [
       h('div', {class:'titlerow'}, [title, editBtn]),
-      mode ? h('div', {class:'modebar', text: MODES[mode]}) : null,
+      mode ? h('div', {class:'tabs', role:'tablist', 'aria-label':'Bearbeiten'}, Object.keys(MODES).map(function(m){
+        return h('button', {type:'button', class:'tab', role:'tab', 'aria-selected': String(m === mode), text: MODES[m], onclick: function(){ setMode(m); }});
+      })) : null,
       cnt, bar, h('div', {class:'meta'}, [chips, budget]),
       l.shared ? h('div', {class:'sync'}, [
         h('span', {text: (syncInfo[l.shared] || (fb ? 'Geteilt' : 'Geteilt · verbindet …')) +
@@ -550,7 +551,6 @@
         data.nick ? null : h('button', {type:'button', class:'nicklink', text:'Deinen Namen festlegen', onclick: function(){ setMode('list'); }})]) : null
     ]));
     if (showLists) root.appendChild(listSheet(l));
-    if (menuOpen) root.appendChild(editMenu());
     if (!mode){ var cc = costCard(l); if (cc) root.appendChild(cc); }
     if (mode === 'list') root.appendChild(listSettings(l));
     if (mode === 'backup') root.appendChild(backup());
@@ -583,17 +583,11 @@
         h('button', {type:'button', text:'Schließen', onclick: function(){ try { history.back(); } catch(e){ closeViewer(); } }})])]));
   }
 
-  var MODES = {items: 'Einträge ändern oder löschen', groups: 'Gruppen & Anhänge', list: 'Liste & Teilen', backup: 'Backup'};
+  var MODES = {items: 'Einträge', groups: 'Gruppen', list: 'Liste', backup: 'Backup'};
   function setMode(m){
-    mode = m; menuOpen = false; showLists = false; openId = null; confirmKey = null; linkFor = null; status = '';
+    mode = m; showLists = false; openId = null; confirmKey = null; linkFor = null; status = '';
     render(); window.scrollTo(0, 0);
   }
-  function editMenu(){
-    return h('div', {class:'sheet'}, Object.keys(MODES).map(function(m){
-      return h('button', {type:'button', class:'lrow', onclick: function(){ setMode(m); }}, [h('b', {text: MODES[m]}), h('span', {text:'›'})]);
-    }));
-  }
-
   function openAdd(gid){
     adding = gid; status = ''; render();
     var n = $('add-name'); if (n) n.focus();

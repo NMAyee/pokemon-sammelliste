@@ -31,5 +31,7 @@
 
 - [x] Anzahl pro Eintrag, „Einträge merken“ pro Liste mit Preis-Übernahme (v14)
 
+- [x] Bearbeiten startet in „Einträge“, Reiter für die vier Bereiche, Fertig-Knopf rot (v15)
+
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

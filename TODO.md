@@ -23,5 +23,7 @@
 
 - [x] PDFs direkt in der App anzeigen (PDF.js in lib/, v10)
 
+- [x] Mitglieder mit Spitznamen in geteilten Listen (v11)
+
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

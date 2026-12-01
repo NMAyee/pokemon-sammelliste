@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 10;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 11;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -53,6 +53,28 @@
   // Connected phones share a space doc lists/<spaceId> = {kind: 'space', lists: {<sid>: {t}}}; every list in it
   // shows up on all connected phones. data.hidden = sids removed here, so the space does not bring them back.
   var spaceSub = null, spaceInfo = '';
+  // Members: lists/<sid>.members.<uid> = {name, seen}; data.nick = this phone's nickname, data.uid = its anonymous id.
+  var memberDone = {};
+  function myUid(){ return (fb && fb.uid) || data.uid || ''; }
+  function memberEntry(){ return {name: data.nick || '', seen: fb.fs.serverTimestamp()}; }
+  function ensureMember(l){
+    if (!fb || !l.shared) return;
+    var me = (l.members || {})[fb.uid];
+    if (me && me.name === (data.nick || '') && memberDone[l.shared]) return;
+    memberDone[l.shared] = true;
+    var p = {}; p['members.' + fb.uid] = memberEntry(); push(l, p);
+  }
+  function others(l){
+    var m = l.members || {}, me = myUid();
+    return Object.keys(m).filter(function(k){ return k !== me; }).map(function(k){ return (m[k] && m[k].name) || 'Ohne Namen'; });
+  }
+  function seenText(x){
+    var ms = x && (x.toMillis ? x.toMillis() : x.seconds ? x.seconds * 1000 : 0);
+    if (!ms) return '';
+    var d = new Date(ms), today = new Date();
+    return d.toDateString() === today.toDateString() ? 'heute ' + d.toLocaleTimeString('de-AT', {hour:'2-digit', minute:'2-digit'})
+      : d.toLocaleDateString('de-AT', {day:'2-digit', month:'2-digit', year:'numeric'});
+  }
   var DEL = {};
 
   function byShared(sid){ return data.lists.filter(function(x){ return x.shared === sid; })[0]; }
@@ -257,7 +279,8 @@
         catch(e){ db = fs.getFirestore(app); }
         return auth.authStateReady().then(function(){ return auth.currentUser || m[1].signInAnonymously(auth); })
           .then(function(){
-            fb = {db: db, fs: fs};
+            fb = {db: db, fs: fs, uid: auth.currentUser.uid};
+            if (data.uid !== fb.uid){ data.uid = fb.uid; save(); }
             subscribeAll();
             queue.splice(0).forEach(function(q){ push(q[0], q[1]); });
             return fb;
@@ -358,7 +381,9 @@
     l.groups = Array.isArray(d.groups) ? d.groups : [];
     l.items = Object.keys(items).map(function(k){ var i = items[k]; i.id = k; return i; })
       .sort(function(a, b){ return (a.o || 0) - (b.o || 0); });
+    l.members = d.members || {};
     delete l.joining;
+    ensureMember(l);
     syncInfo[sid] = snap.metadata.hasPendingWrites || snap.metadata.fromCache ? 'Geteilt · wird abgeglichen …' : 'Geteilt · aktuell';
     save();
     requestRender();
@@ -373,7 +398,7 @@
     }).then(function(){
       var sid = randomId(24), items = {};
       l.items.forEach(function(i, ix){ if (typeof i.o !== 'number') i.o = ix; items[i.id] = itemDoc(i); });
-      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, created: fb.fs.serverTimestamp()})
+      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, members: (function(){ var m = {}; m[fb.uid] = memberEntry(); return m; })(), created: fb.fs.serverTimestamp()})
         .then(function(){
           l.shared = sid;
           var p = {}; p['lists.' + sid] = {t: l.t}; spacePush(p);
@@ -466,7 +491,10 @@
       h('div', {class:'titlerow'}, [title, editBtn]),
       mode ? h('div', {class:'modebar', text: MODES[mode]}) : null,
       cnt, bar, h('div', {class:'meta'}, [chips, budget]),
-      l.shared ? h('div', {class:'sync', text: syncInfo[l.shared] || (fb ? 'Geteilt' : 'Geteilt · verbindet …')}) : null
+      l.shared ? h('div', {class:'sync'}, [
+        h('span', {text: (syncInfo[l.shared] || (fb ? 'Geteilt' : 'Geteilt · verbindet …')) +
+          (others(l).length ? ' · mit ' + others(l).join(', ') : ' · noch niemand sonst')}),
+        data.nick ? null : h('button', {type:'button', class:'nicklink', text:'Deinen Namen festlegen', onclick: function(){ setMode('list'); }})]) : null
     ]));
     if (showLists) root.appendChild(listSheet(l));
     if (menuOpen) root.appendChild(editMenu());
@@ -637,7 +665,14 @@
 
   function listSettings(l){
     return h('div', {class:'add'}, [
-      h('h3', {text:'Name'}),
+      h('h3', {text:'Dein Name'}),
+      h('p', {class:'hint', text:'So sehen dich die anderen in geteilten Listen. Gilt für alle Listen auf diesem Handy.'}),
+      h('input', {id:'nick', 'aria-label':'Dein Name', placeholder:'z. B. Nika', value: data.nick || '', maxlength:'30', onchange: function(e){
+        data.nick = e.target.value.trim();
+        data.lists.forEach(ensureMember);
+        changed(data.nick ? 'Name gespeichert' : 'Name entfernt');
+      }}),
+      h('h3', {text:'Name der Liste'}),
       h('input', {id:'list-name', 'aria-label':'Name der Liste', value: l.t, maxlength:'60', onchange: function(e){
         var t = e.target.value.trim(); if (t){ l.t = t; push(l, {t: t}); changed(); } }}),
       shareBox(l),
@@ -654,11 +689,22 @@
     return h('div', {class:'sharebox'}, [
       h('p', {class:'hint', text: data.space ? 'Geteilt – erscheint automatisch auf den verbundenen Handys. Mit diesem Link kann zusätzlich jemand nur diese Liste öffnen:'
         : 'Geteilt: Wer diesen Link in der App öffnet, sieht und bearbeitet die Liste mit. Gib ihn nur an Leute weiter, die mitmachen sollen.'})]
+      .concat([memberList(l)])
       .concat(linkTools(shareLink(l.shared), 'share-link', l.t, 'Liste „' + l.t + '“ in der Nika-Liste:'))
       .concat([confirmBtn('unshare', 'Teilen beenden', 'Ab jetzt nur noch auf diesem Handy?', 'ghost', function(){
         var p = {}; p['lists.' + l.shared] = DEL; spacePush(p); hide(l.shared);
         delete l.shared; changed('Liste wird nicht mehr abgeglichen');
       })]));
+  }
+
+  function memberList(l){
+    var m = l.members || {}, me = myUid(), keys = Object.keys(m);
+    if (!keys.length) return h('p', {class:'hint', text:'Noch keine Mitglieder bekannt.'});
+    keys.sort(function(a, b){ return (a === me ? -1 : b === me ? 1 : 0); });
+    return h('ul', {class:'members', 'aria-label':'Mitglieder'}, keys.map(function(k){
+      var name = (m[k] && m[k].name) || 'Ohne Namen', seen = seenText(m[k] && m[k].seen);
+      return h('li', null, [h('b', {text: name + (k === me ? ' (du)' : '')}), seen ? h('span', {text: 'zuletzt ' + seen}) : null]);
+    }));
   }
 
   function row(l, i){

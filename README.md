@@ -30,5 +30,6 @@ Link in **Chrome** öffnen → Menü (⋮) → **App installieren** (oder „Zum
 - Verbundene Handys: Dokument `lists/<spaceId>` = `{kind: 'space', lists: {<sid>: {t}}}` (gleiche Collection, damit die Regeln passen). Link `…/#space-<id>`; jede geteilte Liste wird dort eingetragen und erscheint auf allen verbundenen Handys. Lokal gelöschte / nicht mehr geteilte Listen stehen in `data.hidden`, damit sie nicht wiederkommen.
 - Anhänge pro Gruppe (`g.att`): Links, Fotos (auf 1600 px / JPEG verkleinert), Dateien bis 5 MB. Bytes in IndexedDB (`nika-liste` / `files`), bei geteilten Listen zusätzlich als base64-Teile `lists/<attId>-<k>` (je ≤ 700 000 Zeichen, `n` = Anzahl). Löschen überschreibt die Teile mit leerem Inhalt (Regeln erlauben kein `delete`). Firebase Storage wird nicht genutzt (bräuchte den Blaze-Tarif).
 - Mitglieder: `members.<uid> = {name, seen}` im Listen-Dokument; Spitzname `data.nick` gilt pro Handy, `data.uid` = anonyme Firebase-ID.
+- Person pro Eintrag: `items.<id>.a` (freier Name, Vorschläge aus Mitgliedern und vorhandenen Namen, Groß-/Kleinschreibung egal); Karte „Kosten pro Person“ nur, wenn ein Eintrag mit Preis eine Person hat.
 - Ein-/Ausklappen der Gruppen ist pro Handy (`localStorage` `sammelliste:collapsed`), nicht geteilt.
 - Test-Dokument vom 2026-12-01: `lists/0i36yjkfouuqxm2w3ob7p0mv` (kann in der Konsole gelöscht werden).

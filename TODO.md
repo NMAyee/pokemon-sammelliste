@@ -27,5 +27,7 @@
 
 - [x] Gruppen-+ fügt Anhänge hinzu, großer +-Knopf Einträge (v12)
 
+- [x] Person pro Eintrag + Kosten pro Person (v13)
+
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

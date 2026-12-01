@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 12;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 13;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -87,7 +87,7 @@
   function shareLink(sid){ return location.origin + location.pathname + '#join-' + sid; }
   function spaceLink(id){ return location.origin + location.pathname + '#space-' + id; }
   function hide(sid){ data.hidden = (data.hidden || []).concat([sid]); }
-  function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0}; }
+  function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0, a: i.a || ''}; }
   function attDoc(a){
     return a.kind === 'link' ? {id: a.id, kind: 'link', name: a.name, url: a.url}
       : {id: a.id, kind: 'file', name: a.name, type: a.type || '', size: a.size || 0, n: a.n || 0};
@@ -449,7 +449,46 @@
     (kids || []).forEach(function(c){ if (c) el.appendChild(c); });
     return el;
   }
-  function euro(p){ return p.toLocaleString('de-AT') + ' €'; }
+  function euro(p){
+    return (p % 1 ? p.toLocaleString('de-AT', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : p.toLocaleString('de-AT')) + ' €';
+  }
+
+  // Item assignee i.a (free text, suggested from list members and names already used); costs are summed per person.
+  function personNames(l){
+    var seen = {}, out = [];
+    var add = function(n){ n = (n || '').trim(); if (n && !seen[n.toLowerCase()]){ seen[n.toLowerCase()] = 1; out.push(n); } };
+    add(data.nick);
+    Object.keys(l.members || {}).forEach(function(k){ add(l.members[k] && l.members[k].name); });
+    l.items.forEach(function(i){ add(i.a); });
+    return out;
+  }
+  var costOpen = lsGet(KEY + ':costs') === '1';
+  function costCard(l){
+    var per = {}, any = false;
+    l.items.forEach(function(i){
+      if (typeof i.p !== 'number') return;
+      if (i.a) any = true;
+      var k = (i.a || '').toLowerCase(), x = per[k] || (per[k] = {o: 0, d: 0, n: i.a || ''});
+      if (i.d) x.d += i.p; else x.o += i.p;
+    });
+    if (!any) return null;
+    var names = Object.keys(per).sort(function(a, b){ return a === '' ? 1 : b === '' ? -1 : a.localeCompare(b, 'de'); });
+    var label = function(k){ return per[k].n || 'Niemand'; };
+    var head = h('button', {type:'button', class:'costhead', 'aria-expanded': String(costOpen), onclick: function(){
+      costOpen = !costOpen; lsSet(KEY + ':costs', costOpen ? '1' : '0'); render();
+    }}, [h('b', {text:'Kosten pro Person'}), h('span', {class:'caret', 'aria-hidden':'true', text: costOpen ? '▾' : '▸'})]);
+    if (!costOpen) return h('div', {class:'costs'}, [head, h('div', {class:'costline', text: names.filter(function(n){ return per[n].o; })
+      .map(function(n){ return label(n) + ' ' + euro(per[n].o); }).join(' · ') || 'Alles erledigt'})]);
+    var tot = {o: 0, d: 0};
+    var rows = names.map(function(n){
+      tot.o += per[n].o; tot.d += per[n].d;
+      return h('tr', null, [h('th', {scope:'row', text: label(n)}), h('td', {text: euro(per[n].o)}), h('td', {text: euro(per[n].d)}), h('td', {text: euro(per[n].o + per[n].d)})]);
+    });
+    rows.push(h('tr', {class:'sum'}, [h('th', {scope:'row', text:'Summe'}), h('td', {text: euro(tot.o)}), h('td', {text: euro(tot.d)}), h('td', {text: euro(tot.o + tot.d)})]));
+    return h('div', {class:'costs'}, [head, h('div', {class:'costwrap'}, [h('table', null, [
+      h('thead', null, [h('tr', null, [h('th', {scope:'col', text:'Person'}), h('th', {scope:'col', text:'Offen'}), h('th', {scope:'col', text:'Erledigt'}), h('th', {scope:'col', text:'Gesamt'})])]),
+      h('tbody', null, rows)])])]);
+  }
   function doneOf(l){ return l.items.filter(function(i){ return i.d; }).length; }
 
   // Delete buttons ask a second time in place (the viewer has no confirm dialog).
@@ -498,6 +537,7 @@
     ]));
     if (showLists) root.appendChild(listSheet(l));
     if (menuOpen) root.appendChild(editMenu());
+    if (!mode){ var cc = costCard(l); if (cc) root.appendChild(cc); }
     if (mode === 'list') root.appendChild(listSettings(l));
     if (mode === 'backup') root.appendChild(backup());
 
@@ -734,7 +774,8 @@
     if (mode === 'items' && openId === i.id) return editForm(l, i);
     var cb = h('input', {type:'checkbox', id:'c-' + i.id, checked: i.d,
       'aria-label': i.n, onchange: function(){ i.d = cb.checked; var p = {}; p['items.' + i.id + '.d'] = i.d; push(l, p); changed(); }});
-    var txt = h('div', {class:'txt'}, [h('div', {class:'name', text: i.n}), i.note ? h('div', {class:'note', text: i.note}) : null]);
+    var txt = h('div', {class:'txt'}, [h('div', {class:'name', text: i.n}),
+      i.note || i.a ? h('div', {class:'note'}, [i.a ? h('span', {class:'who', text: i.a}) : null, i.note ? h('span', {text: i.note}) : null]) : null]);
     var kids = [cb, txt];
     if (typeof i.p === 'number') kids.push(h('span', {class:'price', text: euro(i.p)}));
     if (mode === 'items'){
@@ -754,14 +795,18 @@
       price: h('input', {id: prefix + '-price', 'aria-label':'Preis in €', type:'number', inputmode:'decimal', min:'0', step:'0.01',
         placeholder:'Preis € (optional)', value: i && typeof i.p === 'number' ? String(i.p) : null}),
       grp: h('select', {id: prefix + '-group', 'aria-label':'Gruppe'}, l.groups.map(function(g){
-        return h('option', {value:g.id, text:g.t, selected: i ? g.id === i.g : g.id === preG}); }))
+        return h('option', {value:g.id, text:g.t, selected: i ? g.id === i.g : g.id === preG}); })),
+      who: h('input', {id: prefix + '-who', 'aria-label':'Person', placeholder:'Person (optional)', value: i ? i.a || '' : null, maxlength:'30',
+        list: prefix + '-people', autocomplete:'off'}),
+      people: h('datalist', {id: prefix + '-people'}, personNames(l).map(function(n){ return h('option', {value: n}); }))
     };
   }
   function read(l, f){
     var n = f.name.value.trim(), p = parseFloat(f.price.value), g = f.grp.value;
     if (!n) return null;
     if (!g){ g = uid('g'); l.groups.push({id: g, t: 'Allgemein'}); push(l, {groups: groupsDoc(l)}); }
-    return {n:n, note:f.note.value.trim(), p: isNaN(p) ? null : p, g:g};
+    var a = f.who.value.trim(), known = personNames(l).filter(function(x){ return x.toLowerCase() === a.toLowerCase(); })[0];
+    return {n:n, note:f.note.value.trim(), p: isNaN(p) ? null : p, g:g, a: known || a};
   }
 
   function editForm(l, i){
@@ -769,9 +814,9 @@
     return h('form', {class:'add edit', onsubmit: function(e){
       e.preventDefault();
       var v = read(l, f); if (!v) return;
-      i.n = v.n; i.note = v.note; i.p = v.p; i.g = v.g;
+      i.n = v.n; i.note = v.note; i.p = v.p; i.g = v.g; i.a = v.a;
       pushItem(l, i); openId = null; changed();
-    }}, [f.name, f.note, h('div', {class:'row'}, [f.grp, f.price]),
+    }}, [f.name, f.note, h('div', {class:'row'}, [f.grp, f.price]), f.who, f.people,
       h('div', {class:'row'}, [
         h('button', {type:'button', class:'ghost', text:'Abbrechen', onclick: function(){ openId = null; render(); }}),
         h('button', {type:'submit', text:'Übernehmen'})])]);
@@ -782,7 +827,7 @@
     return h('form', {class:'add', onsubmit: function(e){
       e.preventDefault();
       var v = read(l, f); if (!v) return;
-      var ni = {id: uid('i'), g:v.g, n:v.n, note:v.note, p:v.p, d:false, o: Date.now()};
+      var ni = {id: uid('i'), g:v.g, n:v.n, note:v.note, p:v.p, d:false, o: Date.now(), a: v.a};
       l.items.push(ni); pushItem(l, ni);
       adding = addGroup = v.g;
       if (collapsed[l.id + '/' + v.g]){ delete collapsed[l.id + '/' + v.g]; lsSet(KEY + ':collapsed', JSON.stringify(collapsed)); }
@@ -790,7 +835,7 @@
       var again = $('add-name'); if (again) again.focus();
     }}, [h('div', {class:'sheethead'}, [h('h3', {text:'Eintrag hinzufügen'}),
         h('button', {type:'button', class:'ghost', text:'Schließen', onclick: function(){ adding = null; render(); }})]),
-      f.name, f.note, h('div', {class:'row'}, [f.grp, f.price]), h('button', {type:'submit', text:'Hinzufügen'}),
+      f.name, f.note, h('div', {class:'row'}, [f.grp, f.price]), f.who, f.people, h('button', {type:'submit', text:'Hinzufügen'}),
       status ? h('p', {class:'hint', text: status}) : null]);
   }
 

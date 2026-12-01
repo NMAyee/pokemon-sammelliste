@@ -188,6 +188,18 @@ form.add.row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:cen
 .members li{display:flex;justify-content:space-between;gap:12px;padding:8px 10px;border-radius:8px;background:var(--bg);font-size:14px}
 .members li span{flex:none;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 .filepick{display:block;text-align:center;padding:12px;border-radius:8px;background:var(--accent);color:#fff;font:800 15px "Nunito Sans",system-ui,sans-serif;cursor:pointer}
+.item .note{display:flex;flex-wrap:wrap;gap:2px 8px}
+.who{font-weight:800;color:var(--accent)}
+.costs{margin-top:14px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 14px;display:grid;gap:6px}
+.costhead{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;background:none;border:0;padding:0;color:var(--ink);font:700 14px "Nunito Sans",system-ui,sans-serif;text-align:left;cursor:pointer}
+.costhead .caret{color:var(--muted)}
+.costline{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.costwrap{overflow-x:auto}
+.costs table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.costs th,.costs td{padding:6px 4px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
+.costs th:first-child{text-align:left;font-weight:700;white-space:normal}
+.costs thead th{border-top:0;color:var(--muted);font-weight:600}
+.costs tr.sum th,.costs tr.sum td{font-weight:800}
 </style>
 </head>
 <body>

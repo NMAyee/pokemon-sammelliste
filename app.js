@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 13;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 14;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -87,7 +87,19 @@
   function shareLink(sid){ return location.origin + location.pathname + '#join-' + sid; }
   function spaceLink(id){ return location.origin + location.pathname + '#space-' + id; }
   function hide(sid){ data.hidden = (data.hidden || []).concat([sid]); }
-  function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0, a: i.a || ''}; }
+  function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0, a: i.a || '', q: qty(i)}; }
+  function qty(i){ return i.q > 1 ? Math.round(i.q) : 1; }
+  function cost(i){ return typeof i.p === 'number' ? i.p * qty(i) : 0; }
+
+  // Remembered entries (per list, l.remember on): l.catalog[key] = {n, p}; typing a known name fills in its price.
+  function catKey(n){ return n.trim().toLowerCase().replace(/[.~*\/\[\]`]/g, '_'); }
+  function remember(l, v){
+    if (!l.remember || typeof v.p !== 'number') return;
+    var k = catKey(v.n), c = (l.catalog = l.catalog || {})[k];
+    if (c && c.n === v.n && c.p === v.p) return;
+    c = l.catalog[k] = {n: v.n, p: v.p};
+    var p = {}; p['catalog.' + k] = c; push(l, p);
+  }
   function attDoc(a){
     return a.kind === 'link' ? {id: a.id, kind: 'link', name: a.name, url: a.url}
       : {id: a.id, kind: 'file', name: a.name, type: a.type || '', size: a.size || 0, n: a.n || 0};
@@ -382,6 +394,8 @@
     l.items = Object.keys(items).map(function(k){ var i = items[k]; i.id = k; return i; })
       .sort(function(a, b){ return (a.o || 0) - (b.o || 0); });
     l.members = d.members || {};
+    l.remember = !!d.remember;
+    l.catalog = d.catalog || {};
     delete l.joining;
     ensureMember(l);
     syncInfo[sid] = snap.metadata.hasPendingWrites || snap.metadata.fromCache ? 'Geteilt · wird abgeglichen …' : 'Geteilt · aktuell';
@@ -398,7 +412,7 @@
     }).then(function(){
       var sid = randomId(24), items = {};
       l.items.forEach(function(i, ix){ if (typeof i.o !== 'number') i.o = ix; items[i.id] = itemDoc(i); });
-      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, members: (function(){ var m = {}; m[fb.uid] = memberEntry(); return m; })(), created: fb.fs.serverTimestamp()})
+      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, remember: !!l.remember, catalog: l.catalog || {}, members: (function(){ var m = {}; m[fb.uid] = memberEntry(); return m; })(), created: fb.fs.serverTimestamp()})
         .then(function(){
           l.shared = sid;
           var p = {}; p['lists.' + sid] = {t: l.t}; spacePush(p);
@@ -469,7 +483,7 @@
       if (typeof i.p !== 'number') return;
       if (i.a) any = true;
       var k = (i.a || '').toLowerCase(), x = per[k] || (per[k] = {o: 0, d: 0, n: i.a || ''});
-      if (i.d) x.d += i.p; else x.o += i.p;
+      if (i.d) x.d += cost(i); else x.o += cost(i);
     });
     if (!any) return null;
     var names = Object.keys(per).sort(function(a, b){ return a === '' ? 1 : b === '' ? -1 : a.localeCompare(b, 'de'); });
@@ -501,7 +515,7 @@
   function render(){
     var root = $('root'), l = cur(), items = l.items, done = doneOf(l);
     var open = items.filter(function(i){ return !i.d && typeof i.p === 'number'; })
-                    .reduce(function(s, i){ return s + i.p; }, 0);
+                    .reduce(function(s, i){ return s + cost(i); }, 0);
     root.textContent = '';
     document.title = l.t + ' – Nika-Liste';
 
@@ -738,6 +752,7 @@
       h('h3', {text:'Name der Liste'}),
       h('input', {id:'list-name', 'aria-label':'Name der Liste', value: l.t, maxlength:'60', onchange: function(e){
         var t = e.target.value.trim(); if (t){ l.t = t; push(l, {t: t}); changed(); } }}),
+      rememberBox(l),
       shareBox(l),
       confirmBtn('list', 'Liste löschen', l.shared ? 'Nur auf diesem Handy löschen?' : 'Liste „' + l.t + '“ wirklich löschen?', 'danger', function(){
         data.lists = data.lists.filter(function(x){ return x !== l; });
@@ -745,6 +760,24 @@
         mode = ''; changed('Liste gelöscht');
       })
     ]);
+  }
+
+  function rememberBox(l){
+    var on = !!l.remember, cat = l.catalog || {}, keys = Object.keys(cat).sort(function(a, b){ return cat[a].n.localeCompare(cat[b].n, 'de'); });
+    var box = [h('label', {class:'toggle', for:'remember'}, [
+      h('input', {type:'checkbox', id:'remember', checked: on, onchange: function(e){
+        l.remember = e.target.checked; push(l, {remember: l.remember});
+        changed(l.remember ? 'Einträge werden gemerkt' : 'Einträge werden nicht mehr gemerkt');
+      }}),
+      h('span', null, [h('b', {text:'Einträge merken'}), h('small', {text:'Bekannte Einträge werden beim Tippen vorgeschlagen, der Preis wird übernommen.'})])])];
+    if (on && keys.length) box.push(h('details', {class:'catalog'}, [h('summary', {text:'Gemerkte Einträge (' + keys.length + ')'}),
+      h('ul', null, keys.map(function(k){
+        return h('li', null, [h('span', {text: cat[k].n}), h('span', {class:'cp', text: euro(cat[k].p)}),
+          confirmBtn('cat:' + k, '×', 'Vergessen?', 'attdel', function(){
+            delete l.catalog[k]; var p = {}; p['catalog.' + k] = DEL; push(l, p); changed();
+          })]);
+      }))]));
+    return h('div', {class:'rememberbox'}, box);
   }
 
   function shareBox(l){
@@ -774,10 +807,12 @@
     if (mode === 'items' && openId === i.id) return editForm(l, i);
     var cb = h('input', {type:'checkbox', id:'c-' + i.id, checked: i.d,
       'aria-label': i.n, onchange: function(){ i.d = cb.checked; var p = {}; p['items.' + i.id + '.d'] = i.d; push(l, p); changed(); }});
-    var txt = h('div', {class:'txt'}, [h('div', {class:'name', text: i.n}),
-      i.note || i.a ? h('div', {class:'note'}, [i.a ? h('span', {class:'who', text: i.a}) : null, i.note ? h('span', {text: i.note}) : null]) : null]);
+    var q = qty(i), each = q > 1 && typeof i.p === 'number' ? q + ' × ' + euro(i.p) : '';
+    var txt = h('div', {class:'txt'}, [h('div', {class:'name'}, [q > 1 ? h('span', {class:'qty', text: q + '×'}) : null, document.createTextNode(i.n)]),
+      i.note || i.a || each ? h('div', {class:'note'}, [i.a ? h('span', {class:'who', text: i.a}) : null, each ? h('span', {text: each}) : null,
+        i.note ? h('span', {text: i.note}) : null]) : null]);
     var kids = [cb, txt];
-    if (typeof i.p === 'number') kids.push(h('span', {class:'price', text: euro(i.p)}));
+    if (typeof i.p === 'number') kids.push(h('span', {class:'price', text: euro(cost(i))}));
     if (mode === 'items'){
       kids.push(h('button', {class:'chg', type:'button', 'aria-label': i.n + ' ändern', text:'Ändern',
         onclick: function(e){ e.preventDefault(); openId = i.id; render(); }}));
@@ -789,8 +824,17 @@
   }
 
   function fields(l, i, prefix, preG){
-    return {
-      name: h('input', {id: prefix + '-name', 'aria-label':'Titel', placeholder:'Titel', value: i ? i.n : null, required:true, maxlength:'120'}),
+    var cat = l.remember ? l.catalog || {} : {}, f;
+    f = {
+      name: h('input', {id: prefix + '-name', 'aria-label':'Titel', placeholder:'Titel', value: i ? i.n : null, required:true, maxlength:'120',
+        list: l.remember ? prefix + '-known' : null, autocomplete:'off', oninput: function(){
+          var c = cat[catKey(f.name.value)];
+          if (c && (!f.price.value || f.price.dataset.auto)){ f.price.value = String(c.p); f.price.dataset.auto = '1'; f.hint.textContent = 'Preis von „' + c.n + '“ übernommen'; }
+          else if (!c && f.price.dataset.auto){ f.price.value = ''; delete f.price.dataset.auto; f.hint.textContent = ''; }
+        }}),
+      known: l.remember ? h('datalist', {id: prefix + '-known'}, Object.keys(cat).map(function(k){ return h('option', {value: cat[k].n}); })) : null,
+      hint: h('p', {class:'hint autohint', 'aria-live':'polite'}),
+      qty: h('input', {id: prefix + '-qty', 'aria-label':'Anzahl', type:'number', inputmode:'numeric', min:'1', step:'1', placeholder:'Anzahl', value: i && qty(i) > 1 ? String(qty(i)) : null}),
       note: h('input', {id: prefix + '-note', 'aria-label':'Notiz', placeholder:'Notiz (optional)', value: i ? i.note || '' : null, maxlength:'160'}),
       price: h('input', {id: prefix + '-price', 'aria-label':'Preis in €', type:'number', inputmode:'decimal', min:'0', step:'0.01',
         placeholder:'Preis € (optional)', value: i && typeof i.p === 'number' ? String(i.p) : null}),
@@ -800,13 +844,20 @@
         list: prefix + '-people', autocomplete:'off'}),
       people: h('datalist', {id: prefix + '-people'}, personNames(l).map(function(n){ return h('option', {value: n}); }))
     };
+    f.price.addEventListener('input', function(){ delete f.price.dataset.auto; f.hint.textContent = ''; });
+    f.price.setAttribute('placeholder', 'Preis/Stück €');
+    return f;
+  }
+  function formBody(f){
+    return [f.name, f.known, f.note, h('div', {class:'row'}, [f.grp, f.who]), f.people, h('div', {class:'row'}, [f.qty, f.price]), f.hint];
   }
   function read(l, f){
     var n = f.name.value.trim(), p = parseFloat(f.price.value), g = f.grp.value;
     if (!n) return null;
     if (!g){ g = uid('g'); l.groups.push({id: g, t: 'Allgemein'}); push(l, {groups: groupsDoc(l)}); }
     var a = f.who.value.trim(), known = personNames(l).filter(function(x){ return x.toLowerCase() === a.toLowerCase(); })[0];
-    return {n:n, note:f.note.value.trim(), p: isNaN(p) ? null : p, g:g, a: known || a};
+    var q = parseInt(f.qty.value, 10);
+    return {n:n, note:f.note.value.trim(), p: isNaN(p) ? null : p, g:g, a: known || a, q: q > 1 ? q : 1};
   }
 
   function editForm(l, i){
@@ -814,12 +865,12 @@
     return h('form', {class:'add edit', onsubmit: function(e){
       e.preventDefault();
       var v = read(l, f); if (!v) return;
-      i.n = v.n; i.note = v.note; i.p = v.p; i.g = v.g; i.a = v.a;
-      pushItem(l, i); openId = null; changed();
-    }}, [f.name, f.note, h('div', {class:'row'}, [f.grp, f.price]), f.who, f.people,
+      i.n = v.n; i.note = v.note; i.p = v.p; i.g = v.g; i.a = v.a; i.q = v.q;
+      pushItem(l, i); remember(l, v); openId = null; changed();
+    }}, formBody(f).concat([
       h('div', {class:'row'}, [
         h('button', {type:'button', class:'ghost', text:'Abbrechen', onclick: function(){ openId = null; render(); }}),
-        h('button', {type:'submit', text:'Übernehmen'})])]);
+        h('button', {type:'submit', text:'Übernehmen'})])]));
   }
 
   function addForm(l){
@@ -827,16 +878,16 @@
     return h('form', {class:'add', onsubmit: function(e){
       e.preventDefault();
       var v = read(l, f); if (!v) return;
-      var ni = {id: uid('i'), g:v.g, n:v.n, note:v.note, p:v.p, d:false, o: Date.now(), a: v.a};
-      l.items.push(ni); pushItem(l, ni);
+      var ni = {id: uid('i'), g:v.g, n:v.n, note:v.note, p:v.p, d:false, o: Date.now(), a: v.a, q: v.q};
+      l.items.push(ni); pushItem(l, ni); remember(l, v);
       adding = addGroup = v.g;
       if (collapsed[l.id + '/' + v.g]){ delete collapsed[l.id + '/' + v.g]; lsSet(KEY + ':collapsed', JSON.stringify(collapsed)); }
       changed('„' + v.n + '“ hinzugefügt');
       var again = $('add-name'); if (again) again.focus();
     }}, [h('div', {class:'sheethead'}, [h('h3', {text:'Eintrag hinzufügen'}),
         h('button', {type:'button', class:'ghost', text:'Schließen', onclick: function(){ adding = null; render(); }})]),
-      f.name, f.note, h('div', {class:'row'}, [f.grp, f.price]), f.who, f.people, h('button', {type:'submit', text:'Hinzufügen'}),
-      status ? h('p', {class:'hint', text: status}) : null]);
+      ].concat(formBody(f), [h('button', {type:'submit', text:'Hinzufügen'}),
+      status ? h('p', {class:'hint', text: status}) : null]));
   }
 
   // Backup: all lists live only on this phone, so offer copy / paste of the JSON.

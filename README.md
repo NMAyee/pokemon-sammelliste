@@ -31,5 +31,6 @@ Link in **Chrome** öffnen → Menü (⋮) → **App installieren** (oder „Zum
 - Anhänge pro Gruppe (`g.att`): Links, Fotos (auf 1600 px / JPEG verkleinert), Dateien bis 5 MB. Bytes in IndexedDB (`nika-liste` / `files`), bei geteilten Listen zusätzlich als base64-Teile `lists/<attId>-<k>` (je ≤ 700 000 Zeichen, `n` = Anzahl). Löschen überschreibt die Teile mit leerem Inhalt (Regeln erlauben kein `delete`). Firebase Storage wird nicht genutzt (bräuchte den Blaze-Tarif).
 - Mitglieder: `members.<uid> = {name, seen}` im Listen-Dokument; Spitzname `data.nick` gilt pro Handy, `data.uid` = anonyme Firebase-ID.
 - Person pro Eintrag: `items.<id>.a` (freier Name, Vorschläge aus Mitgliedern und vorhandenen Namen, Groß-/Kleinschreibung egal); Karte „Kosten pro Person“ nur, wenn ein Eintrag mit Preis eine Person hat.
+- Anzahl `items.<id>.q` (Preis = pro Stück, Summen rechnen `p × q`). „Einträge merken“: `remember` (an/aus pro Liste) und `catalog.<name klein> = {n, p}` im Listen-Dokument; beim Tippen eines bekannten Namens wird der Preis übernommen.
 - Ein-/Ausklappen der Gruppen ist pro Handy (`localStorage` `sammelliste:collapsed`), nicht geteilt.
 - Test-Dokument vom 2026-12-01: `lists/0i36yjkfouuqxm2w3ob7p0mv` (kann in der Konsole gelöscht werden).

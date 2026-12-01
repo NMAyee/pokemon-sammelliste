@@ -29,5 +29,7 @@
 
 - [x] Person pro Eintrag + Kosten pro Person (v13)
 
+- [x] Anzahl pro Eintrag, „Einträge merken“ pro Liste mit Preis-Übernahme (v14)
+
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

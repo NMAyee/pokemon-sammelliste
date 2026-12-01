@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 6;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 7;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -253,7 +253,7 @@
     var open = items.filter(function(i){ return !i.d && typeof i.p === 'number'; })
                     .reduce(function(s, i){ return s + i.p; }, 0);
     root.textContent = '';
-    document.title = l.t + ' – Sammelliste';
+    document.title = l.t + ' – Nika-Liste';
 
     var title = h('h1', null, [h('button', {class:'listbtn', type:'button', 'aria-expanded': String(showLists),
       'aria-label': 'Liste wechseln, aktuell ' + l.t, onclick: function(){ showLists = !showLists; render(); }},
@@ -338,7 +338,7 @@
       h('button', {type:'button', class:'ghost', text:'Handy verbinden', onclick: connectSpace})]);
     return h('div', {class:'spacebox'}, [
       h('p', {class:'hint', text: (spaceInfo || (fb ? 'Verbunden' : 'Verbindet …')) + ' – geteilte Listen erscheinen auf allen verbundenen Handys. Dieser Link verbindet ein weiteres Handy:'})]
-      .concat(linkTools(spaceLink(data.space), 'space-link', 'Sammelliste verbinden', 'Verbinde dein Handy mit meiner Sammelliste:'))
+      .concat(linkTools(spaceLink(data.space), 'space-link', 'Nika-Liste verbinden', 'Verbinde dein Handy mit meiner Nika-Liste:'))
       .concat([confirmBtn('space', 'Verbindung trennen', 'Wirklich trennen?', 'ghost', function(){
         delete data.space; spaceInfo = ''; changed('Verbindung getrennt – geteilte Listen bleiben erhalten');
       })]));
@@ -382,7 +382,7 @@
     return h('div', {class:'sharebox'}, [
       h('p', {class:'hint', text: data.space ? 'Geteilt – erscheint automatisch auf den verbundenen Handys. Mit diesem Link kann zusätzlich jemand nur diese Liste öffnen:'
         : 'Geteilt: Wer diesen Link in der App öffnet, sieht und bearbeitet die Liste mit. Gib ihn nur an Leute weiter, die mitmachen sollen.'})]
-      .concat(linkTools(shareLink(l.shared), 'share-link', l.t, 'Liste „' + l.t + '“ in der Sammelliste:'))
+      .concat(linkTools(shareLink(l.shared), 'share-link', l.t, 'Liste „' + l.t + '“ in der Nika-Liste:'))
       .concat([confirmBtn('unshare', 'Teilen beenden', 'Ab jetzt nur noch auf diesem Handy?', 'ghost', function(){
         var p = {}; p['lists.' + l.shared] = DEL; spacePush(p); hide(l.shared);
         delete l.shared; changed('Liste wird nicht mehr abgeglichen');

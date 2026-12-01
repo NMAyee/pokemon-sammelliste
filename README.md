@@ -1,4 +1,4 @@
-# Pokémon-Sammelliste
+# Nika-Liste (Repo pokemon-sammelliste)
 
 Abhakbare Listen (mehrere, z. B. Pokémon-Spiele, andere Sammlungen) als installierbare Web-App (PWA) auf GitHub Pages: https://nmayee.github.io/pokemon-sammelliste/
 
@@ -12,7 +12,7 @@ Die erste Version war ein claude.ai-Artifact (https://claude.ai/artifact/KmxoqHS
 |---|---|
 | `index.html` | Seite + CSS (Design aus dem Artifact) |
 | `app.js` | Logik; neue Installationen starten mit einer leeren „Meine Liste“ (wird beim ersten Beitreten entfernt, solange sie leer ist) |
-| `manifest.webmanifest`, `icon-*.png` | Installation als App (Name, Symbol, Vollbild) |
+| `manifest.webmanifest`, `nika-*.png` | Installation als App (Name, Symbol, Vollbild) |
 | `sw.js` | Offline-Cache. **Bei jeder Änderung `VERSION` hochzählen**, sonst bekommt das Handy die neue Version nicht |
 
 ## Am Android-Handy installieren

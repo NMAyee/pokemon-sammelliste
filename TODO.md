@@ -15,5 +15,7 @@
 - [x] Leerer Start für neue Installationen, Handys verbinden (v6)
 - [ ] Handys verbinden am Handy testen
 
+- [x] App-Name „Nika-Liste“ + neues Symbol (v7)
+
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

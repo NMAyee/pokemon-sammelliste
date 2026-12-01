@@ -1,7 +1,7 @@
 // Offline cache: app files cache-first (bump VERSION on every release), fonts and Firebase SDK cached on first use.
 // Firestore / auth traffic is not touched.
-var VERSION = 'v6';
-var FILES = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+var VERSION = 'v7';
+var FILES = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'nika-192.png', 'nika-512.png'];
 var RUNTIME = /^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|www\.gstatic\.com\/firebasejs\/)/;
 
 self.addEventListener('install', function(e){

@@ -22,9 +22,9 @@
 - [x] Einträge per Ziehen sortieren (Griff am Rand) (v46)
   - [x] Paket 4 (v46) am Handy testen
   - [x] Sortieren ohne Bearbeiten-Modus: halten + ziehen, flüssig (v47)
-  - [ ] v47 Sortieren am Handy testen
+  - [x] v47 Sortieren am Handy testen
   - [x] Foto erkennen (KI): Eintrag vorausgefüllt, Foto angeheftet (v48)
-  - [ ] v48 Foto erkennen am Handy testen
+  - [x] v48 Foto erkennen am Handy testen
   - [x] Ein Knopf mit Auswahl Kamera/Galerie statt zwei Knöpfen (v50)
   - [x] Foto als kleine Vorschau in der Zeile (v51)
 

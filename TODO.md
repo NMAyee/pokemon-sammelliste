@@ -44,7 +44,7 @@
   - [ ] nach dem Chrome-Update der App am Handy testen (Teilen-Menü, lange auf das Symbol)
 - [x] Paket B: Vorrat „Zuhause“ – leer tippen setzt auf die Einkaufsliste (v60)
 - [x] Paket B: Barcode scannen (Open Food Facts) (v60)
-  - [ ] Paket B am Handy testen
+  - [x] Paket B am Handy testen
   - [x] Fix: +-Fenster nicht mehr überbreit, Rezept-Foto bei „Foto erkennen“ → mehrere Einträge, Barcode-Hinweis (v61)
   - [x] Barcode: Name auch aus anderen Sprachen/Kategorie, Packungsgröße aus Portion; Abstand unter der Suche (v62)
 - [ ] Paket C: Abwechselnd zuständig bei wiederkehrenden To-dos (Option)

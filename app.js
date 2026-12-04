@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 44;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 45;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -1798,22 +1798,21 @@
     var el = h('label', {class:'item' + (i.d ? ' done' : ''), for: 'c-' + i.id}, kids);
     return mode ? el : gestures(l, i, el);
   }
-  // Swipe left reveals "Löschen" (past 80 px); a long press arms the row and opens the edit sheet on release, so the
-  // finger never lands in the sheet. Both swallow the click that would tick the box.
+  // Swipe left past 40 % of the row deletes it in one go (slides out, collapses, "Rückgängig" in the toast); a long
+  // press arms the row and opens the edit sheet on release, so the finger never lands in the sheet.
+  // Both swallow the click that would tick the box.
   var blockUntil = 0;
   ['click', 'mousedown', 'mouseup'].forEach(function(t){ document.addEventListener(t, function(e){
     if (Date.now() < blockUntil){ e.preventDefault(); e.stopPropagation(); } }, true); });
-  var swipedId = null, editId = null;
+  var editId = null;
   function gestures(l, i, el){
-    var x0 = 0, y0 = 0, dx = 0, drag = false, moved = false, eat = false, armed = false, timer = null, later = null, open = swipedId === i.id;
-    var openEdit = function(){ clearTimeout(later); if (!armed) return; armed = false; blockUntil = Date.now() + 400; swipedId = null; editId = i.id; status = ''; render(); };
-    var del = h('button', {type:'button', class:'sdel', text:'Löschen', 'aria-label': i.n + ' löschen', onclick: function(){
-      swipedId = null; dropItems(l, [i], '„' + i.n + '“ gelöscht');
-    }});
+    var x0 = 0, y0 = 0, dx = 0, w = 0, drag = false, moved = false, eat = false, armed = false, timer = null, later = null;
+    var openEdit = function(){ clearTimeout(later); if (!armed) return; armed = false; blockUntil = Date.now() + 400; editId = i.id; status = ''; render(); };
+    var bg = h('div', {class:'sdel', 'aria-hidden':'true'}, [h('span', {text:'Löschen'})]);
+    var wrap = h('div', {class:'swipe'}, [bg, el]);
     var set = function(v){ el.style.transform = v ? 'translateX(' + v + 'px)' : ''; };
-    if (open) set(-88);
     el.addEventListener('pointerdown', function(e){
-      x0 = e.clientX; y0 = e.clientY; dx = 0; drag = false; moved = false; eat = false; armed = false;
+      x0 = e.clientX; y0 = e.clientY; dx = 0; drag = false; moved = false; eat = false; armed = false; w = el.offsetWidth || 300;
       clearTimeout(timer);
       timer = setTimeout(function(){ if (!moved){ armed = true; eat = true; el.classList.add('held'); try { navigator.vibrate && navigator.vibrate(15); } catch(err){} } }, 500);
     });
@@ -1821,27 +1820,27 @@
       var mx = e.clientX - x0, my = e.clientY - y0;
       if (armed || (!moved && Math.abs(mx) < 10 && Math.abs(my) < 10)) return;
       moved = true; clearTimeout(timer);
-      if (!drag && Math.abs(mx) > 16 && Math.abs(mx) > Math.abs(my) * 1.5){ drag = true; el.classList.add('dragging'); try { el.setPointerCapture(e.pointerId); } catch(err){} }
-      if (drag){ dx = Math.max(-120, Math.min(0, mx + (open ? -88 : 0))); set(dx); }
+      if (!drag && mx < -16 && Math.abs(mx) > Math.abs(my) * 1.5){ drag = true; el.classList.add('dragging'); try { el.setPointerCapture(e.pointerId); } catch(err){} }
+      if (drag){ dx = Math.min(0, mx); set(dx); wrap.classList.toggle('armed', dx < -w * 0.4); }
     });
     var end = function(e){
       clearTimeout(timer);
       if (armed){ el.classList.remove('held'); if (e.type === 'pointercancel') armed = false; else later = setTimeout(openEdit, 300); return; }
       if (!drag) return;
       drag = false; eat = true; el.classList.remove('dragging');
-      var keep = dx < -80;
-      if (keep && swipedId !== i.id){ swipedId = i.id; render(); }
-      else if (!keep){ if (swipedId === i.id) swipedId = null; set(0); open = false; }
-      else set(-88);
+      if (e.type === 'pointercancel' || dx >= -w * 0.4){ set(0); wrap.classList.remove('armed'); return; }
+      set(-w - 20);
+      wrap.style.height = wrap.offsetHeight + 'px';
+      setTimeout(function(){ wrap.classList.add('gone'); wrap.style.height = '0px'; }, 160);
+      setTimeout(function(){ dropItems(l, [i], '„' + i.n + '“ gelöscht'); }, 380);
     };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
     el.addEventListener('contextmenu', function(e){ e.preventDefault(); });
     el.addEventListener('click', function(e){
-      if (eat){ eat = false; e.preventDefault(); if (armed) openEdit(); return; }
-      if (swipedId){ e.preventDefault(); swipedId = null; render(); }
+      if (eat){ eat = false; e.preventDefault(); if (armed) openEdit(); }
     });
-    return h('div', {class:'swipe'}, [del, el]);
+    return wrap;
   }
   function editSheet(l){
     var i = l.items.filter(function(x){ return x.id === editId; })[0];

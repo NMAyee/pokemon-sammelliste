@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 60;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 61;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -1192,18 +1192,20 @@
     if (!file) return;
     var k = kind(l);
     adding = null; aiAdd = {busy: true}; render();
-    var prompt = 'Erkenne den Gegenstand auf dem Foto für die Liste „' + l.t + '“ (' + k.t + '). ' +
+    var prompt = 'Zeigt das Bild ein Rezept, eine Zutatenliste oder eine Einkaufsliste (also mehrere Artikel), setze nur isList = true und name = „Liste“. ' +
+      'Sonst erkenne den Gegenstand auf dem Foto für die Liste „' + l.t + '“ (' + k.t + '). ' +
       'name = kurzer, eindeutiger Name (bei Spielen, Karten oder Sammelobjekten der genaue Titel mit Plattform oder Edition; bei Lebensmitteln Produkt und Marke), ' +
       'group = die passendste dieser Gruppen oder leer: ' + JSON.stringify(l.groups.map(function(g){ return g.t; })) + ', ' +
       'note = kurzer hilfreicher Hinweis oder leer' +
       (k.cond ? ', condition = Zustand, falls erkennbar (neu, wie neu, gebraucht, OVP, beschädigt), rarity = Seltenheit nur wenn sicher bekannt' : '') +
       (k.qty ? ', amount + unit = Packungsgröße, falls aufgedruckt (unit eine von Stk., g, kg, ml, l, Pkg.)' : '') + '.';
     var pdf = /pdf/.test(file.type) || /\.pdf$/i.test(file.name || '');
-    Promise.all([aiModel(function(S){ return S.object({properties: {name: S.string(), group: S.string(), note: S.string(), condition: S.string(), rarity: S.string(),
-      amount: S.number(), unit: S.string()}, optionalProperties: ['group', 'note', 'condition', 'rarity', 'amount', 'unit']}); }), pdf ? file : scanImage(file)]).then(function(r){
+    Promise.all([aiModel(function(S){ return S.object({properties: {isList: S.boolean(), name: S.string(), group: S.string(), note: S.string(), condition: S.string(), rarity: S.string(),
+      amount: S.number(), unit: S.string()}, optionalProperties: ['isList', 'group', 'note', 'condition', 'rarity', 'amount', 'unit']}); }), pdf ? file : scanImage(file)]).then(function(r){
       return blobToB64(r[1]).then(function(b64){ return r[0].generateContent([{text: prompt}, {inlineData: {mimeType: pdf ? 'application/pdf' : r[1].type || 'image/jpeg', data: b64}}]); });
     }).then(function(res){
       var x = JSON.parse(res.response.text());
+      if (x && x.isList){ aiAdd = {}; aiText = ''; return aiRead(l, file); }
       if (!x || !x.name) throw {message: 'nichts erkannt'};
       var g = l.groups.filter(function(gr){ return x.group && gr.t.toLowerCase() === String(x.group).toLowerCase(); })[0];
       prefill = {file: file, n: String(x.name).slice(0, 120), note: String(x.note || '').slice(0, 160), g: g ? g.id : '',
@@ -1286,7 +1288,7 @@
         status = 'Gefunden über Open Food Facts – bitte prüfen, dann „Hinzufügen“.';
       }).catch(function(){
         prefill = {n: '', note: 'Barcode ' + code, g: '', zs: '', sel: '', m: null, u: ''};
-        status = 'Produkt nicht gefunden – bitte Namen eintippen.';
+        status = 'Produkt nicht in Open Food Facts – Namen eintippen oder oben „Foto erkennen (KI)“ nutzen.';
       }).then(function(){ if (adding !== null) render(); });
   }
   function scannerSheet(){
@@ -2354,7 +2356,7 @@
       changed(msg); toast(msg);
     }}, [h('div', {class:'sheethead'}, [h('h3', {text:'Eintrag hinzufügen'}),
         h('button', {type:'button', class:'ghost', text:'Schließen', onclick: function(){ adding = null; prefill = null; render(); }})]),
-      pre ? null : aiTools()].concat(formBody(f, l), [h('button', {type:'submit', text:'Hinzufügen'}),
+      pre && pre.n ? null : aiTools()].concat(formBody(f, l), [h('button', {type:'submit', text:'Hinzufügen'}),
       status ? h('p', {class:'hint', text: status}) : null]));
   }
 

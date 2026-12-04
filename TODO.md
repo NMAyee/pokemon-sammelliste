@@ -45,6 +45,7 @@
 - [x] Paket B: Vorrat „Zuhause“ – leer tippen setzt auf die Einkaufsliste (v60)
 - [x] Paket B: Barcode scannen (Open Food Facts) (v60)
   - [ ] Paket B am Handy testen
+  - [x] Fix: +-Fenster nicht mehr überbreit, Rezept-Foto bei „Foto erkennen“ → mehrere Einträge, Barcode-Hinweis (v61)
 - [ ] Paket C: Abwechselnd zuständig bei wiederkehrenden To-dos (Option)
 - [ ] Paket C: Priorität (hoch/mittel/niedrig) mit Farbe und Sortierung
 - [ ] Paket C: Filter „Heute fällig“ (allgemeiner Filter)

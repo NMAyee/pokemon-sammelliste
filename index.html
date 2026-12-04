@@ -91,7 +91,7 @@ input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid 
 .empty{padding:14px;color:var(--muted);font-size:13px}
 .editbtn{border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 13px "Nunito Sans",system-ui,sans-serif;padding:6px 12px;border-radius:8px;cursor:pointer}
 .editbtn.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:800}
-form.add{margin-top:18px;display:grid;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
+form.add{margin-top:18px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
 form.add h3{margin:0;font:700 14px "Pixelify Sans","Courier New",monospace;letter-spacing:.06em;text-transform:uppercase}
 form.add .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 form.add input,form.add select{width:100%;font:inherit;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
@@ -289,7 +289,7 @@ form.add .scanatts button.att{padding:6px 10px;border:1px solid var(--line);bord
 .catalog .attdel{width:auto;padding:0 6px;background:none;border:0;color:var(--accent);font:700 16px/1 system-ui,sans-serif}
 .catalog .attdel.armed{font:700 12px "Nunito Sans",system-ui,sans-serif}
 .catalog .take{flex:none;width:32px;height:32px;padding:0;border-radius:8px;border:0;background:var(--accent);color:#fff;font:700 18px/1 system-ui,sans-serif;cursor:pointer}
-.quick{display:flex;flex-wrap:wrap;gap:6px}
+.quick{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
 .quick:empty{display:none}
 .qchip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 14px "Nunito Sans",system-ui,sans-serif;cursor:pointer}
 .qchip span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -36,7 +36,7 @@
   - [x] am Handy testen
   - [x] Überschriften-Schrift gilt auch für Listenname und Fenstertitel (v57)
 - [x] Untere Android-Leiste neutral statt rot (Manifest, v58)
-  - [ ] nach dem Chrome-Update der App am Handy prüfen
+  - [x] nach dem Chrome-Update der App am Handy prüfen
 
 - [x] Kategorien für gemerkte Artikel (KI sortiert ein, eigene möglich), Zuhause nach Kategorie, Liste optional; „Später kaufen“ per Wischen nach rechts (v63)
   - [x] am Handy testen

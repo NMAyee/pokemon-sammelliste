@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 26;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 27;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -751,54 +751,147 @@
             h('button', {type:'submit', text: ex ? 'Übernehmen' : 'Hinzufügen'})])]))])]);
   }
 
-  function billSheet(l){
-    var items = l.items.filter(function(i){ return i.d; });
-    if (!items.length){ billing = false; return null; }
-    var close = function(){ billing = false; render(); };
-    var people = h('datalist', {id:'bill-people'}, payerNames(l).map(function(n){ return h('option', {value: n}); }));
-    var payer = h('input', {id:'bill-payer', 'aria-label':'Bezahlt von', placeholder:'Name', value: data.lastPayer || data.nick || '',
-      list:'bill-people', autocomplete:'off', maxlength:'30'});
-    var sum = h('p', {class:'bsum'}), hint = h('p', {class:'hint autohint'});
-    var rows = items.map(function(i){
-      var c = (l.catalog || {})[catKey(i.n)], pre = typeof i.p === 'number' ? i.p : c && typeof c.p === 'number' ? c.p : null;
-      var r = {i: i,
-        q: h('input', {id:'bq-' + i.id, class:'bq', type:'number', inputmode:'numeric', min:'1', step:'1', value: String(qty(i)), 'aria-label':'Anzahl ' + i.n}),
-        p: h('input', {id:'bp-' + i.id, class:'bp', type:'number', inputmode:'decimal', min:'0', step:'0.01', value: pre !== null ? String(pre) : '',
-          placeholder:'€/Stück', 'aria-label':'Preis pro Stück ' + i.n}),
-        who: h('input', {id:'bw-' + i.id, class:'bw', placeholder:'wie oben', list:'bill-people', autocomplete:'off', maxlength:'30', 'aria-label':'Bezahlt von, nur ' + i.n})};
-      r.el = h('li', null, [h('div', {class:'bn', text: i.n}), h('div', {class:'brow'}, [r.q, r.p, r.who])]);
-      return r;
+  // Receipt scan: Gemini (Firebase AI Logic, free Gemini Developer API) reads the photo; App Check (reCAPTCHA
+  // Enterprise) is mandatory for AI Logic, so the scan stays off until RECAPTCHA_KEY is set.
+  var RECAPTCHA_KEY = '', AI_MODEL = 'gemini-4-hydrogen';
+  var aiLoading = null, scan = null, billVals = {};
+  function initAI(){
+    if (!RECAPTCHA_KEY) return Promise.reject({message: 'KI noch nicht eingerichtet'});
+    if (aiLoading) return aiLoading;
+    aiLoading = initFirebase().then(function(){
+      return Promise.all([import(FB_SDK + 'firebase-app.js'), import(FB_SDK + 'firebase-app-check.js'), import(FB_SDK + 'firebase-ai.js')]);
+    }).then(function(m){
+      var app = m[0].getApp(), ai = m[2], S = ai.Schema;
+      m[1].initializeAppCheck(app, {provider: new m[1].ReCaptchaEnterpriseProvider(RECAPTCHA_KEY), isTokenAutoRefreshEnabled: true});
+      return ai.getGenerativeModel(ai.getAI(app, {backend: new ai.GoogleAIBackend()}), {model: AI_MODEL, generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: S.object({properties: {
+          items: S.array({items: S.object({properties: {name: S.string(), qty: S.number(), unitPrice: S.number(), match: S.string()}, optionalProperties: ['match']})}),
+          total: S.number(), shop: S.string()}, optionalProperties: ['total', 'shop']})}});
     });
+    aiLoading.catch(function(){ aiLoading = null; });
+    return aiLoading;
+  }
+  // Long receipts need more pixels than the 1600 px used for attachments.
+  function scanImage(file){
+    if (!window.createImageBitmap) return Promise.resolve(file);
+    return createImageBitmap(file).then(function(img){
+      var sc = Math.min(1, 2400 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      return new Promise(function(res){ c.toBlob(function(b){ res(b || file); }, 'image/jpeg', 0.85); });
+    }).catch(function(){ return file; });
+  }
+  function scanReceipt(l, file, gid){
+    if (!file) return;
+    var names = l.items.map(function(i){ return i.n; }).filter(function(n, ix, a){ return a.indexOf(n) === ix; });
+    scan = {busy: true, g: gid}; render();
+    Promise.all([initAI(), scanImage(file)]).then(function(r){
+      var blob = r[1];
+      return blobToB64(blob).then(function(b64){
+        return r[0].generateContent([{text:
+          'Das Foto zeigt einen Kassenbon. Lies alle gekauften Artikel aus. Pro Artikel: name = gut lesbarer Name ohne Artikelnummern, ' +
+          'qty = Anzahl (bei Gewichtsware 1), unitPrice = Preis pro Stück in Euro nach Rabatten, die zu dieser Zeile gehören (Pfand dazurechnen). ' +
+          'match = wenn der Artikel einem dieser Einträge der Einkaufsliste entspricht, genau dessen Text, sonst leer lassen: ' + JSON.stringify(names) + '. ' +
+          'Summen, Zwischensummen, MwSt., Zahlungsart und Rückgeld sind keine Artikel. total = Endsumme des Bons, shop = Name des Geschäfts.'},
+          {inlineData: {mimeType: blob.type || 'image/jpeg', data: b64}}]);
+      });
+    }).then(function(res){
+      var out = JSON.parse(res.response.text()), lines = (out.items || []).filter(function(x){ return x && x.name; });
+      if (!lines.length) throw {message: 'keine Artikel erkannt'};
+      scan = {g: gid, total: typeof out.total === 'number' ? out.total : null, shop: out.shop || '', lines: lines.map(function(x){
+        var m = x.match ? l.items.filter(function(i){ return i.n.toLowerCase() === String(x.match).toLowerCase(); })
+          .sort(function(a, b){ return (b.d ? 1 : 0) - (a.d ? 1 : 0); })[0] : null;
+        return {n: String(x.name).slice(0, 120), q: x.qty >= 1 ? Math.round(x.qty) : 1, p: typeof x.unitPrice === 'number' ? Math.round(x.unitPrice * 100) / 100 : null, m: m ? m.id : null, on: true};
+      })};
+      var g = l.groups.filter(function(x){ return x.id === gid; })[0];
+      if (g) addFile(l, g, new File([file], 'Rechnung ' + new Date().toLocaleDateString('de-AT') + (scan.shop ? ' ' + scan.shop : '') + '.jpg', {type: file.type || 'image/jpeg'}));
+      else render();
+    }).catch(function(e){
+      scan = {g: gid, err: 'Rechnung nicht gelesen (' + (e && (e.code || e.message) || 'Fehler') + ').'}; render();
+    });
+  }
+  // Typed values survive re-renders (snapshots, scan results) while the sheet is open.
+  function bv(id, def){ return billVals[id] !== undefined ? billVals[id] : def; }
+  function keep(el){ el.addEventListener('input', function(){ billVals[el.id] = el.type === 'checkbox' ? el.checked : el.value; }); return el; }
+  function billSheet(l){
+    var lines = scan && scan.lines || [], hit = {};
+    lines.forEach(function(x){ if (x.m) hit[x.m] = x; });
+    var items = l.items.filter(function(i){ return i.d || hit[i.id]; });
+    var extra = lines.filter(function(x){ return !x.m || !l.items.some(function(i){ return i.id === x.m; }); });
+    if (!items.length && !extra.length && !scan && !RECAPTCHA_KEY){ billing = false; return null; }
+    var close = function(){ billing = false; scan = null; billVals = {}; render(); };
+    var people = h('datalist', {id:'bill-people'}, payerNames(l).map(function(n){ return h('option', {value: n}); }));
+    var payer = keep(h('input', {id:'bill-payer', 'aria-label':'Bezahlt von', placeholder:'Name', value: bv('bill-payer', data.lastPayer || data.nick || ''),
+      list:'bill-people', autocomplete:'off', maxlength:'30'}));
+    var sum = h('p', {class:'bsum'}), hint = h('p', {class:'hint autohint'});
+    var mk = function(key, label, q, pre){
+      return {
+        q: keep(h('input', {id:'bq-' + key, class:'bq', type:'number', inputmode:'numeric', min:'1', step:'1', value: bv('bq-' + key, String(q)), 'aria-label':'Anzahl ' + label})),
+        p: keep(h('input', {id:'bp-' + key, class:'bp', type:'number', inputmode:'decimal', min:'0', step:'0.01', value: bv('bp-' + key, pre !== null ? String(pre) : ''),
+          placeholder:'€/Stück', 'aria-label':'Preis pro Stück ' + label})),
+        who: keep(h('input', {id:'bw-' + key, class:'bw', placeholder:'wie oben', value: bv('bw-' + key, ''), list:'bill-people', autocomplete:'off', maxlength:'30', 'aria-label':'Bezahlt von, nur ' + label}))};
+    };
+    var rows = items.map(function(i){
+      var c = (l.catalog || {})[catKey(i.n)], x = hit[i.id];
+      var pre = x && x.p !== null ? x.p : typeof i.p === 'number' ? i.p : c && typeof c.p === 'number' ? c.p : null;
+      var r = mk(i.id, i.n, x ? x.q : qty(i), pre);
+      r.i = i;
+      r.el = h('li', null, [h('div', {class:'bn'}, [document.createTextNode(i.n), x ? h('small', {class:'bscan', text: (i.d ? '' : 'nicht abgehakt · ') + 'Bon: ' + x.n}) : null]),
+        h('div', {class:'brow'}, [r.q, r.p, r.who])]);
+      return r;
+    }).concat(extra.map(function(x, ix){
+      var key = 'x' + ix, r = mk(key, x.n, x.q, x.p);
+      r.x = x;
+      r.on = keep(h('input', {type:'checkbox', id:'bo-' + key, checked: bv('bo-' + key, x.on), 'aria-label': x.n + ' übernehmen'}));
+      r.on.addEventListener('change', function(){ billVals[r.on.id] = r.on.checked; upd(); });
+      r.el = h('li', {class:'bextra'}, [h('label', {class:'bn', for: r.on.id}, [r.on, h('span', {text: x.n}), h('small', {class:'bscan', text:'neu vom Bon'})]),
+        h('div', {class:'brow'}, [r.q, r.p, r.who])]);
+      return r;
+    }));
     var upd = function(){
-      var t = rows.reduce(function(s, r){ var p = parseFloat(r.p.value), q = parseInt(r.q.value, 10) || 1; return s + (isNaN(p) ? 0 : p * q); }, 0);
-      sum.textContent = 'Summe ' + money(t);
+      var t = rows.reduce(function(s, r){ if (r.on && !r.on.checked) return s; var p = parseFloat(r.p.value), q = parseInt(r.q.value, 10) || 1; return s + (isNaN(p) ? 0 : p * q); }, 0);
+      sum.textContent = 'Summe ' + money(t) + (scan && scan.total !== null && scan.total !== undefined ? ' · Bon ' + money(scan.total) : '');
       return t;
     };
     rows.forEach(function(r){ r.p.addEventListener('input', upd); r.q.addEventListener('input', upd); });
     upd();
+    var groupSel = h('select', {id:'scan-group', 'aria-label':'Rechnung anheften an'}, [h('option', {value:'', text:'nicht anheften'})].concat(
+      l.groups.map(function(g, ix){ return h('option', {value: g.id, text: 'an „' + g.t + '“ anheften', selected: scan ? g.id === scan.g : ix === 0}); })));
+    var file = h('input', {type:'file', id:'scan-file', class:'visually-hidden', accept:'image/*', onchange: function(e){
+      scanReceipt(l, e.target.files && e.target.files[0], groupSel.value); }});
+    var scanBox = !RECAPTCHA_KEY ? null : h('div', {class:'scanbox'}, scan && scan.busy ? [h('p', {class:'hint', text:'Rechnung wird gelesen …'})] : [
+      h('label', {class:'filepick', for:'scan-file', text: scan && scan.lines ? 'Andere Rechnung fotografieren' : 'Rechnung fotografieren (KI)'}), file, groupSel,
+      scan && scan.err ? h('p', {class:'hint', text: scan.err}) : null,
+      scan && scan.lines ? h('p', {class:'hint', text: lines.length + ' Artikel erkannt' + (scan.shop ? ' (' + scan.shop + ')' : '') + ' – bitte kurz prüfen.'}) : null]);
+    if (scanBox && !rows.length && !(scan && scan.busy)) scanBox.appendChild(h('p', {class:'hint', text:'Noch nichts abgehakt – fotografiere die Rechnung, dann ergänzt die KI die Einträge.'}));
     return h('div', null, [
       h('div', {class:'backdrop', onclick: close}),
       h('div', {class:'addsheet', role:'dialog', 'aria-label':'Einkauf abrechnen'}, [
         h('form', {class:'add bill', onsubmit: function(e){
           e.preventDefault();
+          var use = rows.filter(function(r){ return !r.on || r.on.checked; });
+          if (!use.length){ hint.textContent = 'Nichts zum Speichern.'; return; }
           var who = normName(l, payer.value);
           if (!who){ hint.textContent = 'Bitte eintragen, wer bezahlt hat.'; payer.focus(); return; }
-          var p = {}, now = Date.now(), total = upd();
+          var p = {}, now = Date.now(), total = upd(), gone = {};
           l.log = l.log || {};
-          rows.forEach(function(r, ix){
-            var pr = parseFloat(r.p.value), id = uid('e');
-            var ent = {n: r.i.n, q: parseInt(r.q.value, 10) > 1 ? parseInt(r.q.value, 10) : 1, p: isNaN(pr) ? null : pr, a: normName(l, r.who.value) || who, t: now + ix};
-            l.log[id] = ent; p['log.' + id] = ent; p['items.' + r.i.id] = DEL;
-            if (!isNaN(pr)) remember(l, {n: r.i.n, p: pr, g: r.i.g}, true);
+          use.forEach(function(r, ix){
+            var pr = parseFloat(r.p.value), id = uid('e'), n = r.i ? r.i.n : r.x.n;
+            var ent = {n: n, q: parseInt(r.q.value, 10) > 1 ? parseInt(r.q.value, 10) : 1, p: isNaN(pr) ? null : pr, a: normName(l, r.who.value) || who, t: now + ix};
+            l.log[id] = ent; p['log.' + id] = ent;
+            if (r.i){ p['items.' + r.i.id] = DEL; gone[r.i.id] = true; }
+            if (!isNaN(pr)) remember(l, {n: n, p: pr, g: r.i ? r.i.g : scan && scan.g || (l.groups[0] && l.groups[0].id)}, !!r.i);
           });
-          l.items = l.items.filter(function(i){ return !i.d; });
+          l.items = l.items.filter(function(i){ return !gone[i.id]; });
           push(l, p);
-          data.lastPayer = who; billing = false;
+          data.lastPayer = who; billing = false; scan = null; billVals = {};
           changed(); toast('Einkauf gespeichert – ' + money(total) + ', bezahlt von ' + who);
         }}, [
           h('div', {class:'sheethead'}, [h('h3', {text:'Einkauf abrechnen'}), h('button', {type:'button', class:'ghost', text:'Schließen', onclick: close})]),
+          scanBox,
           h('label', {class:'blabel', for:'bill-payer', text:'Bezahlt von'}), payer, people, hint,
-          h('div', {class:'brow bhead', 'aria-hidden':'true'}, [h('span', {text:'Anzahl'}), h('span', {text:'€ pro Stück'}), h('span', {text:'Bezahlt von'})]),
+          rows.length ? h('div', {class:'brow bhead', 'aria-hidden':'true'}, [h('span', {text:'Anzahl'}), h('span', {text:'€ pro Stück'}), h('span', {text:'Bezahlt von'})]) : null,
           h('ul', {class:'blist'}, rows.map(function(r){ return r.el; })),
           sum,
           h('p', {class:'hint', text:'Preise pro Stück eintragen. Die Einträge wandern danach in die Ausgaben und verschwinden von der Liste.'}),
@@ -907,9 +1000,9 @@
 
     if (mode === 'groups') root.appendChild(groupAdd(l));
     if (!mode){ var often = oftenSection(l); if (often) root.appendChild(often); }
-    if (!mode && done && (k.bill || k.clear)) root.appendChild(h('div', {class:'clearrow'}, [
-      !k.bill ? null : h('button', {type:'button', class:'billbtn', text:'Einkauf abrechnen (' + done + ')', onclick: function(){ billing = true; status = ''; render(); }}),
-      !k.clear ? null : confirmBtn('clear', 'Erledigte entfernen (' + done + ')',
+    if (!mode && ((done && k.clear) || (k.bill && (done || RECAPTCHA_KEY)))) root.appendChild(h('div', {class:'clearrow'}, [
+      !k.bill || !(done || RECAPTCHA_KEY) ? null : h('button', {type:'button', class:'billbtn', text: done ? 'Einkauf abrechnen (' + done + ')' : 'Rechnung abrechnen', onclick: function(){ billing = true; status = ''; render(); }}),
+      !k.clear || !done ? null : confirmBtn('clear', 'Erledigte entfernen (' + done + ')',
       done + (done === 1 ? ' Eintrag' : ' Einträge') + ' wirklich entfernen?', 'clearbtn', function(){
         var p = {};
         l.items.forEach(function(i){ if (i.d) p['items.' + i.id] = DEL; });

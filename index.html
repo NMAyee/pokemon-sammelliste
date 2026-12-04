@@ -190,6 +190,14 @@ form.add.row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:cen
 .filepick{display:block;text-align:center;padding:12px;border-radius:8px;background:var(--accent);color:#fff;font:800 15px "Nunito Sans",system-ui,sans-serif;cursor:pointer}
 .item .note{display:flex;flex-wrap:wrap;gap:2px 8px}
 .who{font-weight:800;color:var(--accent)}
+form.add .row > :only-child{grid-column:1/-1}
+div.add > select,.sheet select{width:100%;font:inherit;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.sheet form{flex-wrap:wrap}
+.sheet form input{flex:1 1 100%}
+.sheet select{flex:1;width:auto;min-width:0}
+.duelabel{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+.due{font-weight:700}
+.due.late{color:var(--accent)}
 .costs{margin-top:14px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 14px;display:grid;gap:6px}
 .costhead{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;background:none;border:0;padding:0;color:var(--ink);font:700 14px "Nunito Sans",system-ui,sans-serif;text-align:left;cursor:pointer}
 .costhead .caret{color:var(--muted)}

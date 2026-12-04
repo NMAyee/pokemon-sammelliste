@@ -86,7 +86,7 @@
 - [ ] Foto pro Eintrag
 - [ ] Einträge per Ziehen sortieren (Griff am Rand)
 - [x] Hell/Dunkel-Schalter in den Einstellungen (v38)
-  - [ ] Paket 1 (v38) am Handy testen
+  - [x] Paket 1 (v38) am Handy testen
 
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

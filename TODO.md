@@ -47,6 +47,7 @@
   - [x] KI-Fehler lesbar (429/5xx/400 statt fetch-error), 1 automatischer Wiederholversuch, Zusammenfassen nur für noch nicht verknüpfte (v66)
 - [x] Zuhause: „Leer“ setzt die Menge auf 0 (v67)
 - [x] KI: bei „zu viele Anfragen“ nächstes Gratis-Modell, automatisches Einsortieren pausiert (v68)
+- [x] KI-Nutzung pro Handy unter Bearbeiten → Liste (v69)
 
 ## Ideen 2 (Brainstorming 2026-12-04)
 - [x] Paket A (braucht Chrome-Update der App): In die App teilen (Text/Link → KI-Einträge) (v59)

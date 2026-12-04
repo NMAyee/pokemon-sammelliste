@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 68;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 69;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -1106,13 +1106,32 @@
     });
   }
   var aiCoolUntil = 0, modelIx = 0;
+  function aiCount(field, model){
+    var u = parse(lsGet(KEY + ':aiuse')) || {}, t = today(), d = u[t] = u[t] || {ok: 0, quota: 0, err: 0, m: {}};
+    d[field]++; if (model) d.m[model] = (d.m[model] || 0) + 1;
+    Object.keys(u).sort().slice(0, -14).forEach(function(k){ delete u[k]; });
+    lsSet(KEY + ':aiuse', JSON.stringify(u));
+  }
+  function aiUsageBox(){
+    if (!RECAPTCHA_KEY) return null;
+    var u = parse(lsGet(KEY + ':aiuse')) || {}, d = u[today()] || {ok: 0, quota: 0, err: 0, m: {}}, week = 0, now = new Date();
+    Object.keys(u).forEach(function(k){ if ((now - new Date(k + 'T12:00:00')) / 86400000 < 7) week += u[k].ok; });
+    var short = function(n){ return n.replace(/^gemini-/, ''); };
+    return h('div', {class:'rememberbox'}, [h('h3', {text:'KI-Nutzung (dieses Handy)'}),
+      h('p', {class:'hint', text:'Heute: ' + d.ok + (d.ok === 1 ? ' Anfrage' : ' Anfragen') + ' beantwortet' +
+        (d.quota ? ' · ' + d.quota + '× Kontingent erschöpft' : '') + (d.err ? ' · ' + d.err + ' Fehler' : '') + ' · letzte 7 Tage: ' + week}),
+      Object.keys(d.m).length ? h('p', {class:'hint', text:'Modelle heute: ' + Object.keys(d.m).map(function(n){ return short(n) + ' ' + d.m[n]; }).join(', ')}) : null,
+      Date.now() < aiCoolUntil ? h('p', {class:'hint', text:'Alle Gratis-Modelle gerade aufgebraucht – automatisches Einsortieren pausiert.'}) : null,
+      h('p', {class:'hint', text:'Das andere Handy zählt für sich. Gesamt: Firebase-Konsole → AI Logic → AI monitoring.'})]);
+  }
   function is429(e){ return /429/.test(String(e && e.message || '')); }
   // A model-like object whose generateContent walks through AI_MODELS on 429 (each free model has its own quota).
   function aiChain(make){
     return aiBase().then(function(b){
       return {generateContent: function(parts){
         var tryAt = function(ix){
-          return make(b, AI_MODELS[ix]).generateContent(parts).then(function(r){ modelIx = ix; return r; }, function(e){
+          return make(b, AI_MODELS[ix]).generateContent(parts).then(function(r){ modelIx = ix; aiCount('ok', AI_MODELS[ix]); return r; }, function(e){
+            aiCount(is429(e) ? 'quota' : 'err');
             if (is429(e) && ix + 1 < AI_MODELS.length) return tryAt(ix + 1);
             if (is429(e)) aiCoolUntil = Date.now() + 15 * 60 * 1000;
             throw e;
@@ -2159,6 +2178,7 @@
       kindSelect('list-kind', l.k, function(e){ setKind(l, e.target.value); changed('Art: ' + kind(l).t); }),
       kind(l).remember ? rememberBox(l) : null,
       kind(l).due ? reminderBox() : null,
+      aiUsageBox(),
       shareBox(l),
       confirmBtn('list', 'Liste löschen', l.shared ? 'Nur auf diesem Handy löschen?' : 'Liste „' + l.t + '“ wirklich löschen?', 'danger', function(){
         data.lists = data.lists.filter(function(x){ return x !== l; });

@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 37;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 38;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -12,7 +12,7 @@
   // Category l.k switches features on/off; lists without one ('other') keep everything as before.
   var KINDS = {
     shop:    {t:'Einkaufsliste', done:'gekauft', price:1, qty:1, who:1, remember:1, bill:1, clear:1, tiles:1},
-    collect: {t:'Sammelliste', done:'gesammelt', price:1, qty:1, progress:1},
+    collect: {t:'Sammelliste', done:'gesammelt', price:1, qty:1, progress:1, cond:1},
     todo:    {t:'To-Do-Liste', done:'erledigt', who:1, clear:1, due:1},
     other:   {t:'Andere (alles)', done:'erledigt', price:1, qty:1, who:1, remember:1, bill:1, clear:1, tiles:1}
   };
@@ -46,6 +46,16 @@
   }
 
   var $ = function(id){ return document.getElementById(id); };
+  // Theme per phone: '' = follow Android, 'light' / 'dark' = fixed (index.html has the tokens for data-theme).
+  function applyTheme(){
+    var t = lsGet(KEY + ':theme') || '', root = document.documentElement;
+    if (t) root.setAttribute('data-theme', t); else root.removeAttribute('data-theme');
+    [].forEach.call(document.querySelectorAll('meta[name="theme-color"]'), function(m){
+      if (!m.dataset.c) m.dataset.c = m.getAttribute('content');
+      m.setAttribute('content', t ? (t === 'dark' ? '#11151C' : '#EEF1F5') : m.dataset.c);
+    });
+  }
+  applyTheme();
   var filter = lsGet(KEY + ':filter') || 'all';
   // mode: '' = normal, 'items' | 'groups' | 'list' | 'backup' = one edit area; adding = add sheet open (group id or '').
   var billing = false;
@@ -101,7 +111,7 @@
   function shareLink(sid){ return location.origin + location.pathname + '#join-' + sid; }
   function spaceLink(id){ return location.origin + location.pathname + '#space-' + id; }
   function hide(sid){ data.hidden = (data.hidden || []).concat([sid]); }
-  function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0, a: i.a || '', q: qty(i), due: i.due || '', dueT: i.dueT || ''}; }
+  function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0, a: i.a || '', q: qty(i), due: i.due || '', dueT: i.dueT || '', zs: i.zs || '', sel: i.sel || ''}; }
   function dueText(s, tm){
     var d = new Date(s + 'T00:00:00'), t = new Date(); t.setHours(0, 0, 0, 0);
     var n = Math.round((d - t) / 86400000);
@@ -178,11 +188,26 @@
         onclick: function(){ if (onPick) onPick(c); else takeOver(l, c); }}, [h('span', {text: c.n}), ex ? h('span', {class:'qn', text: qty(ex) + '×'}) : null]);
     });
   }
-  function toast(msg){
+  function toast(msg, undo){
     [].forEach.call(document.querySelectorAll('.toast'), function(x){ x.remove(); });
-    var t = h('div', {class:'toast', role:'status', text: msg});
+    var t = h('div', {class:'toast' + (undo ? ' undo' : ''), role:'status'}, [h('span', {text: msg}),
+      undo ? h('button', {type:'button', text:'Rückgängig', onclick: function(){ t.remove(); undo(); }}) : null]);
     document.body.appendChild(t);
-    setTimeout(function(){ t.remove(); }, 2200);
+    setTimeout(function(){ t.remove(); }, undo ? 6000 : 2200);
+  }
+  // Deleting entries always offers "Rückgängig" for a few seconds; undo writes them back unchanged.
+  function dropItems(l, gone, msg){
+    if (!gone.length) return;
+    var p = {}, ids = {};
+    gone.forEach(function(i){ p['items.' + i.id] = DEL; ids[i.id] = true; });
+    l.items = l.items.filter(function(i){ return !ids[i.id]; });
+    push(l, p); changed();
+    toast(msg, function(){
+      var back = {};
+      gone.forEach(function(i){ if (!l.items.some(function(x){ return x.id === i.id; })){ l.items.push(i); back['items.' + i.id] = itemDoc(i); } });
+      l.items.sort(function(a, b){ return (a.o || 0) - (b.o || 0); });
+      push(l, back); changed(); toast('Wiederhergestellt');
+    });
   }
   function attDoc(a){
     return a.kind === 'link' ? {id: a.id, kind: 'link', name: a.name, url: a.url}
@@ -870,9 +895,9 @@
         h('form', {class:'add', onsubmit: function(e){
           e.preventDefault();
           var v = read(l, f); if (!v) return;
-          if (ex){ ex.n = v.n; ex.note = v.note; ex.p = v.p; ex.g = v.g; ex.a = v.a; ex.q = v.q; ex.due = v.due; ex.dueT = v.dueT; pushItem(l, ex); remember(l, v, true); }
+          if (ex){ ex.n = v.n; ex.note = v.note; ex.p = v.p; ex.g = v.g; ex.a = v.a; ex.q = v.q; ex.due = v.due; ex.dueT = v.dueT; ex.zs = v.zs; ex.sel = v.sel; pushItem(l, ex); remember(l, v, true); }
           else {
-            var ni = {id: uid('i'), g: v.g, n: v.n, note: v.note, p: v.p, d: false, o: Date.now(), a: v.a, q: v.q, due: v.due, dueT: v.dueT};
+            var ni = {id: uid('i'), g: v.g, n: v.n, note: v.note, p: v.p, d: false, o: Date.now(), a: v.a, q: v.q, due: v.due, dueT: v.dueT, zs: v.zs, sel: v.sel};
             l.items.push(ni); pushItem(l, ni); remember(l, v);
           }
           detail = null; changed();
@@ -1108,7 +1133,7 @@
       [['all','Alle'],['open','Offen'],['done','Erledigt']].map(function(f){
         return h('button', {class:'chip', type:'button', 'aria-pressed': String(filter === f[0]), text: f[1],
           onclick: function(){ filter = f[0]; lsSet(KEY + ':filter', filter); render(); }});
-      }));
+      }).concat(k.cond ? [condSelect(l)] : []));
     var budget = h('div', {class:'budget'});
     if (k.price && open > 0){ budget.appendChild(document.createTextNode('Offenes Budget ')); budget.appendChild(h('b', {text: euro(open)})); }
 
@@ -1140,7 +1165,7 @@
 
     if (mode !== 'list' && mode !== 'backup') l.groups.forEach(function(g){
       var all = items.filter(function(i){ return i.g === g.id; });
-      var shown = all.filter(function(i){ return filter === 'all' || (filter === 'done') === !!i.d; })
+      var shown = all.filter(function(i){ return (filter === 'all' || (filter === 'done') === !!i.d) && condMatch(l, i); })
         .sort(function(a, b){ return (a.d ? 1 : 0) - (b.d ? 1 : 0) || (k.due ? (a.due || '9') < (b.due || '9') ? -1 : (a.due || '9') > (b.due || '9') ? 1 : 0 : 0); });
       var list = h('div', {class:'list'});
       shown.forEach(function(i){ list.appendChild(row(l, i)); });
@@ -1159,10 +1184,7 @@
       !k.bill || !(done || RECAPTCHA_KEY) ? null : h('button', {type:'button', class:'billbtn', text: done ? 'Einkauf abrechnen (' + done + ')' : 'Rechnung abrechnen', onclick: function(){ billing = true; status = ''; render(); }}),
       !k.clear || !done ? null : confirmBtn('clear', 'Erledigte entfernen (' + done + ')',
       done + (done === 1 ? ' Eintrag' : ' Einträge') + ' wirklich entfernen?', 'clearbtn', function(){
-        var p = {};
-        l.items.forEach(function(i){ if (i.d) p['items.' + i.id] = DEL; });
-        l.items = l.items.filter(function(i){ return !i.d; });
-        push(l, p); changed(); toast('Erledigte entfernt');
+        dropItems(l, l.items.filter(function(i){ return i.d; }), 'Erledigte entfernt');
       })]));
     if (!mode && !viewer && !picker) root.appendChild(h('button', {type:'button', class:'fab', 'aria-label':'Eintrag hinzufügen', text:'+',
       onclick: k.tiles ? openPicker : function(){ openAdd(''); }}));
@@ -1387,9 +1409,31 @@
       });
     });
   }
+  // Suggestions: the usual values plus everything already used in this list.
+  var ZS = ['neu', 'wie neu', 'gebraucht', 'OVP', 'beschädigt'], SEL = ['häufig', 'selten', 'sehr selten', 'legendär'];
+  function condValues(l, f, base){
+    var seen = {}, out = [];
+    base.concat(l.items.map(function(i){ return i[f] || ''; })).forEach(function(n){ if (n && !seen[n.toLowerCase()]){ seen[n.toLowerCase()] = 1; out.push(n); } });
+    return out;
+  }
+  // Filter per phone and list: '' or 'zs:<value>' / 'sel:<value>'.
+  function condFilter(l){ return lsGet(KEY + ':cf:' + l.id) || ''; }
+  function condMatch(l, i){
+    var f = condFilter(l); if (!f || !kind(l).cond) return true;
+    var ix = f.indexOf(':'); return (i[f.slice(0, ix)] || '').toLowerCase() === f.slice(ix + 1).toLowerCase();
+  }
+  function condSelect(l){
+    var used = function(fld){ var seen = {}, out = []; l.items.forEach(function(i){ var v = i[fld]; if (v && !seen[v.toLowerCase()]){ seen[v.toLowerCase()] = 1; out.push(v); } }); return out; };
+    var zs = used('zs'), sel = used('sel'), cur = condFilter(l);
+    if (!zs.length && !sel.length) return null;
+    return h('select', {class:'condsel', 'aria-label':'Nach Zustand oder Seltenheit filtern', onchange: function(e){ lsSet(KEY + ':cf:' + l.id, e.target.value); render(); }},
+      [h('option', {value:'', text:'Alle Zustände'})].concat(
+        zs.map(function(v){ return h('option', {value:'zs:' + v, text:'Zustand: ' + v, selected: cur.toLowerCase() === ('zs:' + v).toLowerCase()}); }),
+        sel.map(function(v){ return h('option', {value:'sel:' + v, text:'Seltenheit: ' + v, selected: cur.toLowerCase() === ('sel:' + v).toLowerCase()}); })));
+  }
   function kindHint(l){
     var k = kind(l), on = [];
-    if (k.qty) on.push('Anzahl'); if (k.price) on.push('Preise'); if (k.who) on.push('Person'); if (k.due) on.push('Fälligkeit mit Erinnerung'); if (k.progress) on.push('Fortschritt pro Gruppe');
+    if (k.qty) on.push('Anzahl'); if (k.price) on.push('Preise'); if (k.who) on.push('Person'); if (k.due) on.push('Fälligkeit mit Erinnerung'); if (k.progress) on.push('Fortschritt pro Gruppe'); if (k.cond) on.push('Zustand und Seltenheit');
     if (k.remember) on.push('Einträge merken'); if (k.bill) on.push('Abrechnen'); if (k.tiles) on.push('Kachel-Auswahl');
     return 'Bestimmt, welche Funktionen die Liste zeigt: ' + (on.length ? on.join(', ') : 'nur Abhaken') + '.';
   }
@@ -1408,6 +1452,10 @@
         data.lists.forEach(ensureMember);
         changed(data.nick ? 'Name gespeichert' : 'Name entfernt');
       }}),
+      h('h3', {text:'Darstellung'}),
+      h('select', {id:'theme', 'aria-label':'Darstellung', onchange: function(e){ lsSet(KEY + ':theme', e.target.value); applyTheme(); changed(); }},
+        [['', 'Automatisch (wie Android)'], ['light', 'Hell'], ['dark', 'Dunkel']].map(function(o){
+          return h('option', {value: o[0], text: o[1], selected: (lsGet(KEY + ':theme') || '') === o[0]}); })),
       h('h3', {text:'Name der Liste'}),
       h('input', {id:'list-name', 'aria-label':'Name der Liste', value: l.t, maxlength:'60', onchange: function(e){
         var t = e.target.value.trim(); if (t){ l.t = t; push(l, {t: t}); changed(); } }}),
@@ -1523,9 +1571,9 @@
     if (mode === 'items' && openId === i.id) return editForm(l, i);
     var cb = h('input', {type:'checkbox', id:'c-' + i.id, checked: i.d,
       'aria-label': i.n, onchange: function(){ i.d = cb.checked; var p = {}; p['items.' + i.id + '.d'] = i.d; push(l, p); changed(); }});
-    var k = kind(l), q = k.qty ? qty(i) : 1, each = q > 1 && k.price && typeof i.p === 'number' ? q + ' × ' + euro(i.p) : '', who = k.who ? i.a : '', due = k.due && i.due ? i.due : '';
+    var k = kind(l), q = k.qty ? qty(i) : 1, each = q > 1 && k.price && typeof i.p === 'number' ? q + ' × ' + euro(i.p) : '', who = k.who ? i.a : '', due = k.due && i.due ? i.due : '', cond = k.cond ? [i.zs, i.sel].filter(Boolean).join(' · ') : '';
     var txt = h('div', {class:'txt'}, [h('div', {class:'name'}, [q > 1 ? h('span', {class:'qty', text: q + '×'}) : null, document.createTextNode(i.n)]),
-      i.note || who || each || due ? h('div', {class:'note'}, [due ? h('span', {class:'due' + (overdue(i) ? ' late' : ''), text: 'fällig ' + dueText(due, i.dueT)}) : null,
+      i.note || who || each || due || cond ? h('div', {class:'note'}, [cond ? h('span', {class:'cond', text: cond}) : null, due ? h('span', {class:'due' + (overdue(i) ? ' late' : ''), text: 'fällig ' + dueText(due, i.dueT)}) : null,
         who ? h('span', {class:'who', text: who}) : null, each ? h('span', {text: each}) : null,
         i.note ? h('span', {text: i.note}) : null]) : null]);
     var kids = [cb, txt];
@@ -1534,8 +1582,7 @@
       kids.push(h('button', {class:'chg', type:'button', 'aria-label': i.n + ' ändern', text:'Ändern',
         onclick: function(e){ e.preventDefault(); openId = i.id; render(); }}));
       kids.push(h('button', {class:'del', type:'button', 'aria-label': i.n + ' entfernen', text:'×',
-        onclick: function(e){ e.preventDefault(); l.items = l.items.filter(function(x){ return x !== i; });
-          var p = {}; p['items.' + i.id] = DEL; push(l, p); changed(); }}));
+        onclick: function(e){ e.preventDefault(); dropItems(l, [i], '„' + i.n + '“ gelöscht'); }}));
     }
     var el = h('label', {class:'item' + (i.d ? ' done' : ''), for: 'c-' + i.id}, kids);
     return mode ? el : gestures(l, i, el);
@@ -1550,8 +1597,7 @@
     var x0 = 0, y0 = 0, dx = 0, drag = false, moved = false, eat = false, armed = false, timer = null, later = null, open = swipedId === i.id;
     var openEdit = function(){ clearTimeout(later); if (!armed) return; armed = false; blockUntil = Date.now() + 400; swipedId = null; editId = i.id; status = ''; render(); };
     var del = h('button', {type:'button', class:'sdel', text:'Löschen', 'aria-label': i.n + ' löschen', onclick: function(){
-      swipedId = null; l.items = l.items.filter(function(x){ return x !== i; });
-      var p = {}; p['items.' + i.id] = DEL; push(l, p); changed(); toast('„' + i.n + '“ gelöscht');
+      swipedId = null; dropItems(l, [i], '„' + i.n + '“ gelöscht');
     }});
     var set = function(v){ el.style.transform = v ? 'translateX(' + v + 'px)' : ''; };
     if (open) set(-88);
@@ -1620,6 +1666,10 @@
         list: prefix + '-people', autocomplete:'off'}),
       due: h('input', {id: prefix + '-due', 'aria-label':'Fällig am', type:'date', value: i ? i.due || '' : null}),
       dueT: h('input', {id: prefix + '-duet', 'aria-label':'Uhrzeit (optional)', type:'time', value: i ? i.dueT || '' : null}),
+      zs: h('input', {id: prefix + '-zs', 'aria-label':'Zustand', placeholder:'Zustand (optional)', value: i ? i.zs || '' : null, maxlength:'30', list: prefix + '-zsl', autocomplete:'off'}),
+      zsl: h('datalist', {id: prefix + '-zsl'}, condValues(l, 'zs', ZS).map(function(n){ return h('option', {value: n}); })),
+      sel: h('input', {id: prefix + '-sel', 'aria-label':'Seltenheit', placeholder:'Seltenheit (optional)', value: i ? i.sel || '' : null, maxlength:'30', list: prefix + '-sell', autocomplete:'off'}),
+      sell: h('datalist', {id: prefix + '-sell'}, condValues(l, 'sel', SEL).map(function(n){ return h('option', {value: n}); })),
       people: h('datalist', {id: prefix + '-people'}, personNames(l).map(function(n){ return h('option', {value: n}); }))
     };
     f.price.addEventListener('input', function(){ delete f.price.dataset.auto; f.hint.textContent = ''; });
@@ -1646,6 +1696,7 @@
     var k = kind(l);
     return [f.name, f.known, f.quick, f.note, h('div', {class:'row'}, [f.grp, k.who ? f.who : null]), f.people,
       k.due ? h('div', {class:'duerow'}, [h('label', {class:'duelabel', for: f.due.id}, [h('span', {text:'Fällig am'}), f.due]), f.dueT]) : null,
+      k.cond ? h('div', {class:'row'}, [f.zs, f.sel]) : null, k.cond ? f.zsl : null, k.cond ? f.sell : null,
       k.qty || k.price ? h('div', {class:'row'}, [k.qty ? f.qty : null, k.price ? f.price : null]) : null, f.hint];
   }
   function read(l, f){
@@ -1654,7 +1705,7 @@
     if (!g){ g = uid('g'); l.groups.push({id: g, t: 'Allgemein'}); push(l, {groups: groupsDoc(l)}); }
     var a = f.who.value.trim(), known = personNames(l).filter(function(x){ return x.toLowerCase() === a.toLowerCase(); })[0];
     var q = parseInt(f.qty.value, 10);
-    return {n:n, note:f.note.value.trim(), p: isNaN(p) ? null : p, g:g, a: known || a, q: q > 1 ? q : 1, due: f.due.value || '', dueT: f.due.value ? f.dueT.value || '' : ''};
+    return {n:n, note:f.note.value.trim(), p: isNaN(p) ? null : p, g:g, a: known || a, q: q > 1 ? q : 1, due: f.due.value || '', dueT: f.due.value ? f.dueT.value || '' : '', zs: f.zs.value.trim(), sel: f.sel.value.trim()};
   }
 
   function editForm(l, i){
@@ -1662,7 +1713,7 @@
     return h('form', {class:'add' + (editId ? ' insheet' : ' edit'), onsubmit: function(e){
       e.preventDefault();
       var v = read(l, f); if (!v) return;
-      i.n = v.n; i.note = v.note; i.p = v.p; i.g = v.g; i.a = v.a; i.q = v.q; i.due = v.due; i.dueT = v.dueT;
+      i.n = v.n; i.note = v.note; i.p = v.p; i.g = v.g; i.a = v.a; i.q = v.q; i.due = v.due; i.dueT = v.dueT; i.zs = v.zs; i.sel = v.sel;
       pushItem(l, i); remember(l, v, true); openId = null; editId = null; changed();
     }}, formBody(f, l).concat([
       h('div', {class:'row'}, [
@@ -1686,9 +1737,11 @@
         if (v.a) ex.a = v.a;
         if (v.note) ex.note = v.note;
         if (v.due){ ex.due = v.due; ex.dueT = v.dueT; }
+        if (v.zs) ex.zs = v.zs;
+        if (v.sel) ex.sel = v.sel;
         pushItem(l, ex); v.g = ex.g; msg = '„' + ex.n + '“: jetzt ' + ex.q + ' Stück';
       } else {
-        var ni = {id: uid('i'), g:v.g, n:v.n, note:v.note, p:v.p, d:false, o: Date.now(), a: v.a, q: v.q, due: v.due, dueT: v.dueT};
+        var ni = {id: uid('i'), g:v.g, n:v.n, note:v.note, p:v.p, d:false, o: Date.now(), a: v.a, q: v.q, due: v.due, dueT: v.dueT, zs: v.zs, sel: v.sel};
         l.items.push(ni); pushItem(l, ni); msg = '„' + v.n + '“ hinzugefügt';
       }
       remember(l, v);

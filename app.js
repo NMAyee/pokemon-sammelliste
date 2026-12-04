@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 56;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 57;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -79,13 +79,16 @@
       css += ':root[data-accent="' + k + '"]{' + lt + '}@media (prefers-color-scheme:dark){:root[data-accent="' + k + '"]:not([data-theme="light"]){' + dk + '}}' +
         ':root[data-accent="' + k + '"][data-theme="dark"]{' + dk + '}';
     });
+    // Headings = everything that uses the pixel font by default (list title, group and sheet titles, tile letters).
+    var HEAD = ['h1', 'h1 *', 'h2', 'h2 *', 'h3', '.grouphead input', '.tile .tl'];
+    var under = function(pre){ return HEAD.map(function(x){ return pre + ' ' + x; }).join(','); };
     Object.keys(FONTS).forEach(function(k){
       if (!k) return;
-      css += ':root[data-font="' + k + '"] body,:root[data-font="' + k + '"] body *:not(h2):not(h2 *):not(.grouphead input){font-family:' + FONTS[k][1] + ' !important}';
+      css += ':root[data-font="' + k + '"] body,:root[data-font="' + k + '"] body *' + HEAD.map(function(x){ return ':not(' + x + ')'; }).join('') + '{font-family:' + FONTS[k][1] + ' !important}';
     });
-    css += ':root[data-hfont="text"] h2,:root[data-hfont="text"] h2 *,:root[data-hfont="text"] .grouphead input{font-family:"Nunito Sans",system-ui,sans-serif !important;letter-spacing:.02em !important}';
+    css += under(':root[data-hfont="text"]') + '{font-family:"Nunito Sans",system-ui,sans-serif !important;letter-spacing:.02em !important}';
     Object.keys(FONTS).forEach(function(k){
-      if (k) css += ':root[data-hfont="text"][data-font="' + k + '"] h2,:root[data-hfont="text"][data-font="' + k + '"] h2 *,:root[data-hfont="text"][data-font="' + k + '"] .grouphead input{font-family:' + FONTS[k][1] + ' !important}';
+      if (k) css += under(':root[data-hfont="text"][data-font="' + k + '"]') + '{font-family:' + FONTS[k][1] + ' !important}';
     });
     document.head.appendChild(h('style', {text: css}));
   })();
@@ -2267,7 +2270,7 @@
       sel('look-accent', 'Akzentfarbe', withInherit(ACCENTS), cur2('accent'), function(v){ set('accent', v); }),
       [h('h3', {text:'Schrift'})],
       sel('look-font', 'Schriftart', withInherit(FONTS), cur2('font'), function(v){ set('font', v); }),
-      sel('look-hfont', 'Gruppen-Überschriften', withInherit({'': 'Pixel (Standard)', text: 'Wie die Schriftart'}), cur2('hfont'), function(v){ set('hfont', v); }),
+      sel('look-hfont', 'Überschriften (Listenname, Gruppen, Fenster)', withInherit({'': 'Pixel (Standard)', text: 'Wie die Schriftart'}), cur2('hfont'), function(v){ set('hfont', v); }),
       list ? [] : sel('look-size', 'Größe', [['0.9', 'Klein'], ['1', 'Normal'], ['1.12', 'Groß'], ['1.25', 'Sehr groß']], o.size, function(v){ set('size', v); }),
       [h('h3', {text:'Einträge'})],
       sel('look-tick', 'Abhak-Symbol', withInherit(TICKS), cur2('tick'), function(v){ set('tick', v); }),

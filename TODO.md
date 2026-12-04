@@ -38,6 +38,18 @@
 - [x] Untere Android-Leiste neutral statt rot (Manifest, v58)
   - [ ] nach dem Chrome-Update der App am Handy prüfen
 
+## Ideen 2 (Brainstorming 2026-12-04)
+- [ ] Paket A (braucht Chrome-Update der App): In die App teilen (Text/Link → KI-Einträge)
+- [ ] Paket A: App-Verknüpfungen (lange auf Symbol: Neuer Eintrag, Diktieren, Rechnung scannen)
+- [ ] Paket B: Vorrat „Zuhause“ – leer tippen setzt auf die Einkaufsliste
+- [ ] Paket B: Barcode scannen (Open Food Facts)
+- [ ] Paket C: Abwechselnd zuständig bei wiederkehrenden To-dos (Option)
+- [ ] Paket C: Priorität (hoch/mittel/niedrig) mit Farbe und Sortierung
+- [ ] Paket C: Filter „Heute fällig“ (allgemeiner Filter)
+- [ ] Paket D: Aktivitätsverlauf in geteilten Listen + Hinweis beim Öffnen
+- [ ] Paket D: Vorlagen und Liste duplizieren
+- [ ] Paket D: Listen archivieren statt löschen
+
 ## Done
 
 - 2026-12-04 PWA auf GitHub Pages (Design aus dem Artifact, Offline, Backup)

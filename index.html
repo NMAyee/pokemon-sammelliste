@@ -198,6 +198,10 @@ div.add > select,.sheet select{width:100%;font:inherit;padding:9px 10px;border-r
 .duelabel{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
 .due{font-weight:700}
 .due.late{color:var(--accent)}
+.gbar{height:4px;border-radius:2px;background:var(--line);overflow:hidden;margin:-4px 4px 8px}
+.gbar i{display:block;height:100%;background:var(--accent);transition:width .3s}
+.gbar.full i{background:var(--ok)}
+.gfull{color:var(--ok);font-weight:800}
 .costs{margin-top:14px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 14px;display:grid;gap:6px}
 .costhead{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;background:none;border:0;padding:0;color:var(--ink);font:700 14px "Nunito Sans",system-ui,sans-serif;text-align:left;cursor:pointer}
 .costhead .caret{color:var(--muted)}

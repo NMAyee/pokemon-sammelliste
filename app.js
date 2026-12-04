@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 24;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 25;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -12,7 +12,7 @@
   // Category l.k switches features on/off; lists without one ('other') keep everything as before.
   var KINDS = {
     shop:    {t:'Einkaufsliste', done:'gekauft', price:1, qty:1, who:1, remember:1, bill:1, clear:1, tiles:1},
-    collect: {t:'Sammelliste', done:'gesammelt', price:1, qty:1},
+    collect: {t:'Sammelliste', done:'gesammelt', price:1, qty:1, progress:1},
     todo:    {t:'To-Do-Liste', done:'erledigt', who:1, clear:1, due:1},
     other:   {t:'Andere (alles)', done:'erledigt', price:1, qty:1, who:1, remember:1, bill:1, clear:1, tiles:1}
   };
@@ -864,7 +864,7 @@
       root.appendChild(h('section', null,
         mode === 'groups' ? [groupHead(l, g, all.length), attEditor(l, g)]
         : mode === 'items' ? [plainTitle(g, all), list]
-        : [groupTitle(l, g, all, closed), closed ? null : attRow(g), closed ? null : list]));
+        : [groupTitle(l, g, all, closed), k.progress ? groupBar(all) : null, closed ? null : attRow(g), closed ? null : list]));
     });
 
     if (mode === 'groups') root.appendChild(groupAdd(l));
@@ -956,6 +956,19 @@
     }}, [gname, h('button', {type:'submit', text:'Gruppe hinzufügen'})]);
   }
 
+  // Collections: bar + percentage per group, "komplett" once everything is ticked.
+  function groupBar(all){
+    var d = all.filter(function(i){ return i.d; }).length, pct = all.length ? Math.round(d / all.length * 100) : 0;
+    var bar = h('div', {class:'gbar' + (all.length && d === all.length ? ' full' : ''), role:'progressbar', 'aria-valuenow': String(pct),
+      'aria-valuemin':'0', 'aria-valuemax':'100'}, [h('i')]);
+    bar.firstChild.style.width = pct + '%';
+    return bar;
+  }
+  function groupCount(l, all){
+    var d = all.filter(function(i){ return i.d; }).length;
+    if (!kind(l).progress || !all.length) return d + '/' + all.length;
+    return d === all.length ? '✓ komplett · ' + d + '/' + all.length : d + '/' + all.length + ' · ' + Math.round(d / all.length * 100) + ' %';
+  }
   function groupTitle(l, g, all, closed){
     var key = l.id + '/' + g.id, n = (g.att || []).length;
     var toggle = h('button', {type:'button', class:'gtoggle', 'aria-expanded': String(!closed), onclick: function(){
@@ -963,7 +976,8 @@
       lsSet(KEY + ':collapsed', JSON.stringify(collapsed)); render();
     }}, [h('span', {class:'caret', 'aria-hidden':'true', text: closed ? '▸' : '▾'}), h('span', {text: g.t})]);
     return h('h2', null, [toggle, h('span', {class:'gright'}, [
-      h('span', {text: (closed && n ? n + (n === 1 ? ' Anhang · ' : ' Anhänge · ') : '') + all.filter(function(i){ return i.d; }).length + '/' + all.length}),
+      h('span', {class: kind(l).progress && all.length && all.every(function(i){ return i.d; }) ? 'gfull' : null,
+        text: (closed && n ? n + (n === 1 ? ' Anhang · ' : ' Anhänge · ') : '') + groupCount(l, all)}),
       h('button', {type:'button', class:'gadd', 'aria-label':'Anhang zu ' + g.t + ' hinzufügen', text:'+', onclick: function(){ attFor = g.id; status = ''; render(); }})])]);
   }
 
@@ -1063,7 +1077,7 @@
 
   function kindHint(l){
     var k = kind(l), on = [];
-    if (k.qty) on.push('Anzahl'); if (k.price) on.push('Preise'); if (k.who) on.push('Person'); if (k.due) on.push('Fälligkeit');
+    if (k.qty) on.push('Anzahl'); if (k.price) on.push('Preise'); if (k.who) on.push('Person'); if (k.due) on.push('Fälligkeit'); if (k.progress) on.push('Fortschritt pro Gruppe');
     if (k.remember) on.push('Einträge merken'); if (k.bill) on.push('Abrechnen'); if (k.tiles) on.push('Kachel-Auswahl');
     return 'Bestimmt, welche Funktionen die Liste zeigt: ' + (on.length ? on.join(', ') : 'nur Abhaken') + '.';
   }

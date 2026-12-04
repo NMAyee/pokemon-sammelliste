@@ -50,6 +50,8 @@
 - [x] Kachel-Seite für den großen +: Tippen = auf/von der Liste, lange drücken = Details (v23)
 - [x] Kategorie pro Liste (Einkauf, Sammlung, To-Do, Andere) steuert die Funktionen, To-Do mit Fälligkeit (v24)
   - [x] am Handy testen
+- [x] Sammelliste: Fortschritt pro Gruppe (Balken, %, komplett) (v25)
+  - [ ] am Handy testen
 
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

@@ -55,7 +55,7 @@
 - [x] To-do-Erinnerungen: Uhrzeit, Kalender-Eintrag, Hinweis-Leiste, Hintergrund-Check (v26)
   - [ ] am Handy testen (Erinnerungen einschalten, Jetzt prüfen, Kalender)
 - [x] Rechnung per KI scannen im Abrechnen-Fenster, Code fertig (v27)
-  - [ ] Firebase: AI Logic + App Check (reCAPTCHA Enterprise) einrichten, Site-Key in RECAPTCHA_KEY
+  - [x] Firebase: AI Logic + App Check (reCAPTCHA Enterprise) einrichten, Site-Key in RECAPTCHA_KEY
   - [ ] API-Schlüssel: Firebase AI Logic API + App Check API freigeben
   - [ ] am Handy mit echter Rechnung testen
 

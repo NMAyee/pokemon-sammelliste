@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 27;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 28;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -753,7 +753,7 @@
 
   // Receipt scan: Gemini (Firebase AI Logic, free Gemini Developer API) reads the photo; App Check (reCAPTCHA
   // Enterprise) is mandatory for AI Logic, so the scan stays off until RECAPTCHA_KEY is set.
-  var RECAPTCHA_KEY = '', AI_MODEL = 'gemini-4-hydrogen';
+  var RECAPTCHA_KEY = '6Le0jT4uAAAAACiO2JcEJy8L7Y4ixw72gW0oL6zp', AI_MODEL = 'gemini-4-hydrogen';
   var aiLoading = null, scan = null, billVals = {};
   function initAI(){
     if (!RECAPTCHA_KEY) return Promise.reject({message: 'KI noch nicht eingerichtet'});

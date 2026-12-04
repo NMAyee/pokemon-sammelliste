@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 70;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 71;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -40,7 +40,8 @@
   }
   function cur(){
     if (!data.lists.length) data.lists.push(blankList('Meine Liste'));
-    var l = data.lists.filter(function(x){ return x.id === data.current; })[0] || data.lists[0];
+    var l = data.lists.filter(function(x){ return x.id === data.current && !x.archived; })[0] || data.lists.filter(function(x){ return !x.archived; })[0];
+    if (!l){ l = blankList('Meine Liste'); data.lists.push(l); }
     data.current = l.id;
     return l;
   }
@@ -145,7 +146,7 @@
     return Object.keys(m).filter(function(k){ return k !== me; }).map(function(k){ return (m[k] && m[k].name) || 'Ohne Namen'; });
   }
   function seenText(x){
-    var ms = x && (x.toMillis ? x.toMillis() : x.seconds ? x.seconds * 1000 : 0);
+    var ms = typeof x === 'number' ? x : x && (x.toMillis ? x.toMillis() : x.seconds ? x.seconds * 1000 : 0);
     if (!ms) return '';
     var d = new Date(ms), today = new Date();
     return d.toDateString() === today.toDateString() ? 'heute ' + d.toLocaleTimeString('de-AT', {hour:'2-digit', minute:'2-digit'})
@@ -309,12 +310,60 @@
     setTimeout(function(){ t.remove(); }, undo ? 6000 : 2200);
   }
   // Deleting entries always offers "Rückgängig" for a few seconds; undo writes them back unchanged.
+  // Actions of one moment are collected per list and type, then written as one entry each; the log keeps 80 entries.
+  var actQ = {};
+  function logAct(l, x, names){
+    if (!l.shared || !names.length) return;
+    var q = actQ[l.id] = actQ[l.id] || {};
+    var first = !Object.keys(q).length;
+    q[x] = (q[x] || []).concat(names);
+    if (first) setTimeout(function(){
+      var p = {}, now = Date.now(), all = actQ[l.id] || {};
+      delete actQ[l.id];
+      l.act = l.act || {};
+      Object.keys(all).forEach(function(k, ix){
+        var e = {u: myUid(), w: data.nick || '', x: k, n: all[k].slice(0, 4).join(', '), c: all[k].length, t: now + ix}, id = uid('a');
+        l.act[id] = e; p['act.' + id] = e;
+      });
+      var keys = Object.keys(l.act).sort(function(a, b){ return l.act[a].t - l.act[b].t; });
+      keys.slice(0, Math.max(0, keys.length - 80)).forEach(function(k){ delete l.act[k]; p['act.' + k] = DEL; });
+      push(l, p); save();
+    }, 0);
+  }
+  var ACT = {add: 'hinzugefügt', done: 'abgehakt', undone: 'wieder geöffnet', del: 'gelöscht', bill: 'abgerechnet'};
+  function actText(e){ return e.c + (e.c === 1 ? ' Eintrag ' : ' Einträge ') + ACT[e.x] + (e.n ? ' (' + e.n + (e.c > 4 ? ' …' : '') + ')' : ''); }
+  // News from the others since this phone last looked at the list.
+  function actNews(l){
+    if (!l.shared) return [];
+    var seen = parse(lsGet(KEY + ':actseen')) || {}, me = myUid();
+    if (!seen[l.id]){ seen[l.id] = Date.now(); lsSet(KEY + ':actseen', JSON.stringify(seen)); return []; }
+    return Object.keys(l.act || {}).map(function(k){ return l.act[k]; })
+      .filter(function(e){ return e.u !== me && e.t > seen[l.id]; }).sort(function(a, b){ return a.t - b.t; });
+  }
+  function actSeen(l){ var seen = parse(lsGet(KEY + ':actseen')) || {}; seen[l.id] = Date.now(); lsSet(KEY + ':actseen', JSON.stringify(seen)); }
+  function actBanner(l){
+    var news = actNews(l);
+    if (!news.length) return null;
+    var by = {};
+    news.forEach(function(e){ var w = e.w || 'Jemand'; (by[w] = by[w] || []).push(e); });
+    return h('div', {class:'actbanner'}, [h('div', null, Object.keys(by).map(function(w){
+      return h('div', null, [h('b', {text: w + ': '}), document.createTextNode(by[w].map(actText).join(' · '))]); })),
+      h('button', {type:'button', text:'OK', onclick: function(){ actSeen(l); render(); }})]);
+  }
+  function actHistory(l){
+    if (!l.shared) return null;
+    var es = Object.keys(l.act || {}).map(function(k){ return l.act[k]; }).sort(function(a, b){ return b.t - a.t; }).slice(0, 30), me = myUid();
+    return h('details', {class:'rememberbox acthist'}, [h('summary', {text:'Verlauf (' + es.length + ')'}),
+      es.length ? h('ul', {class:'members'}, es.map(function(e){
+        return h('li', null, [h('b', {text: (e.u === me ? 'Du' : e.w || 'Jemand')}), h('span', {text: actText(e) + ' · ' + seenText(e.t)})]); }))
+        : h('p', {class:'hint', text:'Noch nichts passiert.'})]);
+  }
   function dropItems(l, gone, msg){
     if (!gone.length) return;
     var p = {}, ids = {};
     gone.forEach(function(i){ p['items.' + i.id] = DEL; ids[i.id] = true; });
     l.items = l.items.filter(function(i){ return !ids[i.id]; });
-    push(l, p); changed();
+    push(l, p); logAct(l, 'del', gone.map(function(i){ return i.n; })); changed();
     toast(msg, function(){
       var back = {};
       gone.forEach(function(i){ if (!l.items.some(function(x){ return x.id === i.id; })){ l.items.push(i); back['items.' + i.id] = itemDoc(i); } });
@@ -652,6 +701,7 @@
     l.bills = d.bills || {};
     l.look = d.look || {};
     l.cats = d.cats || [];
+    l.act = d.act || {};
     l.settled = d.settled || 0;
     l.catalog = d.catalog || {};
     delete l.joining;
@@ -982,12 +1032,12 @@
     if (ex && ex.later){ ex.later = false; pushItem(l, ex); return changed(); }
     if (ex){
       l.items = l.items.filter(function(x){ return x !== ex; });
-      var p = {}; p['items.' + ex.id] = DEL; push(l, p);
+      var p = {}; p['items.' + ex.id] = DEL; push(l, p); logAct(l, 'del', [ex.n]);
       return changed();
     }
     var g = groupFor(l, e.g);
     var ni = {id: uid('i'), g: g.id, n: e.n, note: '', p: typeof e.p === 'number' ? e.p : null, d: false, o: Date.now(), a: '', q: 1};
-    l.items.push(ni); pushItem(l, ni);
+    l.items.push(ni); pushItem(l, ni); logAct(l, 'add', [ni.n]);
     remember(l, {n: e.n, p: e.p, g: g.id});
     if (collapsed[l.id + '/' + g.id]){ delete collapsed[l.id + '/' + g.id]; lsSet(KEY + ':collapsed', JSON.stringify(collapsed)); }
     changed();
@@ -1064,7 +1114,7 @@
           if (ex){ ex.n = v.n; ex.note = v.note; ex.p = v.p; ex.g = v.g; ex.a = v.a; ex.q = v.q; ex.due = v.due; ex.dueT = v.dueT; ex.zs = v.zs; ex.sel = v.sel; ex.rep = v.rep; ex.sub = mergeSubs(ex.sub, v.sub); ex.m = v.m; ex.u = v.u; ex.sh = v.sh; ex.wish = v.wish; ex.pri = v.pri; ex.rot = v.rot; pushItem(l, ex); remember(l, v, true); }
           else {
             var ni = {id: uid('i'), g: v.g, n: v.n, note: v.note, p: v.p, d: false, o: Date.now(), a: v.a, q: v.q, due: v.due, dueT: v.dueT, zs: v.zs, sel: v.sel, rep: v.rep, sub: mergeSubs([], v.sub), m: v.m, u: v.u, sh: v.sh, wish: v.wish, pri: v.pri, rot: v.rot};
-            l.items.push(ni); pushItem(l, ni); remember(l, v);
+            l.items.push(ni); pushItem(l, ni); logAct(l, 'add', [ni.n]); remember(l, v);
           }
           detail = null; changed();
         }}, [h('div', {class:'sheethead'}, [h('h3', {text: ex ? 'Auf der Liste' : 'Hinzufügen'}),
@@ -1245,7 +1295,7 @@
       else {
         var c = (l.catalog || {})[catKey(x.n)];
         var ni = {id: uid('i'), g: g.id, n: x.n, note: x.note, p: c && typeof c.p === 'number' ? c.p : null, d: false, o: Date.now() + n, a: '', q: x.q, m: x.m, u: x.u};
-        l.items.push(ni); pushItem(l, ni);
+        l.items.push(ni); pushItem(l, ni); logAct(l, 'add', [ni.n]);
       }
       remember(l, {n: x.n, p: null, g: g.id});
       n++;
@@ -1344,7 +1394,7 @@
     else {
       var v = variants(l, pr)[0], g = groupFor(l, v && v.g);
       ex = {id: uid('i'), g: g.id, n: pr, note: 'egal welche Sorte', p: null, d: false, o: Date.now(), a: '', q: 1, gen: true};
-      l.items.push(ex); pushItem(l, ex);
+      l.items.push(ex); pushItem(l, ex); logAct(l, 'add', [ex.n]);
     }
     changed(); toast('„' + pr + '“ (egal welche Sorte) auf der Liste');
   }
@@ -1375,7 +1425,7 @@
     var close = function(){ varPick = null; render(); };
     var pick = function(c){
       if (it){
-        it.vr = c.n; it.d = true; if (it.p === null && typeof c.p === 'number') it.p = c.p;
+        logAct(l, 'done', [c.n]); it.vr = c.n; it.d = true; if (it.p === null && typeof c.p === 'number') it.p = c.p;
         pushItem(l, it); homeBought(l, c.n);
       } else togglePick(l, {n: c.n, g: c.g, p: c.p});
       varPick = null; changed();
@@ -1722,6 +1772,7 @@
             if (!isNaN(pr)) remember(l, {n: n, p: pr, g: r.i ? r.i.g : scan && scan.g || (l.groups[0] && l.groups[0].id)}, !!r.i);
           });
           l.bills = l.bills || {}; l.bills[bid] = bill; p['bills.' + bid] = bill;
+          logAct(l, 'bill', bill.items.map(function(x){ return x.n; }));
           l.items = l.items.filter(function(i){ return !gone[i.id]; });
           push(l, p);
           billsOpen = true; lsSet(KEY + ':bills', '1');
@@ -1827,6 +1878,7 @@
       if (other && dues.every(function(x){ return x.l !== l; })){ data.current = other.l.id; changed(); }
     }}, [h('b', {text: dues.length + (dues.length === 1 ? ' To-do fällig: ' : ' To-dos fällig: ')}),
       document.createTextNode(dues.slice(0, 4).map(function(x){ return x.i.n + (x.l !== l ? ' (' + x.l.t + ')' : ''); }).join(', ') + (dues.length > 4 ? ' …' : ''))]));
+    if (!mode){ var ab = actBanner(l); if (ab) root.appendChild(ab); }
     if (showLists) root.appendChild(listSheet(l));
     if (!mode){
       var bc = k.bill ? billsCard(l) : null, old = k.bill && logOpen(l).length ? expenseCard(l) : null;
@@ -2029,22 +2081,38 @@
       })]);
   }
 
-  var newKind = 'shop';
+  var newKind = 'shop', newTpl = '';
+  // Copies: groups get new ids, entries are copied open (no ticks, no people), photos stay with the original.
+  function copyList(src, title){
+    var map = {}, nl = blankList(title);
+    nl.groups = src.groups.map(function(g){ var id = uid('g'); map[g.id] = id; return {id: id, t: g.t}; });
+    nl.items = src.items.map(function(i, ix){ return {id: uid('i'), g: map[i.g] || nl.groups[0].id, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null,
+      d: false, o: ix, a: '', q: qty(i), m: i.m, u: i.u, sh: i.sh, pri: i.pri, rep: i.rep, due: i.due, dueT: i.dueT, sub: (i.sub || []).map(function(x){ return {t: x.t, d: false}; })}; });
+    nl.k = src.k; nl.remember = src.remember; nl.look = src.look ? JSON.parse(JSON.stringify(src.look)) : undefined;
+    if (src.catalog) nl.catalog = JSON.parse(JSON.stringify(src.catalog));
+    return nl;
+  }
+  function templateOf(l){ var c = copyList(l, l.t); return {t: l.t, k: l.k, remember: l.remember, look: c.look, groups: c.groups, items: c.items}; }
   function listSheet(l){
     var name = h('input', {id:'new-list', placeholder:'Neue Liste, z. B. Switch-Spiele', 'aria-label':'Name der neuen Liste', maxlength:'60'});
     var nk = kindSelect('new-kind', newKind, function(e){ newKind = e.target.value; });
-    return h('div', {class:'sheet'}, data.lists.map(function(x){
+    var tp = (data.templates || []).length ? h('select', {id:'new-tpl', 'aria-label':'Vorlage', onchange: function(e){ newTpl = e.target.value; }},
+      [h('option', {value:'', text:'Ohne Vorlage'})].concat(data.templates.map(function(t, ix){ return h('option', {value: String(ix), text:'Vorlage: ' + t.t, selected: newTpl === String(ix)}); }))) : null;
+    var archived = data.lists.filter(function(x){ return x.archived; });
+    return h('div', {class:'sheet'}, data.lists.filter(function(x){ return !x.archived; }).map(function(x){
       return h('button', {type:'button', class:'lrow', 'aria-current': String(x === l), onclick: function(){
         data.current = x.id; showLists = false; openId = null; confirmKey = null; changed(); }},
         [h('b', null, [h('i', {class:'ldot', style:'background:' + (ACCENTS[effLook(x).accent || ''] || ACCENTS[''])[1]}), document.createTextNode(x.t)]), h('span', {text: (x.k && x.k !== 'other' && KINDS[x.k] ? KINDS[x.k].t + ' · ' : '') + (x.shared ? 'geteilt · ' : '') + doneOf(x) + '/' + x.items.length})]);
     }).concat([h('form', {onsubmit: function(e){
       e.preventDefault();
       var t = name.value.trim(); if (!t) return;
-      var nl = blankList(t);
-      setKind(nl, newKind);
+      var tpl = newTpl !== '' && (data.templates || [])[+newTpl], nl = tpl ? copyList(tpl, t) : blankList(t);
+      setKind(nl, tpl ? tpl.k || newKind : newKind);
       data.lists.push(nl); data.current = nl.id; showLists = false; mode = '';
       changed('Liste angelegt');
-    }}, [name, nk, h('button', {type:'submit', text:'Anlegen'})]), spaceBox()]));
+    }}, [name, nk, tp, h('button', {type:'submit', text:'Anlegen'})]), archived.length ? h('details', {class:'archive'}, [h('summary', {text:'Archiv (' + archived.length + ')'})].concat(archived.map(function(x){
+      return h('div', {class:'lrow arch'}, [h('b', {text: x.t}), h('button', {type:'button', class:'ghost', text:'Wiederherstellen', onclick: function(){
+        delete x.archived; data.current = x.id; showLists = false; changed('„' + x.t + '“ wiederhergestellt'); }})]); }))) : null, spaceBox()]));
   }
 
   function spaceBox(){
@@ -2184,7 +2252,27 @@
       kind(l).remember ? rememberBox(l) : null,
       kind(l).due ? reminderBox() : null,
       aiUsageBox(),
+      actHistory(l),
       shareBox(l),
+      h('h3', {text:'Kopieren und Vorlagen'}),
+      h('div', {class:'row'}, [
+        h('button', {type:'button', class:'ghost', text:'Liste duplizieren', onclick: function(){
+          var nl = copyList(l, l.t + ' (Kopie)'); data.lists.push(nl); data.current = nl.id; mode = ''; changed('Kopie angelegt');
+        }}),
+        h('button', {type:'button', class:'ghost', text:'Als Vorlage speichern', onclick: function(){
+          data.templates = (data.templates || []).filter(function(t){ return t.t !== l.t; }).concat([templateOf(l)]);
+          changed('Vorlage „' + l.t + '“ gespeichert');
+        }})]),
+      (data.templates || []).length ? h('ul', {class:'members'}, data.templates.map(function(t, ix){
+        return h('li', null, [h('b', {text: t.t}), h('span', {text: t.items.length + ' Einträge'}),
+          confirmBtn('tpl:' + ix, '×', 'Löschen?', 'attdel', function(){ data.templates.splice(ix, 1); changed('Vorlage gelöscht'); })]); })) : null,
+      h('h3', {text:'Archiv'}),
+      h('button', {type:'button', class:'ghost', text:'Liste archivieren', onclick: function(){
+        l.archived = true;
+        var next = data.lists.filter(function(x){ return !x.archived; })[0];
+        if (next) data.current = next.id; else { var nl = blankList('Meine Liste'); data.lists.push(nl); data.current = nl.id; }
+        mode = ''; changed('„' + l.t + '“ archiviert – in der Listen-Auswahl unter „Archiv“');
+      }}),
       confirmBtn('list', 'Liste löschen', l.shared ? 'Nur auf diesem Handy löschen?' : 'Liste „' + l.t + '“ wirklich löschen?', 'danger', function(){
         data.lists = data.lists.filter(function(x){ return x !== l; });
         if (l.shared) hide(l.shared);
@@ -2202,7 +2290,7 @@
       var g = l.groups.filter(function(x){ return x.id === c.g; })[0] || l.groups.filter(function(x){ return x.id === addGroup; })[0] || l.groups[0];
       if (!g){ g = {id: uid('g'), t: 'Allgemein'}; l.groups.push(g); push(l, {groups: groupsDoc(l)}); }
       var ni = {id: uid('i'), g: g.id, n: c.n, note: '', p: typeof c.p === 'number' ? c.p : null, d: false, o: Date.now(), a: '', q: 1};
-      l.items.push(ni); pushItem(l, ni);
+      l.items.push(ni); pushItem(l, ni); logAct(l, 'add', [ni.n]);
       msg = '„' + c.n + '“ hinzugefügt';
     }
     remember(l, {n: c.n, p: c.p, g: c.g});
@@ -2297,6 +2385,7 @@
         if (!cb.checked) i.nx = '';
         i.d = cb.checked; var p = {}; p['items.' + i.id + '.d'] = i.d; push(l, p);
         if (i.d && rem(l)) homeBought(l, i.n);
+        logAct(l, i.d ? 'done' : 'undone', [i.n]);
         changed(); }});
     var k = kind(l), q = k.qty ? qty(i) : 1, each = q > 1 && k.price && typeof i.p === 'number' ? q + ' × ' + euro(i.p) : '', who = k.who ? i.a : '', due = k.due && i.due && !(i.d && i.rep) ? i.due : '', cond = k.cond ? [i.zs, i.sel].filter(Boolean).join(' · ') : '', shp = k.shop ? i.sh || '' : '', ctg = k.shop && rem(l) && lsGet(KEY + ':bycat:' + l.id) === '1' ? catOf(l, i.n) : '', wsh = k.wish && i.wish && !i.d, subs = k.due ? i.sub || [] : [], rp = k.due && i.rep ? repText(i.rep) + (i.d && i.nx ? ' · wieder ' + dueText(i.nx) : '') + (i.rot && i.rot.length > 1 ? ' · ' + (i.d ? 'dann ' + nextTurn(i) : 'abwechselnd') : '') : '',
       pr = k.pri && i.pri && !i.d ? ['', 'hoch', 'mittel', 'niedrig'][i.pri] : '';
@@ -2630,7 +2719,7 @@
         pushItem(l, ex); v.g = ex.g; msg = '„' + ex.n + '“: jetzt ' + ex.q + ' Stück';
       } else {
         var ni = {id: uid('i'), g:v.g, n:v.n, note:v.note, p:v.p, d:false, o: Date.now(), a: v.a, q: v.q, due: v.due, dueT: v.dueT, zs: v.zs, sel: v.sel, rep: v.rep, sub: mergeSubs([], v.sub), m: v.m, u: v.u, sh: v.sh, wish: v.wish, pri: v.pri, rot: v.rot};
-        l.items.push(ni); pushItem(l, ni); msg = '„' + v.n + '“ hinzugefügt';
+        l.items.push(ni); pushItem(l, ni); logAct(l, 'add', [ni.n]); msg = '„' + v.n + '“ hinzugefügt';
       }
       remember(l, v);
       if (pre && pre.file) attachPhoto(l, ex || ni, pre.file);

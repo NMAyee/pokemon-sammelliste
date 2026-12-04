@@ -3,71 +3,71 @@
 ## App
 
 ## Ideen (Brainstorming 2026-12-04)
-- [x] Wiederkehrende To-dos (z. B. jeden Dienstag) (v39)
-- [x] Einkaufsliste per KI aus Rezept (Text oder Foto) (v43)
-- [x] Spracheingabe im +-Fenster (mehrere Einträge per KI) (v43)
-- [x] Geschäft pro Eintrag/Gruppe, Filter im Laden (v46)
-- [x] Ausgaben-Auswertung pro Monat aus abgeschlossenen Belegen (v46)
-- [x] Preisverlauf pro Artikel (teurer/billiger als zuletzt) (v43)
-  - [x] Paket 3 (v43–v45) am Handy testen
-  - [x] Menge + Einheit pro Eintrag, KI-Vorschau änderbar, Packungen nur wenn genannt (v44)
-  - [x] Wischen löscht in einem Zug mit Animation statt Knopf (v45)
-- [x] To-dos mit Unteraufgaben (v39)
-  - [x] Paket 2 (v39–v42) am Handy testen
-  - [x] Datum leerbar, „Nächstes Mal“ bei Wiederholung, Person in Unteraufgaben farbig (v40)
-  - [x] Fix: Tipp auf Unteraufgabe hakt nicht mehr das To-do ab; wiederkehrende bleiben bis zum nächsten Termin erledigt (v41)
-  - [x] Kein Rückgängig-Hinweis beim Abhaken wiederkehrender To-dos, nur bei gelöschten Einträgen (v42)
-- [x] Sammelliste: Status „gewünscht“, Wunschliste teilen (v46)
-- [x] Foto pro Eintrag (v46)
-- [x] Einträge per Ziehen sortieren (Griff am Rand) (v46)
-  - [x] Paket 4 (v46) am Handy testen
-  - [x] Sortieren ohne Bearbeiten-Modus: halten + ziehen, flüssig (v47)
-  - [x] v47 Sortieren am Handy testen
-  - [x] Foto erkennen (KI): Eintrag vorausgefüllt, Foto angeheftet (v48)
-  - [x] v48 Foto erkennen am Handy testen
-  - [x] Ein Knopf mit Auswahl Kamera/Galerie statt zwei Knöpfen (v50)
-  - [x] Foto als kleine Vorschau in der Zeile (v51)
-- [x] Design-Seite: Akzentfarbe, Schrift, Größe, Abhak-Symbol, Durchstreichen, kompakt (v52)
-  - [x] am Handy testen
-- [x] Filter nur in der Liste und unter Bearbeiten → Einträge (v53)
-- [x] Abhak-Symbol gilt für alle Häkchen (Unteraufgaben, Schalter, Vorschauen) (v54, Pokéball-Schalter-Fix v55)
-  - [x] am Handy testen
-- [x] Design pro Liste (Farbe, Schrift, Abhak-Symbol, geteilt) (v56)
-  - [x] am Handy testen
-  - [x] Überschriften-Schrift gilt auch für Listenname und Fenstertitel (v57)
-- [x] Untere Android-Leiste neutral statt rot (Manifest, v58)
-  - [x] nach dem Chrome-Update der App am Handy prüfen
-
-- [x] Kategorien für gemerkte Artikel (KI sortiert ein, eigene möglich), Zuhause nach Kategorie, Liste optional; „Später kaufen“ per Wischen nach rechts (v63)
-  - [x] am Handy testen
-- [x] Zuhause: Menge mit −/+ und Einheit, × entfernen, „Leer“ ohne Automatik, Knopf „+ auf die Liste“ (v64)
-  - [x] am Handy testen
-- [x] Sorten verknüpfen: Zuhause zusammengefasst, Preisvergleich, eine Kachel pro Produkt, „egal welche“ auf die Liste, KI fasst zusammen (v65)
-  - [x] am Handy testen
-  - [x] KI-Fehler lesbar (429/5xx/400 statt fetch-error), 1 automatischer Wiederholversuch, Zusammenfassen nur für noch nicht verknüpfte (v66)
-- [x] Zuhause: „Leer“ setzt die Menge auf 0 (v67)
-- [x] KI: bei „zu viele Anfragen“ nächstes Gratis-Modell, automatisches Einsortieren pausiert (v68)
-- [x] KI-Nutzung pro Handy unter Bearbeiten → Liste (v69)
 
 ## Ideen 2 (Brainstorming 2026-12-04)
-- [x] Paket A (braucht Chrome-Update der App): In die App teilen (Text/Link → KI-Einträge) (v59)
-- [x] Paket A: App-Verknüpfungen (lange auf Symbol: Neuer Eintrag, Diktieren, Rechnung scannen) (v59)
-  - [x] nach dem Chrome-Update der App am Handy testen (Teilen-Menü, lange auf das Symbol)
-- [x] Paket B: Vorrat „Zuhause“ – leer tippen setzt auf die Einkaufsliste (v60)
-- [x] Paket B: Barcode scannen (Open Food Facts) (v60)
-  - [x] Paket B am Handy testen
-  - [x] Fix: +-Fenster nicht mehr überbreit, Rezept-Foto bei „Foto erkennen“ → mehrere Einträge, Barcode-Hinweis (v61)
-  - [x] Barcode: Name auch aus anderen Sprachen/Kategorie, Packungsgröße aus Portion; Abstand unter der Suche (v62)
-- [x] Paket C: Abwechselnd zuständig bei wiederkehrenden To-dos (Option) (v70)
-- [x] Paket C: Priorität (hoch/mittel/niedrig) mit Farbe und Sortierung (v70)
-- [x] Paket C: Filter „Heute fällig“ (allgemeiner Filter) (v70)
-  - [x] Paket C am Handy testen
-- [ ] Paket D: Aktivitätsverlauf in geteilten Listen + Hinweis beim Öffnen
-- [ ] Paket D: Vorlagen und Liste duplizieren
-- [ ] Paket D: Listen archivieren statt löschen
+- [x] Paket D: Aktivitätsverlauf in geteilten Listen + Hinweis beim Öffnen (v71)
+- [x] Paket D: Vorlagen und Liste duplizieren (v71)
+- [x] Paket D: Listen archivieren statt löschen (v71)
+  - [ ] Paket D am Handy testen
 
 ## Done
 
+- 2026-12-04 Wiederkehrende To-dos (z. B. jeden Dienstag) (v39)
+- 2026-12-04 Einkaufsliste per KI aus Rezept (Text oder Foto) (v43)
+- 2026-12-04 Spracheingabe im +-Fenster (mehrere Einträge per KI) (v43)
+- 2026-12-04 Geschäft pro Eintrag/Gruppe, Filter im Laden (v46)
+- 2026-12-04 Ausgaben-Auswertung pro Monat aus abgeschlossenen Belegen (v46)
+- 2026-12-04 Preisverlauf pro Artikel (teurer/billiger als zuletzt) (v43)
+- 2026-12-04 Paket 3 (v43–v45) am Handy testen
+- 2026-12-04 Menge + Einheit pro Eintrag, KI-Vorschau änderbar, Packungen nur wenn genannt (v44)
+- 2026-12-04 Wischen löscht in einem Zug mit Animation statt Knopf (v45)
+- 2026-12-04 To-dos mit Unteraufgaben (v39)
+- 2026-12-04 Paket 2 (v39–v42) am Handy testen
+- 2026-12-04 Datum leerbar, „Nächstes Mal“ bei Wiederholung, Person in Unteraufgaben farbig (v40)
+- 2026-12-04 Fix: Tipp auf Unteraufgabe hakt nicht mehr das To-do ab; wiederkehrende bleiben bis zum nächsten Termin erledigt (v41)
+- 2026-12-04 Kein Rückgängig-Hinweis beim Abhaken wiederkehrender To-dos, nur bei gelöschten Einträgen (v42)
+- 2026-12-04 Sammelliste: Status „gewünscht“, Wunschliste teilen (v46)
+- 2026-12-04 Foto pro Eintrag (v46)
+- 2026-12-04 Einträge per Ziehen sortieren (Griff am Rand) (v46)
+- 2026-12-04 Paket 4 (v46) am Handy testen
+- 2026-12-04 Sortieren ohne Bearbeiten-Modus: halten + ziehen, flüssig (v47)
+- 2026-12-04 v47 Sortieren am Handy testen
+- 2026-12-04 Foto erkennen (KI): Eintrag vorausgefüllt, Foto angeheftet (v48)
+- 2026-12-04 v48 Foto erkennen am Handy testen
+- 2026-12-04 Ein Knopf mit Auswahl Kamera/Galerie statt zwei Knöpfen (v50)
+- 2026-12-04 Foto als kleine Vorschau in der Zeile (v51)
+- 2026-12-04 Design-Seite: Akzentfarbe, Schrift, Größe, Abhak-Symbol, Durchstreichen, kompakt (v52)
+- 2026-12-04 am Handy testen
+- 2026-12-04 Filter nur in der Liste und unter Bearbeiten → Einträge (v53)
+- 2026-12-04 Abhak-Symbol gilt für alle Häkchen (Unteraufgaben, Schalter, Vorschauen) (v54, Pokéball-Schalter-Fix v55)
+- 2026-12-04 am Handy testen
+- 2026-12-04 Design pro Liste (Farbe, Schrift, Abhak-Symbol, geteilt) (v56)
+- 2026-12-04 am Handy testen
+- 2026-12-04 Überschriften-Schrift gilt auch für Listenname und Fenstertitel (v57)
+- 2026-12-04 Untere Android-Leiste neutral statt rot (Manifest, v58)
+- 2026-12-04 nach dem Chrome-Update der App am Handy prüfen
+- 2026-12-04 Kategorien für gemerkte Artikel (KI sortiert ein, eigene möglich), Zuhause nach Kategorie, Liste optional; „Später kaufen“ per Wischen nach rechts (v63)
+- 2026-12-04 am Handy testen
+- 2026-12-04 Zuhause: Menge mit −/+ und Einheit, × entfernen, „Leer“ ohne Automatik, Knopf „+ auf die Liste“ (v64)
+- 2026-12-04 am Handy testen
+- 2026-12-04 Sorten verknüpfen: Zuhause zusammengefasst, Preisvergleich, eine Kachel pro Produkt, „egal welche“ auf die Liste, KI fasst zusammen (v65)
+- 2026-12-04 am Handy testen
+- 2026-12-04 KI-Fehler lesbar (429/5xx/400 statt fetch-error), 1 automatischer Wiederholversuch, Zusammenfassen nur für noch nicht verknüpfte (v66)
+- 2026-12-04 Zuhause: „Leer“ setzt die Menge auf 0 (v67)
+- 2026-12-04 KI: bei „zu viele Anfragen“ nächstes Gratis-Modell, automatisches Einsortieren pausiert (v68)
+- 2026-12-04 KI-Nutzung pro Handy unter Bearbeiten → Liste (v69)
+- 2026-12-04 Paket A (braucht Chrome-Update der App): In die App teilen (Text/Link → KI-Einträge) (v59)
+- 2026-12-04 Paket A: App-Verknüpfungen (lange auf Symbol: Neuer Eintrag, Diktieren, Rechnung scannen) (v59)
+- 2026-12-04 nach dem Chrome-Update der App am Handy testen (Teilen-Menü, lange auf das Symbol)
+- 2026-12-04 Paket B: Vorrat „Zuhause“ – leer tippen setzt auf die Einkaufsliste (v60)
+- 2026-12-04 Paket B: Barcode scannen (Open Food Facts) (v60)
+- 2026-12-04 Paket B am Handy testen
+- 2026-12-04 Fix: +-Fenster nicht mehr überbreit, Rezept-Foto bei „Foto erkennen“ → mehrere Einträge, Barcode-Hinweis (v61)
+- 2026-12-04 Barcode: Name auch aus anderen Sprachen/Kategorie, Packungsgröße aus Portion; Abstand unter der Suche (v62)
+- 2026-12-04 Paket C: Abwechselnd zuständig bei wiederkehrenden To-dos (Option) (v70)
+- 2026-12-04 Paket C: Priorität (hoch/mittel/niedrig) mit Farbe und Sortierung (v70)
+- 2026-12-04 Paket C: Filter „Heute fällig“ (allgemeiner Filter) (v70)
+- 2026-12-04 Paket C am Handy testen
 - 2026-12-04 PWA auf GitHub Pages (Design aus dem Artifact, Offline, Backup)
 - 2026-12-04 App am Handy über Chrome installieren und testen
 - 2026-12-04 Mehrere Listen: wechseln, anlegen, umbenennen, löschen; Gruppen verwalten

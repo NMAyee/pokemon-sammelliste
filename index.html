@@ -277,6 +277,12 @@ div.add > select,.sheet select{width:100%;font:inherit;padding:9px 10px;border-r
 form.add .duerow input[type="time"]{width:auto}
 .duebanner{display:block;width:100%;margin-top:12px;padding:10px 14px;border:1px solid var(--accent);border-radius:12px;background:var(--accent-soft);color:var(--ink);font:inherit;font-size:14px;text-align:left;cursor:pointer}
 .duebanner b{color:var(--accent)}
+.actbanner{display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border:1px solid var(--ok);border-radius:12px;background:var(--ok-soft);color:var(--ink);font-size:14px}
+.actbanner > div{flex:1;min-width:0;display:grid;gap:2px}
+.actbanner button{flex:none;border:0;border-radius:8px;padding:8px 12px;background:var(--ok);color:#fff;font:800 13px "Nunito Sans",system-ui,sans-serif;cursor:pointer}
+.acthist summary{font-weight:700;cursor:pointer}
+.sheet .archive summary{padding:8px 12px;color:var(--muted);font-weight:700;cursor:pointer}
+.sheet .lrow.arch{display:flex;justify-content:space-between;align-items:center;gap:8px}
 form.add.bill{grid-template-columns:minmax(0,1fr)}
 .scanbox{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:10px;border:1px dashed var(--line);border-radius:10px}
 .scanbox .filepick{font-size:14px;padding:10px}

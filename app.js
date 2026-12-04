@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 34;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 35;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -365,7 +365,7 @@
   }
   // Back button closes the topmost open layer instead of leaving the app: one guard history entry while any layer is open.
   var guard = false, dropGuard = false;
-  function layered(){ return !!(viewer || picker || billEdit || billing || adding !== null || attFor !== null || openId || linkFor || showLists || mode); }
+  function layered(){ return !!(viewer || picker || editId || billEdit || billing || adding !== null || attFor !== null || openId || linkFor || showLists || mode); }
   function guardHistory(){
     var on = layered();
     try {
@@ -377,6 +377,7 @@
     if (viewer){ URL.revokeObjectURL(viewer.url); viewer = null; }
     else if (detail) detail = null;
     else if (picker){ picker = false; pickQ = ''; }
+    else if (editId) editId = null;
     else if (billEdit){ billEdit = null; billVals = {}; }
     else if (billing){ billing = false; scan = null; billVals = {}; }
     else if (adding !== null) adding = null;
@@ -1166,6 +1167,7 @@
     if (!mode && !viewer && !picker) root.appendChild(h('button', {type:'button', class:'fab', 'aria-label':'Eintrag hinzufügen', text:'+',
       onclick: k.tiles ? openPicker : function(){ openAdd(''); }}));
     if (adding !== null) root.appendChild(addSheet(l));
+    if (editId && !mode){ var es = editSheet(l); if (es) root.appendChild(es); }
     if (attFor !== null) root.appendChild(attSheet(l));
     if (billing){ var bs = billSheet(l); if (bs) root.appendChild(bs); }
     if (picker){ var pp = pickerPage(l); root.appendChild(pp); pp.querySelector('.pickbody').scrollTop = pickScroll; }
@@ -1536,7 +1538,58 @@
         onclick: function(e){ e.preventDefault(); l.items = l.items.filter(function(x){ return x !== i; });
           var p = {}; p['items.' + i.id] = DEL; push(l, p); changed(); }}));
     }
-    return h('label', {class:'item' + (i.d ? ' done' : ''), for: 'c-' + i.id}, kids);
+    var el = h('label', {class:'item' + (i.d ? ' done' : ''), for: 'c-' + i.id}, kids);
+    return mode ? el : gestures(l, i, el);
+  }
+  // Swipe left reveals "Löschen"; a long press opens the edit sheet. Both swallow the click that would tick the box.
+  var swipedId = null, editId = null;
+  function gestures(l, i, el){
+    var x0 = 0, y0 = 0, dx = 0, drag = false, moved = false, eat = false, timer = null, open = swipedId === i.id;
+    var del = h('button', {type:'button', class:'sdel', text:'Löschen', 'aria-label': i.n + ' löschen', onclick: function(){
+      swipedId = null; l.items = l.items.filter(function(x){ return x !== i; });
+      var p = {}; p['items.' + i.id] = DEL; push(l, p); changed(); toast('„' + i.n + '“ gelöscht');
+    }});
+    var set = function(v){ el.style.transform = v ? 'translateX(' + v + 'px)' : ''; };
+    if (open) set(-88);
+    el.addEventListener('pointerdown', function(e){
+      x0 = e.clientX; y0 = e.clientY; dx = 0; drag = false; moved = false; eat = false;
+      clearTimeout(timer);
+      timer = setTimeout(function(){ if (!moved){ eat = true; swipedId = null; editId = i.id; status = ''; render(); } }, 550);
+    });
+    el.addEventListener('pointermove', function(e){
+      var mx = e.clientX - x0, my = e.clientY - y0;
+      if (!moved && Math.abs(mx) < 10 && Math.abs(my) < 10) return;
+      moved = true; clearTimeout(timer);
+      if (!drag && Math.abs(mx) > Math.abs(my)){ drag = true; el.classList.add('dragging'); try { el.setPointerCapture(e.pointerId); } catch(err){} }
+      if (drag){ dx = Math.max(-120, Math.min(0, mx + (open ? -88 : 0))); set(dx); }
+    });
+    var end = function(){
+      clearTimeout(timer);
+      if (!drag) return;
+      drag = false; eat = true; el.classList.remove('dragging');
+      var keep = dx < -44;
+      if (keep && swipedId !== i.id){ swipedId = i.id; render(); }
+      else if (!keep){ if (swipedId === i.id) swipedId = null; set(0); open = false; }
+      else set(-88);
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+    el.addEventListener('click', function(e){
+      if (eat){ eat = false; e.preventDefault(); return; }
+      if (swipedId){ e.preventDefault(); swipedId = null; render(); }
+    });
+    return h('div', {class:'swipe'}, [del, el]);
+  }
+  function editSheet(l){
+    var i = l.items.filter(function(x){ return x.id === editId; })[0];
+    if (!i){ editId = null; return null; }
+    var close = function(){ editId = null; render(); };
+    return h('div', null, [
+      h('div', {class:'backdrop', onclick: close}),
+      h('div', {class:'addsheet', role:'dialog', 'aria-label':'Eintrag ändern'}, [
+        h('div', {class:'sheethead'}, [h('h3', {text:'Eintrag ändern'}), h('button', {type:'button', class:'ghost', text:'Schließen', onclick: close})]),
+        editForm(l, i)])]);
   }
 
   function fields(l, i, prefix, preG){
@@ -1601,14 +1654,14 @@
 
   function editForm(l, i){
     var f = fields(l, i, 'e');
-    return h('form', {class:'add edit', onsubmit: function(e){
+    return h('form', {class:'add' + (editId ? ' insheet' : ' edit'), onsubmit: function(e){
       e.preventDefault();
       var v = read(l, f); if (!v) return;
       i.n = v.n; i.note = v.note; i.p = v.p; i.g = v.g; i.a = v.a; i.q = v.q; i.due = v.due; i.dueT = v.dueT;
-      pushItem(l, i); remember(l, v, true); openId = null; changed();
+      pushItem(l, i); remember(l, v, true); openId = null; editId = null; changed();
     }}, formBody(f, l).concat([
       h('div', {class:'row'}, [
-        h('button', {type:'button', class:'ghost', text:'Abbrechen', onclick: function(){ openId = null; render(); }}),
+        h('button', {type:'button', class:'ghost', text:'Abbrechen', onclick: function(){ openId = null; editId = null; render(); }}),
         h('button', {type:'submit', text:'Übernehmen'})]),
       kind(l).due && i.due ? h('button', {type:'button', class:'ghost', text:'In Kalender eintragen', onclick: function(){
         icsFile(l, {n: f.name.value.trim() || i.n, note: f.note.value.trim(), due: f.due.value || i.due, dueT: f.due.value ? f.dueT.value : i.dueT});
@@ -1634,10 +1687,9 @@
         l.items.push(ni); pushItem(l, ni); msg = '„' + v.n + '“ hinzugefügt';
       }
       remember(l, v);
-      adding = addGroup = v.g;
+      addGroup = v.g; adding = null;
       if (collapsed[l.id + '/' + v.g]){ delete collapsed[l.id + '/' + v.g]; lsSet(KEY + ':collapsed', JSON.stringify(collapsed)); }
-      changed(msg);
-      var again = $('add-name'); if (again) again.focus();
+      changed(msg); toast(msg);
     }}, [h('div', {class:'sheethead'}, [h('h3', {text:'Eintrag hinzufügen'}),
         h('button', {type:'button', class:'ghost', text:'Schließen', onclick: function(){ adding = null; render(); }})]),
       ].concat(formBody(f, l), [h('button', {type:'submit', text:'Hinzufügen'}),

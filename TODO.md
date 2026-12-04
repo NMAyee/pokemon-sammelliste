@@ -66,6 +66,8 @@
   - [x] am Handy testen
 - [x] Kalender: .ics für den Android-Standard-Kalender statt Google Kalender (v34)
   - [ ] am Handy testen
+- [x] Wischen zum Löschen, lange drücken zum Ändern, +-Fenster schließt nach Hinzufügen (v35)
+  - [ ] am Handy testen
 
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

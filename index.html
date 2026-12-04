@@ -189,6 +189,12 @@ form.add.row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:cen
 .members li span{flex:none;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 .filepick{display:block;text-align:center;padding:12px;border-radius:8px;background:var(--accent);color:#fff;font:800 15px "Nunito Sans",system-ui,sans-serif;cursor:pointer}
 .item .note{display:flex;flex-wrap:wrap;gap:2px 8px}
+.swipe{position:relative;overflow:hidden;border-top:1px solid var(--line)}
+.swipe:first-child{border-top:0}
+.swipe .item{border-top:0;position:relative;z-index:1;background:var(--surface);transition:transform .2s;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.swipe .item.dragging{transition:none}
+.sdel{position:absolute;top:0;right:0;bottom:0;width:88px;border:0;background:var(--accent);color:#fff;font:800 14px "Nunito Sans",system-ui,sans-serif;cursor:pointer}
+form.add.insheet{margin:0;border:0;padding:0;background:none}
 .who{font-weight:800;color:var(--accent)}
 form.add .row > :only-child{grid-column:1/-1}
 div.add > select,.sheet select{width:100%;font:inherit;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}

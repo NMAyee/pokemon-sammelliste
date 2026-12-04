@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 38;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 39;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -111,11 +111,40 @@
   function shareLink(sid){ return location.origin + location.pathname + '#join-' + sid; }
   function spaceLink(id){ return location.origin + location.pathname + '#space-' + id; }
   function hide(sid){ data.hidden = (data.hidden || []).concat([sid]); }
-  function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0, a: i.a || '', q: qty(i), due: i.due || '', dueT: i.dueT || '', zs: i.zs || '', sel: i.sel || ''}; }
+  function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0, a: i.a || '', q: qty(i), due: i.due || '', dueT: i.dueT || '', zs: i.zs || '', sel: i.sel || '', rep: i.rep || '', sub: (i.sub || []).map(function(x){ return {t: x.t, d: !!x.d}; })}; }
   function dueText(s, tm){
     var d = new Date(s + 'T00:00:00'), t = new Date(); t.setHours(0, 0, 0, 0);
     var n = Math.round((d - t) / 86400000);
     return (n === 0 ? 'heute' : n === 1 ? 'morgen' : n === -1 ? 'gestern' : d.toLocaleDateString('de-AT', {weekday:'short', day:'2-digit', month:'2-digit'})) + (tm ? ' ' + tm : '');
+  }
+  // Repeat rule i.rep: 'd<n>' every n days, 'w<n>' weeks, 'm<n>' months, 'y1' yearly. Ticking moves the due date on.
+  var REPS = [['', 'Nicht wiederholen'], ['d1', 'Täglich'], ['w1', 'Wöchentlich'], ['w2', 'Alle 2 Wochen'], ['m1', 'Monatlich'], ['y1', 'Jährlich'], ['x', 'Alle … Tage']];
+  function repText(r){
+    var hit = REPS.filter(function(x){ return x[0] === r; })[0];
+    return hit ? hit[1] : /^d\d+$/.test(r) ? 'alle ' + r.slice(1) + ' Tage' : '';
+  }
+  function nextDue(due, r){
+    var n = parseInt(r.slice(1), 10) || 1, u = r.charAt(0), d = new Date(due + 'T12:00:00'), t = new Date(today() + 'T12:00:00'), day0 = d.getDate();
+    var step = function(){
+      if (u === 'd') d.setDate(d.getDate() + n);
+      else if (u === 'w') d.setDate(d.getDate() + 7 * n);
+      else { d.setDate(1); d.setMonth(d.getMonth() + (u === 'y' ? 12 : n)); d.setDate(Math.min(day0, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+    };
+    step();
+    for (var k = 0; d < t && k < 1000; k++) step();
+    var p = function(x){ return (x < 10 ? '0' : '') + x; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+  function advance(l, i){
+    var old = {due: i.due, sub: (i.sub || []).map(function(x){ return {t: x.t, d: x.d}; })};
+    i.due = nextDue(i.due, i.rep); i.d = false;
+    (i.sub || []).forEach(function(x){ x.d = false; });
+    pushItem(l, i); changed();
+    toast('Erledigt – nächstes Mal ' + dueText(i.due, i.dueT), function(){ i.due = old.due; i.sub = old.sub; pushItem(l, i); changed(); });
+  }
+  // Subtasks i.sub = [{t, d}]; the form edits them as lines and keeps the ticks of unchanged lines.
+  function mergeSubs(old, lines){
+    return lines.map(function(t){ var o = (old || []).filter(function(x){ return x.t === t; })[0]; return {t: t, d: !!(o && o.d)}; });
   }
   function overdue(i){ return !i.d && !!i.due && new Date(i.due + 'T' + (i.dueT || '23:59') + ':59') < new Date(); }
   function today(){ var d = new Date(), p = function(x){ return (x < 10 ? '0' : '') + x; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
@@ -894,10 +923,10 @@
       h('div', {class:'addsheet', role:'dialog', 'aria-label':'Eintrag bearbeiten'}, [
         h('form', {class:'add', onsubmit: function(e){
           e.preventDefault();
-          var v = read(l, f); if (!v) return;
-          if (ex){ ex.n = v.n; ex.note = v.note; ex.p = v.p; ex.g = v.g; ex.a = v.a; ex.q = v.q; ex.due = v.due; ex.dueT = v.dueT; ex.zs = v.zs; ex.sel = v.sel; pushItem(l, ex); remember(l, v, true); }
+          var v = read(l, f); if (!v) return; fixRep(v);
+          if (ex){ ex.n = v.n; ex.note = v.note; ex.p = v.p; ex.g = v.g; ex.a = v.a; ex.q = v.q; ex.due = v.due; ex.dueT = v.dueT; ex.zs = v.zs; ex.sel = v.sel; ex.rep = v.rep; ex.sub = mergeSubs(ex.sub, v.sub); pushItem(l, ex); remember(l, v, true); }
           else {
-            var ni = {id: uid('i'), g: v.g, n: v.n, note: v.note, p: v.p, d: false, o: Date.now(), a: v.a, q: v.q, due: v.due, dueT: v.dueT, zs: v.zs, sel: v.sel};
+            var ni = {id: uid('i'), g: v.g, n: v.n, note: v.note, p: v.p, d: false, o: Date.now(), a: v.a, q: v.q, due: v.due, dueT: v.dueT, zs: v.zs, sel: v.sel, rep: v.rep, sub: mergeSubs([], v.sub)};
             l.items.push(ni); pushItem(l, ni); remember(l, v);
           }
           detail = null; changed();
@@ -1570,12 +1599,21 @@
   function row(l, i){
     if (mode === 'items' && openId === i.id) return editForm(l, i);
     var cb = h('input', {type:'checkbox', id:'c-' + i.id, checked: i.d,
-      'aria-label': i.n, onchange: function(){ i.d = cb.checked; var p = {}; p['items.' + i.id + '.d'] = i.d; push(l, p); changed(); }});
-    var k = kind(l), q = k.qty ? qty(i) : 1, each = q > 1 && k.price && typeof i.p === 'number' ? q + ' × ' + euro(i.p) : '', who = k.who ? i.a : '', due = k.due && i.due ? i.due : '', cond = k.cond ? [i.zs, i.sel].filter(Boolean).join(' · ') : '';
+      'aria-label': i.n, onchange: function(){
+        if (cb.checked && kind(l).due && i.rep && i.due) return advance(l, i);
+        i.d = cb.checked; var p = {}; p['items.' + i.id + '.d'] = i.d; push(l, p); changed(); }});
+    var k = kind(l), q = k.qty ? qty(i) : 1, each = q > 1 && k.price && typeof i.p === 'number' ? q + ' × ' + euro(i.p) : '', who = k.who ? i.a : '', due = k.due && i.due ? i.due : '', cond = k.cond ? [i.zs, i.sel].filter(Boolean).join(' · ') : '', subs = k.due ? i.sub || [] : [], rp = k.due && i.rep ? repText(i.rep) : '';
     var txt = h('div', {class:'txt'}, [h('div', {class:'name'}, [q > 1 ? h('span', {class:'qty', text: q + '×'}) : null, document.createTextNode(i.n)]),
-      i.note || who || each || due || cond ? h('div', {class:'note'}, [cond ? h('span', {class:'cond', text: cond}) : null, due ? h('span', {class:'due' + (overdue(i) ? ' late' : ''), text: 'fällig ' + dueText(due, i.dueT)}) : null,
+      i.note || who || each || due || cond || rp || subs.length ? h('div', {class:'note'}, [cond ? h('span', {class:'cond', text: cond}) : null,
+        rp ? h('span', {class:'rep', text: '↻ ' + rp}) : null,
+        subs.length ? h('span', {class:'subcount', text: subs.filter(function(x){ return x.d; }).length + '/' + subs.length}) : null, due ? h('span', {class:'due' + (overdue(i) ? ' late' : ''), text: 'fällig ' + dueText(due, i.dueT)}) : null,
         who ? h('span', {class:'who', text: who}) : null, each ? h('span', {text: each}) : null,
-        i.note ? h('span', {text: i.note}) : null]) : null]);
+        i.note ? h('span', {text: i.note}) : null]) : null,
+      subs.length && !i.d ? h('div', {class:'subs'}, subs.map(function(x, ix){
+        var sc = h('input', {type:'checkbox', class:'subcb', id:'s-' + i.id + '-' + ix, checked: x.d, 'aria-label': x.t, onchange: function(){
+          x.d = sc.checked; pushItem(l, i); changed(); }});
+        return h('div', {class:'sub' + (x.d ? ' done' : '')}, [sc, h('span', {text: x.t})]);
+      })) : null]);
     var kids = [cb, txt];
     if (k.price && typeof i.p === 'number') kids.push(h('span', {class:'price', text: euro(cost(i))}));
     if (mode === 'items'){
@@ -1666,6 +1704,12 @@
         list: prefix + '-people', autocomplete:'off'}),
       due: h('input', {id: prefix + '-due', 'aria-label':'Fällig am', type:'date', value: i ? i.due || '' : null}),
       dueT: h('input', {id: prefix + '-duet', 'aria-label':'Uhrzeit (optional)', type:'time', value: i ? i.dueT || '' : null}),
+      rep: h('select', {id: prefix + '-rep', 'aria-label':'Wiederholen'}, REPS.map(function(o){
+        var cur = i ? i.rep || '' : '', custom = /^d\d+$/.test(cur) && cur !== 'd1';
+        return h('option', {value: o[0], text: o[0] === 'x' && custom ? repText(cur) : o[1], selected: o[0] === cur || (o[0] === 'x' && custom)}); })),
+      every: h('input', {id: prefix + '-every', 'aria-label':'Alle wie viele Tage', type:'number', inputmode:'numeric', min:'2', step:'1', placeholder:'Tage',
+        value: i && /^d\d+$/.test(i.rep || '') && i.rep !== 'd1' ? i.rep.slice(1) : null}),
+      sub: h('textarea', {id: prefix + '-sub', 'aria-label':'Unteraufgaben', rows:'3', placeholder:'Unteraufgaben (optional, eine pro Zeile)'}),
       zs: h('input', {id: prefix + '-zs', 'aria-label':'Zustand', placeholder:'Zustand (optional)', value: i ? i.zs || '' : null, maxlength:'30', list: prefix + '-zsl', autocomplete:'off'}),
       zsl: h('datalist', {id: prefix + '-zsl'}, condValues(l, 'zs', ZS).map(function(n){ return h('option', {value: n}); })),
       sel: h('input', {id: prefix + '-sel', 'aria-label':'Seltenheit', placeholder:'Seltenheit (optional)', value: i ? i.sel || '' : null, maxlength:'30', list: prefix + '-sell', autocomplete:'off'}),
@@ -1673,6 +1717,9 @@
       people: h('datalist', {id: prefix + '-people'}, personNames(l).map(function(n){ return h('option', {value: n}); }))
     };
     f.price.addEventListener('input', function(){ delete f.price.dataset.auto; f.hint.textContent = ''; });
+    f.sub.value = i ? (i.sub || []).map(function(x){ return x.t; }).join('\n') : '';
+    var showEvery = function(){ f.every.hidden = f.rep.value !== 'x'; };
+    f.rep.addEventListener('change', showEvery); showEvery();
     f.grp.addEventListener('change', function(){ f.grp.dataset.touched = '1'; });
     if (rem(l) && !i && catSorted(l).length){
       f.quick = h('div', {class:'quick', 'aria-label':'Öfter gekauft'});
@@ -1696,6 +1743,7 @@
     var k = kind(l);
     return [f.name, f.known, f.quick, f.note, h('div', {class:'row'}, [f.grp, k.who ? f.who : null]), f.people,
       k.due ? h('div', {class:'duerow'}, [h('label', {class:'duelabel', for: f.due.id}, [h('span', {text:'Fällig am'}), f.due]), f.dueT]) : null,
+      k.due ? h('div', {class:'duerow'}, [f.rep, f.every]) : null, k.due ? f.sub : null,
       k.cond ? h('div', {class:'row'}, [f.zs, f.sel]) : null, k.cond ? f.zsl : null, k.cond ? f.sell : null,
       k.qty || k.price ? h('div', {class:'row'}, [k.qty ? f.qty : null, k.price ? f.price : null]) : null, f.hint];
   }
@@ -1705,15 +1753,18 @@
     if (!g){ g = uid('g'); l.groups.push({id: g, t: 'Allgemein'}); push(l, {groups: groupsDoc(l)}); }
     var a = f.who.value.trim(), known = personNames(l).filter(function(x){ return x.toLowerCase() === a.toLowerCase(); })[0];
     var q = parseInt(f.qty.value, 10);
-    return {n:n, note:f.note.value.trim(), p: isNaN(p) ? null : p, g:g, a: known || a, q: q > 1 ? q : 1, due: f.due.value || '', dueT: f.due.value ? f.dueT.value || '' : '', zs: f.zs.value.trim(), sel: f.sel.value.trim()};
+    return {n:n, note:f.note.value.trim(), p: isNaN(p) ? null : p, g:g, a: known || a, q: q > 1 ? q : 1, due: f.due.value || '', dueT: f.due.value ? f.dueT.value || '' : '', zs: f.zs.value.trim(), sel: f.sel.value.trim(),
+      rep: f.rep.value === 'x' ? (parseInt(f.every.value, 10) > 1 ? 'd' + parseInt(f.every.value, 10) : '') : f.rep.value,
+      sub: f.sub.value.split('\n').map(function(t){ return t.trim().slice(0, 120); }).filter(Boolean)};
   }
 
+  function fixRep(v){ if (v.rep && !v.due) v.due = today(); return v; }
   function editForm(l, i){
     var f = fields(l, i, 'e');
     return h('form', {class:'add' + (editId ? ' insheet' : ' edit'), onsubmit: function(e){
       e.preventDefault();
-      var v = read(l, f); if (!v) return;
-      i.n = v.n; i.note = v.note; i.p = v.p; i.g = v.g; i.a = v.a; i.q = v.q; i.due = v.due; i.dueT = v.dueT; i.zs = v.zs; i.sel = v.sel;
+      var v = read(l, f); if (!v) return; fixRep(v);
+      i.n = v.n; i.note = v.note; i.p = v.p; i.g = v.g; i.a = v.a; i.q = v.q; i.due = v.due; i.dueT = v.dueT; i.zs = v.zs; i.sel = v.sel; i.rep = v.rep; i.sub = mergeSubs(i.sub, v.sub);
       pushItem(l, i); remember(l, v, true); openId = null; editId = null; changed();
     }}, formBody(f, l).concat([
       h('div', {class:'row'}, [
@@ -1729,7 +1780,7 @@
     var f = fields(l, null, 'add', adding || addGroup);
     return h('form', {class:'add', onsubmit: function(e){
       e.preventDefault();
-      var v = read(l, f); if (!v) return;
+      var v = read(l, f); if (!v) return; fixRep(v);
       var ex = kind(l).qty ? openItem(l, v.n) : null, msg;
       if (ex){
         ex.q = qty(ex) + v.q;
@@ -1739,9 +1790,11 @@
         if (v.due){ ex.due = v.due; ex.dueT = v.dueT; }
         if (v.zs) ex.zs = v.zs;
         if (v.sel) ex.sel = v.sel;
+        if (v.rep) ex.rep = v.rep;
+        if (v.sub.length) ex.sub = mergeSubs(ex.sub, (ex.sub || []).map(function(x){ return x.t; }).concat(v.sub.filter(function(t){ return !(ex.sub || []).some(function(x){ return x.t === t; }); })));
         pushItem(l, ex); v.g = ex.g; msg = '„' + ex.n + '“: jetzt ' + ex.q + ' Stück';
       } else {
-        var ni = {id: uid('i'), g:v.g, n:v.n, note:v.note, p:v.p, d:false, o: Date.now(), a: v.a, q: v.q, due: v.due, dueT: v.dueT, zs: v.zs, sel: v.sel};
+        var ni = {id: uid('i'), g:v.g, n:v.n, note:v.note, p:v.p, d:false, o: Date.now(), a: v.a, q: v.q, due: v.due, dueT: v.dueT, zs: v.zs, sel: v.sel, rep: v.rep, sub: mergeSubs([], v.sub)};
         l.items.push(ni); pushItem(l, ni); msg = '„' + v.n + '“ hinzugefügt';
       }
       remember(l, v);

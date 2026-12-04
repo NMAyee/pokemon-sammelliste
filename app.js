@@ -1,8 +1,8 @@
 (function(){
-  var APP_VERSION = 73;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 74;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
-  function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
+  function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
   function parse(s){ try { return JSON.parse(s); } catch(e){ return null; } }
   function uid(p){ return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function validList(l){ return !!l && Array.isArray(l.groups) && Array.isArray(l.items); }
@@ -622,7 +622,8 @@
         catch(e){ db = fs.getFirestore(app); }
         return auth.authStateReady().then(function(){ return auth.currentUser || m[1].signInAnonymously(auth); })
           .then(function(){
-            fb = {db: db, fs: fs, uid: auth.currentUser.uid};
+            fb = {db: db, fs: fs, uid: auth.currentUser.uid, auth: auth, authMod: m[1], user: auth.currentUser};
+            if (!auth.currentUser.isAnonymous){ data.account = {uid: auth.currentUser.uid, name: auth.currentUser.displayName || '', email: auth.currentUser.email || ''}; subscribeUser(); }
             if (data.uid !== fb.uid){ data.uid = fb.uid; save(); }
             subscribeAll();
             queue.splice(0).forEach(function(q){ push(q[0], q[1]); });
@@ -758,7 +759,7 @@
 
   function shareList(l){
     status = 'Wird geteilt …'; render();
-    initFirebase().then(function(){
+    return initFirebase().then(function(){
       var files = [];
       l.groups.forEach(function(g){ (g.att || []).forEach(function(a){ if (a.kind === 'file' && !a.n) files.push(a); }); });
       l.items.forEach(function(i){ if (i.ph && !i.ph.n) files.push(i.ph); });
@@ -770,7 +771,7 @@
         .then(function(){
           l.shared = sid;
           var p = {}; p['lists.' + sid] = {t: l.t}; spacePush(p);
-          changed(data.space ? 'Geteilt – erscheint auch auf den verbundenen Handys' : 'Geteilt – jetzt den Link senden');
+          changed(data.account ? 'In deinem Konto gespeichert' : data.space ? 'Geteilt – erscheint auch auf den verbundenen Handys' : 'Geteilt – jetzt den Link senden');
         });
     }).catch(function(e){ status = 'Teilen fehlgeschlagen' + (e && e.code ? ' (' + e.code + ')' : '') + ' – bist du online?'; render(); });
   }
@@ -2155,11 +2156,125 @@
       setKind(nl, tpl ? tpl.k || newKind : newKind);
       data.lists.push(nl); data.current = nl.id; showLists = false; mode = '';
       changed('Liste angelegt');
-    }}, [name, nk, tp, h('button', {type:'submit', text:'Anlegen'})]), archived.length ? h('details', {class:'archive'}, [h('summary', {text:'Archiv (' + archived.length + ')'})].concat(archived.map(function(x){
+      if (data.account) shareList(nl);
+    }}, [name, nk, tp, h('button', {type:'submit', text:'Anlegen'})]), accountBox(), archived.length ? h('details', {class:'archive'}, [h('summary', {text:'Archiv (' + archived.length + ')'})].concat(archived.map(function(x){
       return h('div', {class:'lrow arch'}, [h('b', {text: x.t}), h('button', {type:'button', class:'ghost', text:'Wiederherstellen', onclick: function(){
         delete x.archived; data.current = x.id; showLists = false; changed('„' + x.t + '“ wiederhergestellt'); }})]); }))) : null, spaceBox()]));
   }
 
+  // Google account: users/<uid> = {lists: {sid: {t, arch}}, prefs: {t, nick, look, theme, templates, filter, per: {sid: {bycat, sf, cf}}}}.
+  // Signed in, every list lives in the cloud (it is "shared" with yourself); other people still join per link.
+  var userSub = null, prefsTimer = null, lastPrefs = '', userReady = false;
+  function acct(){ return fb && fb.user && !fb.user.isAnonymous ? fb.user : null; }
+  function prefsDirty(){
+    if (typeof data === 'undefined' || !data || !data.account) return;
+    clearTimeout(prefsTimer); prefsTimer = setTimeout(pushPrefs, 800);
+  }
+  function prefsNow(){
+    var per = {}, lists = {};
+    data.lists.forEach(function(l){
+      if (!l.shared) return;
+      lists[l.shared] = {t: l.t, arch: !!l.archived};
+      var x = {}; ['bycat', 'sf', 'cf'].forEach(function(f){ var v = lsGet(KEY + ':' + f + ':' + l.id); if (v) x[f] = v; });
+      if (Object.keys(x).length) per[l.shared] = x;
+    });
+    return {prefs: {nick: data.nick || '', look: parse(lsGet(KEY + ':look')) || {}, theme: lsGet(KEY + ':theme') || '', templates: data.templates || [],
+      filter: lsGet(KEY + ':filter') || 'all', per: per}, lists: lists};
+  }
+  function pushPrefs(){
+    // Nothing is sent before the account copy has been read once, so a fresh device cannot overwrite it with defaults.
+    var a = acct(); if (!a || !userReady) return;
+    var now = prefsNow(), js = JSON.stringify(now);
+    if (js === lastPrefs) return;
+    lastPrefs = js; now.prefs.t = data.prefsT = Date.now();
+    fb.fs.setDoc(fb.fs.doc(fb.db, 'users', a.uid), now, {merge: true})
+      .catch(function(e){ status = 'Konto-Abgleich fehlgeschlagen (' + (e.code || 'Fehler') + ')'; render(); });
+  }
+  function userListDel(sid){
+    var a = acct(); if (!a) return;
+    var p = {}; p['lists.' + sid] = fb.fs.deleteField();
+    fb.fs.updateDoc(fb.fs.doc(fb.db, 'users', a.uid), p).catch(function(){});
+  }
+  function subscribeUser(){
+    var a = acct(); if (!a || userSub) return;
+    userSub = fb.fs.onSnapshot(fb.fs.doc(fb.db, 'users', a.uid), applyUser,
+      function(e){ status = 'Konto nicht erreichbar (' + (e.code || 'Fehler') + ') – sind die Firestore-Regeln für „users“ gesetzt?'; requestRender(); });
+  }
+  function applyUser(snap){
+    if (!snap.exists()){ if (!snap.metadata.fromCache){ userReady = true; lastPrefs = ''; pushPrefs(); } return; }
+    if (!snap.metadata.fromCache) userReady = true;
+    var d = snap.data(), ls = d.lists || {}, known = data.acctSids || [], hidden = data.hidden || [], pr = d.prefs, newer = pr && pr.t > (data.prefsT || 0), any = false;
+    // lists deleted on another device disappear here as well
+    data.lists = data.lists.filter(function(l){ if (l.shared && known.indexOf(l.shared) >= 0 && !ls[l.shared]){ any = true; return false; } return true; });
+    Object.keys(ls).forEach(function(sid){
+      var l = byShared(sid);
+      if (!l && hidden.indexOf(sid) < 0 && /^[a-z0-9]{20,40}$/.test(sid)){
+        data.lists.push({id: uid('l'), t: ls[sid].t || 'Liste', groups: [], items: [], shared: sid, joining: true, archived: !!ls[sid].arch}); any = true;
+      } else if (l && newer && !!l.archived !== !!ls[sid].arch){ l.archived = !!ls[sid].arch; any = true; }
+    });
+    data.acctSids = Object.keys(ls);
+    if (newer){
+      data.prefsT = pr.t;
+      if (pr.nick) data.nick = pr.nick;
+      data.templates = pr.templates || [];
+      try {
+        localStorage.setItem(KEY + ':look', JSON.stringify(pr.look || {}));
+        localStorage.setItem(KEY + ':theme', pr.theme || '');
+        localStorage.setItem(KEY + ':filter', pr.filter || 'all');
+        Object.keys(pr.per || {}).forEach(function(sid){ var l = byShared(sid); if (!l) return;
+          ['bycat', 'sf', 'cf'].forEach(function(f){ if (pr.per[sid][f] !== undefined) localStorage.setItem(KEY + ':' + f + ':' + l.id, pr.per[sid][f]); }); });
+      } catch(e){}
+      filter = pr.filter || filter; applyTheme(); any = true;
+    }
+    if (any){ data.lists = data.lists.filter(function(x){ return !untouched(x); }); cur(); }
+    if (newer) lastPrefs = JSON.stringify(prefsNow());
+    if (any){ save(); subscribeAll(); }
+    prefsDirty();
+    requestRender();
+  }
+  function afterAuth(){
+    var u = fb.auth.currentUser;
+    fb.user = u; fb.uid = u.uid; data.uid = u.uid;
+    data.account = u.isAnonymous ? null : {uid: u.uid, name: u.displayName || '', email: u.email || ''};
+    if (data.account && !data.nick && u.displayName) data.nick = u.displayName.split(' ')[0];
+    memberDone = {}; data.lists.forEach(ensureMember);
+    if (userSub){ userSub(); userSub = null; }
+    userReady = false;
+    save();
+    if (data.account){
+      subscribeUser();
+      // local-only lists move into the account, one after another
+      data.lists.filter(function(l){ return !l.shared && !untouched(l); }).reduce(function(p, l){ return p.then(function(){ return shareList(l); }); }, Promise.resolve())
+        .then(function(){ prefsDirty(); });
+    }
+    render();
+  }
+  function signIn(){
+    status = 'Anmeldung …'; render();
+    initFirebase().then(function(){
+      var A = fb.authMod, prov = new A.GoogleAuthProvider();
+      // Linking keeps this device's id (and its list memberships); an account used before signs in instead.
+      return A.linkWithPopup(fb.auth.currentUser, prov).catch(function(e){
+        var cred = (e.code === 'auth/credential-already-in-use' || e.code === 'auth/email-already-in-use') && A.GoogleAuthProvider.credentialFromError(e);
+        if (cred) return A.signInWithCredential(fb.auth, cred);
+        throw e;
+      });
+    }).then(function(){ status = ''; afterAuth(); toast('Angemeldet – deine Listen werden abgeglichen'); })
+      .catch(function(e){ status = 'Anmeldung fehlgeschlagen (' + (e && (e.code || e.message) || 'Fehler') + ')'; render(); });
+  }
+  function signOutNow(){
+    var A = fb.authMod;
+    A.signOut(fb.auth).then(function(){ return A.signInAnonymously(fb.auth); }).then(function(){ afterAuth(); toast('Abgemeldet – die Listen bleiben auf diesem Gerät'); });
+  }
+  function accountBox(){
+    var a = data.account;
+    if (!a) return h('div', {class:'spacebox acct'}, [
+      h('p', {class:'hint', text:'Mit Google anmelden: Alle Listen, Name und Design sind dann auf jedem Gerät da, auf dem du angemeldet bist (Handy, PC).'}),
+      h('button', {type:'button', class:'ghost', text:'Mit Google anmelden', onclick: signIn})]);
+    return h('div', {class:'spacebox acct'}, [
+      h('p', {class:'hint'}, [document.createTextNode('Angemeldet als '), h('b', {text: a.name || a.email}), document.createTextNode(a.name && a.email ? ' (' + a.email + ')' : '')]),
+      confirmBtn('signout', 'Abmelden', 'Wirklich abmelden?', 'ghost', signOutNow)]);
+  }
   function spaceBox(){
     if (!data.space) return h('div', {class:'spacebox'}, [
       h('p', {class:'hint', text:'Mit einem anderen Handy verbinden: Jede geteilte Liste erscheint dann automatisch auf beiden Handys.'}),
@@ -2281,6 +2396,7 @@
   }
   function listSettings(l){
     return h('div', {class:'add'}, [
+      h('h3', {text:'Konto'}), accountBox(),
       h('h3', {text:'Dein Name'}),
       h('p', {class:'hint', text:'So sehen dich die anderen in geteilten Listen. Gilt für alle Listen auf diesem Handy.'}),
       h('input', {id:'nick', 'aria-label':'Dein Name', placeholder:'z. B. Nika', value: data.nick || '', maxlength:'30', onchange: function(e){
@@ -2320,7 +2436,7 @@
       }}),
       confirmBtn('list', 'Liste löschen', l.shared ? 'Nur auf diesem Handy löschen?' : 'Liste „' + l.t + '“ wirklich löschen?', 'danger', function(){
         data.lists = data.lists.filter(function(x){ return x !== l; });
-        if (l.shared) hide(l.shared);
+        if (l.shared){ hide(l.shared); userListDel(l.shared); }
         mode = ''; changed('Liste gelöscht');
       })
     ]);
@@ -2857,7 +2973,7 @@
     ]);
   }
 
-  function save(){ syncDue(); return lsSet(KEY + ':data', JSON.stringify(data)); }
+  function save(){ syncDue(); prefsDirty(); return lsSet(KEY + ':data', JSON.stringify(data)); }
   function changed(msg){
     cur();
     status = save() ? (msg || '') : 'Speichern nicht möglich – Speicher voll oder gesperrt.';
@@ -2875,5 +2991,5 @@
   render();
   joinFromHash();
   handleLaunch();
-  if (data.space || data.lists.some(function(x){ return x.shared; })) initFirebase();
+  if (data.account || data.space || data.lists.some(function(x){ return x.shared; })) initFirebase();
 })();

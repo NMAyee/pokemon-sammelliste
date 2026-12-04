@@ -8,6 +8,10 @@
   - [x] am Handy testen
 - [ ] Sync später: Gruppen einzeln speichern (2), alle Listen über verbundene Handys + Cloud-Sicherung (3), Link erneuern (4), alte Belege auslagern (5), Persönliches syncen (7)
 
+- [x] Konto mit Google-Anmeldung: alle Listen, Name, Design, Vorlagen, Archiv, Filter auf allen Geräten (v74)
+  - [ ] Firebase: Google-Anbieter, Domain nmayee.github.io, Regel users/{uid}, API-Schlüssel firebaseapp.com
+  - [ ] am Handy anmelden, dann am PC anmelden und prüfen
+
 ## Ideen 2 (Brainstorming 2026-12-04)
 - [x] Paket D: Aktivitätsverlauf in geteilten Listen + Hinweis beim Öffnen (v71)
 - [x] Paket D: Vorlagen und Liste duplizieren (v71)

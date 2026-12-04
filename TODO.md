@@ -23,6 +23,8 @@
   - [x] Paket 4 (v46) am Handy testen
   - [x] Sortieren ohne Bearbeiten-Modus: halten + ziehen, flüssig (v47)
   - [ ] v47 Sortieren am Handy testen
+  - [x] Foto erkennen (KI): Eintrag vorausgefüllt, Foto angeheftet (v48)
+  - [ ] v48 Foto erkennen am Handy testen
 
 ## Done
 

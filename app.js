@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 47;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 48;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -461,7 +461,7 @@
     else if (editId) editId = null;
     else if (billEdit){ billEdit = null; billVals = {}; }
     else if (billing){ billing = false; scan = null; billVals = {}; }
-    else if (adding !== null) adding = null;
+    else if (adding !== null){ adding = null; prefill = null; }
     else if (attFor !== null) attFor = null;
     else if (openId) openId = null;
     else if (linkFor) linkFor = null;
@@ -1098,9 +1098,34 @@
     b.innerHTML = MIC; b.appendChild(document.createTextNode(' ' + label));
     return b;
   }
+  var prefill = null;
+  function recognize(l, file){
+    if (!file) return;
+    var k = kind(l);
+    adding = null; aiAdd = {busy: true}; render();
+    var prompt = 'Erkenne den Gegenstand auf dem Foto für die Liste „' + l.t + '“ (' + k.t + '). ' +
+      'name = kurzer, eindeutiger Name (bei Spielen, Karten oder Sammelobjekten der genaue Titel mit Plattform oder Edition; bei Lebensmitteln Produkt und Marke), ' +
+      'group = die passendste dieser Gruppen oder leer: ' + JSON.stringify(l.groups.map(function(g){ return g.t; })) + ', ' +
+      'note = kurzer hilfreicher Hinweis oder leer' +
+      (k.cond ? ', condition = Zustand, falls erkennbar (neu, wie neu, gebraucht, OVP, beschädigt), rarity = Seltenheit nur wenn sicher bekannt' : '') +
+      (k.qty ? ', amount + unit = Packungsgröße, falls aufgedruckt (unit eine von Stk., g, kg, ml, l, Pkg.)' : '') + '.';
+    Promise.all([aiModel(function(S){ return S.object({properties: {name: S.string(), group: S.string(), note: S.string(), condition: S.string(), rarity: S.string(),
+      amount: S.number(), unit: S.string()}, optionalProperties: ['group', 'note', 'condition', 'rarity', 'amount', 'unit']}); }), scanImage(file)]).then(function(r){
+      return blobToB64(r[1]).then(function(b64){ return r[0].generateContent([{text: prompt}, {inlineData: {mimeType: r[1].type || 'image/jpeg', data: b64}}]); });
+    }).then(function(res){
+      var x = JSON.parse(res.response.text());
+      if (!x || !x.name) throw {message: 'nichts erkannt'};
+      var g = l.groups.filter(function(gr){ return x.group && gr.t.toLowerCase() === String(x.group).toLowerCase(); })[0];
+      prefill = {file: file, n: String(x.name).slice(0, 120), note: String(x.note || '').slice(0, 160), g: g ? g.id : '',
+        zs: String(x.condition || '').slice(0, 30), sel: String(x.rarity || '').slice(0, 30), m: x.amount > 0 ? x.amount : null, u: x.amount > 0 ? normUnit(x.unit) : ''};
+      aiAdd = null; adding = prefill.g || addGroup || ''; status = 'Von der KI erkannt – bitte prüfen, dann „Hinzufügen“.'; render();
+    }).catch(function(e){ aiAdd = {err: 'Foto nicht erkannt (' + (e && (e.code || e.message) || 'Fehler') + ').'}; render(); });
+  }
   function aiTools(){
     if (!RECAPTCHA_KEY) return null;
+    var l = cur(), pf = h('input', {type:'file', id:'rec-file', class:'visually-hidden', accept:'image/*', onchange: function(e){ recognize(l, e.target.files && e.target.files[0]); }});
     return h('div', {class:'aitools'}, [
+      h('label', {class:'aibtn', for:'rec-file', text:'Foto erkennen (KI)'}), pf,
       h('button', {type:'button', class:'ghost', text:'Rezept / Liste (KI)', onclick: function(){ openAiAdd(false); }}),
       SR ? micBtn('Diktieren', function(){ openAiAdd(true); }) : null]);
   }
@@ -2045,18 +2070,21 @@
   }
 
   // Photo per entry: stored like a group attachment (IndexedDB, chunks in Firestore for shared lists), item field ph.
+  function attachPhoto(l, i, f){
+    if (!f) return;
+    status = 'Foto wird gespeichert …'; render();
+    prepare(f).then(function(blob){
+      if (blob.size > MAX_FILE) throw {code: 'größer als 5 MB'};
+      var a = {id: randomId(24), kind: 'file', name: 'Foto ' + i.n, type: blob.type || 'image/jpeg', size: blob.size};
+      return idbPut(a.id, blob).then(function(){ return l.shared ? uploadFile(a) : null; }).then(function(){
+        if (i.ph) dropFile(i.ph);
+        i.ph = a; pushItem(l, i); changed('Foto gespeichert');
+      });
+    }).catch(function(err){ status = 'Foto nicht gespeichert (' + (err && (err.code || err.message) || 'Fehler') + ').'; render(); });
+  }
   function photoBox(l, i){
     var file = h('input', {type:'file', id:'ph-' + i.id, class:'visually-hidden', accept:'image/*', onchange: function(e){
-      var f = e.target.files && e.target.files[0]; if (!f) return;
-      status = 'Foto wird gespeichert …'; render();
-      prepare(f).then(function(blob){
-        if (blob.size > MAX_FILE) throw {code: 'größer als 5 MB'};
-        var a = {id: randomId(24), kind: 'file', name: 'Foto ' + i.n, type: blob.type || 'image/jpeg', size: blob.size};
-        return idbPut(a.id, blob).then(function(){ return l.shared ? uploadFile(a) : null; }).then(function(){
-          if (i.ph) dropFile(i.ph);
-          i.ph = a; pushItem(l, i); changed('Foto gespeichert');
-        });
-      }).catch(function(err){ status = 'Foto nicht gespeichert (' + (err && (err.code || err.message) || 'Fehler') + ').'; render(); });
+      attachPhoto(l, i, e.target.files && e.target.files[0]);
     }});
     return h('div', {class:'row'}, [h('label', {class:'filepick small', for: file.id, text: i.ph ? 'Foto ersetzen' : 'Foto hinzufügen'}), file,
       i.ph ? h('button', {type:'button', class:'ghost', text:'Foto entfernen', onclick: function(){ dropFile(i.ph); i.ph = null; pushItem(l, i); changed('Foto entfernt'); }}) : null]);
@@ -2090,7 +2118,13 @@
   }
 
   function addForm(l){
-    var f = fields(l, null, 'add', adding || addGroup);
+    var f = fields(l, null, 'add', adding || addGroup), pre = prefill;
+    if (pre){
+      f.name.value = pre.n; f.note.value = pre.note; if (pre.g) f.grp.value = pre.g;
+      f.zs.value = pre.zs; f.sel.value = pre.sel;
+      if (pre.m){ f.amt.value = String(pre.m); f.unit.value = pre.u; }
+      f.name.dispatchEvent(new Event('input'));
+    }
     return h('form', {class:'add', onsubmit: function(e){
       e.preventDefault();
       var v = read(l, f); if (!v) return; fixRep(v);
@@ -2114,12 +2148,13 @@
         l.items.push(ni); pushItem(l, ni); msg = '„' + v.n + '“ hinzugefügt';
       }
       remember(l, v);
-      addGroup = v.g; adding = null;
+      if (pre && pre.file) attachPhoto(l, ex || ni, pre.file);
+      prefill = null; addGroup = v.g; adding = null;
       if (collapsed[l.id + '/' + v.g]){ delete collapsed[l.id + '/' + v.g]; lsSet(KEY + ':collapsed', JSON.stringify(collapsed)); }
       changed(msg); toast(msg);
     }}, [h('div', {class:'sheethead'}, [h('h3', {text:'Eintrag hinzufügen'}),
-        h('button', {type:'button', class:'ghost', text:'Schließen', onclick: function(){ adding = null; render(); }})]),
-      aiTools()].concat(formBody(f, l), [h('button', {type:'submit', text:'Hinzufügen'}),
+        h('button', {type:'button', class:'ghost', text:'Schließen', onclick: function(){ adding = null; prefill = null; render(); }})]),
+      pre ? null : aiTools()].concat(formBody(f, l), [h('button', {type:'submit', text:'Hinzufügen'}),
       status ? h('p', {class:'hint', text: status}) : null]));
   }
 

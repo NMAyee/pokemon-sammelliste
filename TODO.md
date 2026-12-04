@@ -60,6 +60,8 @@
   - [ ] am Handy mit echter Rechnung testen
 - [x] Offene Belege: Speichern legt Beleg an, „Für“ pro Artikel, abschließen erst nach bestätigter Bezahlung (v31)
   - [ ] am Handy testen
+- [x] Offene Belege nachträglich ändern (v32)
+  - [ ] am Handy testen
 
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

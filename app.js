@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 31;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 32;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -615,7 +615,47 @@
     if (shared && people.length > 1) people.forEach(function(n){ if (n.toLowerCase() !== payer) owe[n] = (owe[n] || 0) + shared / people.length; });
     return Object.keys(owe).filter(function(n){ return owe[n] > 0.005; }).map(function(n){ return {from: n, to: b.a, v: owe[n]}; });
   }
-  var billsOpen = lsGet(KEY + ':bills') === '1', billOpenId = null;
+  var billsOpen = lsGet(KEY + ':bills') === '1', billOpenId = null, billEdit = null;
+  // Open receipts stay editable: payer, shop and every line (name, quantity, price, for whom); lines can be added or removed.
+  function billEditor(l, id, b){
+    var lines = billEdit.items, close = function(){ billEdit = null; billVals = {}; render(); };
+    var inp = function(k, attrs){ attrs.id = 'be-' + k; if (attrs.value !== undefined) attrs.value = bv(attrs.id, attrs.value); return keep(h('input', attrs)); };
+    var payer = inp('payer', {'aria-label':'Bezahlt von', placeholder:'Bezahlt von', value: billEdit.a !== undefined ? billEdit.a : b.a || '', list:'bill-people', autocomplete:'off', maxlength:'30'});
+    var shop = inp('shop', {'aria-label':'Geschäft', placeholder:'Geschäft (optional)', value: billEdit.shop !== undefined ? billEdit.shop : b.shop || '', maxlength:'60'});
+    var rows = lines.map(function(x, ix){
+      var r = {
+        n: inp('n' + ix, {'aria-label':'Artikel', placeholder:'Artikel', value: x.n || '', maxlength:'120'}),
+        q: inp('q' + ix, {class:'bq', type:'number', inputmode:'numeric', min:'1', step:'1', value: String(x.q || 1), 'aria-label':'Anzahl'}),
+        p: inp('p' + ix, {class:'bp', type:'number', inputmode:'decimal', min:'0', step:'0.01', value: typeof x.p === 'number' ? String(x.p) : '', placeholder:'€/Stück', 'aria-label':'Preis pro Stück'}),
+        w: inp('w' + ix, {class:'bw', placeholder:'alle', value: x.w || '', list:'bill-people', autocomplete:'off', maxlength:'30', 'aria-label':'Für wen'})};
+      r.el = h('li', null, [h('div', {class:'brow2'}, [r.n, h('button', {type:'button', class:'del', 'aria-label':'Zeile entfernen', text:'×', onclick: function(){
+        readBack(); lines.splice(ix, 1); billVals = {}; render(); }})]), h('div', {class:'brow'}, [r.q, r.p, r.w])]);
+      return r;
+    });
+    // Line indices shift on add/remove, so the typed values are written back first.
+    function readBack(){
+      rows.forEach(function(r, ix){ var pr = parseFloat(r.p.value), q = parseInt(r.q.value, 10);
+        lines[ix] = {n: r.n.value.trim(), q: q > 1 ? q : 1, p: isNaN(pr) ? null : pr, w: normName(l, r.w.value)}; });
+      billEdit.a = payer.value; billEdit.shop = shop.value;
+    }
+    return h('form', {class:'add bill beditor', onsubmit: function(e){
+      e.preventDefault(); readBack();
+      var who = normName(l, payer.value);
+      if (!who){ payer.focus(); return; }
+      var items = lines.filter(function(x){ return x.n; });
+      b.a = who; b.shop = shop.value.trim(); b.items = items;
+      var p = {}; p['bills.' + id + '.a'] = b.a; p['bills.' + id + '.shop'] = b.shop; p['bills.' + id + '.items'] = items;
+      push(l, p); billEdit = null; billVals = {}; changed(); toast('Beleg geändert');
+    }}, [
+      h('div', {class:'sheethead'}, [h('h3', {text:'Beleg ändern'}), h('button', {type:'button', class:'ghost', text:'Abbrechen', onclick: close})]),
+      h('label', {class:'blabel', for: payer.id, text:'Bezahlt von (an der Kassa)'}), payer, shop,
+      h('datalist', {id:'bill-people'}, payerNames(l).map(function(n){ return h('option', {value: n}); })),
+      h('div', {class:'brow bhead', 'aria-hidden':'true'}, [h('span', {text:'Anzahl'}), h('span', {text:'€ pro Stück'}), h('span', {text:'Für'})]),
+      h('ul', {class:'blist'}, rows.map(function(r){ return r.el; })),
+      h('button', {type:'button', class:'ghost', text:'+ Artikel', onclick: function(){ readBack(); lines.push({n: '', q: 1, p: null, w: ''}); billVals = {}; render();
+        var last = $('be-n' + (lines.length - 1)); if (last) last.focus(); }}),
+      h('button', {type:'submit', text:'Speichern'})]);
+  }
   function billsCard(l){
     var all = Object.keys(l.bills || {}).map(function(k){ return {id: k, b: l.bills[k]}; }).sort(function(a, b){ return (b.b.t || 0) - (a.b.t || 0); });
     if (!all.length) return null;
@@ -623,7 +663,7 @@
     var sum = {};
     open.forEach(function(x){ billDebts(l, x.b).forEach(function(d){ var k = d.from + ' → ' + d.to; sum[k] = (sum[k] || 0) + d.v; }); });
     var head = h('button', {type:'button', class:'costhead', 'aria-expanded': String(billsOpen), onclick: function(){
-      billsOpen = !billsOpen; lsSet(KEY + ':bills', billsOpen ? '1' : '0'); render();
+      billsOpen = !billsOpen; billEdit = null; lsSet(KEY + ':bills', billsOpen ? '1' : '0'); render();
     }}, [h('b', {text: open.length ? 'Offene Belege (' + open.length + ')' : 'Belege – alles bezahlt'}), h('span', {class:'caret', 'aria-hidden':'true', text: billsOpen ? '▾' : '▸'})]);
     var owed = Object.keys(sum).map(function(k){ var p = k.split(' → ');
       return h('div', {class:'move'}, [h('b', {text: p[0]}), document.createTextNode(' schuldet '), h('b', {text: p[1]}), document.createTextNode(' ' + money(sum[k]))]); });
@@ -632,22 +672,25 @@
       var b = x.b, debts = billDebts(l, b), det = billOpenId === x.id;
       var when = new Date(b.t).toLocaleDateString('de-AT', {weekday:'short', day:'2-digit', month:'2-digit'});
       return h('div', {class:'billcard' + (b.open ? '' : ' closed')}, [
-        h('button', {type:'button', class:'billtop', 'aria-expanded': String(det), onclick: function(){ billOpenId = det ? null : x.id; render(); }}, [
+        h('button', {type:'button', class:'billtop', 'aria-expanded': String(det), onclick: function(){ billOpenId = det ? null : x.id; billEdit = null; render(); }}, [
           h('span', {text: when + (b.shop ? ' · ' + b.shop : '') + ' · bezahlt von ' + (b.a || '?')}), h('b', {text: money(billTotal(b))})]),
         b.open ? (debts.length ? h('div', null, debts.map(function(d){ return h('div', {class:'move'}, [h('b', {text: d.from}), document.createTextNode(' schuldet '),
           h('b', {text: d.to}), document.createTextNode(' ' + money(d.v))]); })) : h('div', {class:'costline', text:'Niemand schuldet etwas.'}))
           : h('div', {class:'costline', text:'Bezahlt' + (b.done ? ' am ' + new Date(b.done).toLocaleDateString('de-AT') : '') + (b.by ? ' – bestätigt von ' + b.by : '')}),
-        det ? h('div', {class:'hist'}, (b.items || []).map(function(it){
+        det && billEdit && billEdit.id === x.id ? billEditor(l, x.id, b) : det ? h('div', {class:'hist'}, (b.items || []).map(function(it){
           return h('div', {class:'entry'}, [h('span', {class:'en', text: ((it.q || 1) > 1 ? it.q + '× ' : '') + it.n}), h('span', {class:'ea', text: it.w || 'alle'}),
             h('span', {class:'ev', text: typeof it.p === 'number' ? money(it.p * (it.q || 1)) : 'ohne Preis'})]);
         })) : null,
-        b.open ? h('div', {class:'billbtns'}, [
+        b.open && !(billEdit && billEdit.id === x.id) ? h('div', {class:'billbtns'}, [
           confirmBtn('bpaid:' + x.id, debts.length ? 'Bezahlt – Beleg abschließen' : 'Beleg abschließen', 'Wirklich bezahlt?', 'billbtn', function(){
             b.open = false; b.done = Date.now(); b.by = data.nick || '';
             var p = {}; p['bills.' + x.id + '.open'] = false; p['bills.' + x.id + '.done'] = b.done; p['bills.' + x.id + '.by'] = b.by;
             push(l, p); changed(); toast('Beleg abgeschlossen');
           }),
-          det ? confirmBtn('bdel:' + x.id, 'Löschen', 'Beleg löschen?', 'clearbtn', function(){
+          det && !billEdit ? h('button', {type:'button', class:'clearbtn', text:'Ändern', onclick: function(){
+            billEdit = {id: x.id, items: (b.items || []).map(function(it){ return {n: it.n, q: it.q, p: it.p, w: it.w}; })}; billVals = {}; render();
+          }}) : null,
+          det && !billEdit ? confirmBtn('bdel:' + x.id, 'Löschen', 'Beleg löschen?', 'clearbtn', function(){
             delete l.bills[x.id]; var p = {}; p['bills.' + x.id] = DEL; push(l, p); changed('Beleg gelöscht');
           }) : null]) : null]);
     };

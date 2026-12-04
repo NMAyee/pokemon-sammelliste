@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 67;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 68;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -1072,7 +1072,7 @@
 
   // Receipt scan: Gemini (Firebase AI Logic, free Gemini Developer API) reads the photo; App Check (reCAPTCHA
   // Enterprise) is mandatory for AI Logic, so the scan stays off until RECAPTCHA_KEY is set.
-  var RECAPTCHA_KEY = '6Le0jT4uAAAAACiO2JcEJy8L7Y4ixw72gW0oL6zp', AI_MODEL = 'gemini-4-hydrogen';
+  var RECAPTCHA_KEY = '6Le0jT4uAAAAACiO2JcEJy8L7Y4ixw72gW0oL6zp', AI_MODELS = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
   var aiLoading = null, scan = null, billVals = {};
   function aiBase(){
     if (!RECAPTCHA_KEY) return Promise.reject({message: 'KI noch nicht eingerichtet'});
@@ -1090,24 +1090,40 @@
   function aiErr(e){
     var m = String(e && e.message || ''), st = /\[(\d{3})/.exec(m) || /\b(4\d\d|5\d\d)\b/.exec(m);
     var code = st ? +st[1] : 0;
-    if (code === 429) return 'zu viele Anfragen – kurz warten und nochmal';
+    if (code === 429) return 'Gratis-Kontingent aller KI-Modelle aufgebraucht – meist ab 9 Uhr wieder frei';
     if (code === 503 || code === 500) return 'KI gerade überlastet – gleich nochmal';
     if (code === 403) return 'Zugriff verweigert (App Check / API-Schlüssel)';
     if (code === 400) return 'Anfrage abgelehnt: ' + m.replace(/^.*?\]\s*/, '').slice(0, 120);
     return (e && e.code ? e.code + ': ' : '') + (m.slice(0, 120) || 'Fehler');
   }
   // One retry for passing overloads (429 / 5xx / network).
+  // One retry for passing overloads (5xx / network); 429 is handled by switching the model instead.
   function aiRetry(fn){
     return fn().catch(function(e){
       var m = String(e && e.message || '');
-      if (!/fetch-error|429|5\d\d|network/i.test((e && e.code || '') + ' ' + m)) throw e;
+      if (/429/.test(m) || !/fetch-error|5\d\d|network/i.test((e && e.code || '') + ' ' + m)) throw e;
       return new Promise(function(res){ setTimeout(res, 2500); }).then(fn);
     });
   }
-  function aiModel(schema){
+  var aiCoolUntil = 0, modelIx = 0;
+  function is429(e){ return /429/.test(String(e && e.message || '')); }
+  // A model-like object whose generateContent walks through AI_MODELS on 429 (each free model has its own quota).
+  function aiChain(make){
     return aiBase().then(function(b){
-      return b.ai.getGenerativeModel(b.inst, {model: AI_MODEL, generationConfig: {responseMimeType: 'application/json', responseSchema: schema(b.S)}});
+      return {generateContent: function(parts){
+        var tryAt = function(ix){
+          return make(b, AI_MODELS[ix]).generateContent(parts).then(function(r){ modelIx = ix; return r; }, function(e){
+            if (is429(e) && ix + 1 < AI_MODELS.length) return tryAt(ix + 1);
+            if (is429(e)) aiCoolUntil = Date.now() + 15 * 60 * 1000;
+            throw e;
+          });
+        };
+        return tryAt(modelIx);
+      }};
     });
+  }
+  function aiModel(schema){
+    return aiChain(function(b, name){ return b.ai.getGenerativeModel(b.inst, {model: name, generationConfig: {responseMimeType: 'application/json', responseSchema: schema(b.S)}}); });
   }
   function initAI(){
     return aiModel(function(S){ return S.object({properties: {
@@ -1130,8 +1146,7 @@
   }
   function aiFromUrl(l, url){
     aiAdd = {busy: true}; render();
-    aiBase().then(function(b){
-      var m = b.ai.getGenerativeModel(b.inst, {model: AI_MODEL, tools: [{urlContext: {}}]});
+    aiChain(function(b, name){ return b.ai.getGenerativeModel(b.inst, {model: name, tools: [{urlContext: {}}]}); }).then(function(m){
       return m.generateContent('Lies die Seite ' + url + ' und gib nur die Zutaten bzw. die Artikel als einfache Liste zurück, ' +
         'eine Zeile pro Artikel mit Menge (z. B. „500 g Mehl“). Ohne Einleitung, ohne Zubereitung.');
     }).then(function(res){
@@ -1256,7 +1271,7 @@
   // New articles are sorted into a category by the AI in small batches (1.5 s after the last one).
   var catQueue = {}, catTimer = null;
   function queueCat(l, k){
-    if (!RECAPTCHA_KEY) return;
+    if (!RECAPTCHA_KEY || Date.now() < aiCoolUntil) return;
     (catQueue[l.id] = catQueue[l.id] || {})[k] = 1;
     clearTimeout(catTimer);
     catTimer = setTimeout(function(){

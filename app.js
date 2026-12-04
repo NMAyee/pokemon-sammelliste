@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 41;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 42;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -139,7 +139,6 @@
   function advance(l, i){
     i.d = true; i.nx = nextDue(i.due, i.rep);
     pushItem(l, i); changed();
-    toast('Erledigt – kommt wieder ' + dueText(i.nx, i.dueT), function(){ i.d = false; i.nx = ''; pushItem(l, i); changed(); });
   }
   function reopenDue(){
     var t = today(), any = false;

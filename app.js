@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 72;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 73;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -153,6 +153,8 @@
       : d.toLocaleDateString('de-AT', {day:'2-digit', month:'2-digit', year:'numeric'});
   }
   var DEL = {};
+  // inc(n) in a patch becomes a server-side increment, so two phones counting at once both count.
+  function inc(n){ return {__inc: n}; }
 
   function byShared(sid){ return data.lists.filter(function(x){ return x.shared === sid; })[0]; }
   function randomId(n){
@@ -281,10 +283,18 @@
   function catKey(n){ return n.trim().toLowerCase().replace(/[.~*\/\[\]`]/g, '_'); }
   function remember(l, v, edit){
     if (!rem(l)) return;
-    var k = catKey(v.n), old = (l.catalog = l.catalog || {})[k] || {};
-    var c = l.catalog[k] = {n: v.n, p: typeof v.p === 'number' ? v.p : typeof old.p === 'number' ? old.p : null,
-      g: v.g || old.g || '', c: (old.c || 0) + (edit ? 0 : 1), t: edit ? old.t || Date.now() : Date.now(), st: old.st || '', cat: old.cat || '', hm: typeof old.hm === 'number' ? old.hm : null, hu: old.hu || '', pr: old.pr || ''};
-    var p = {}; p['catalog.' + k] = c; push(l, p);
+    // Only the fields this phone changes are written; stock, category and product set on another phone stay intact.
+    var k = catKey(v.n), cat = l.catalog = l.catalog || {}, c = cat[k], p = {}, pre = 'catalog.' + k + '.';
+    if (!c){
+      c = cat[k] = {n: v.n, p: typeof v.p === 'number' ? v.p : null, g: v.g || '', c: edit ? 0 : 1, t: Date.now(), st: '', cat: '', hm: null, hu: '', pr: ''};
+      p['catalog.' + k] = c;
+    } else {
+      if (c.n !== v.n){ c.n = v.n; p[pre + 'n'] = v.n; }
+      if (typeof v.p === 'number' && c.p !== v.p){ c.p = v.p; p[pre + 'p'] = v.p; }
+      if (v.g && c.g !== v.g){ c.g = v.g; p[pre + 'g'] = v.g; }
+      if (!edit){ c.c = (c.c || 0) + 1; p[pre + 'c'] = inc(1); c.t = Date.now(); p[pre + 't'] = c.t; }
+    }
+    if (Object.keys(p).length) push(l, p);
     if (!c.cat) queueCat(l, k);
   }
   function catSorted(l){
@@ -415,15 +425,35 @@
   function fileSize(n){ return n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1).replace('.', ',') + ' MB'; }
   function safeUrl(u){ return /^https?:\/\//i.test(u || '') ? u : null; }
 
+  // data.pendUp = attachment ids whose upload failed; their bytes are still in IndexedDB.
+  function markUpload(a, failed){
+    var p = (data.pendUp || []).filter(function(x){ return x.id !== a.id; });
+    if (failed) p.push({id: a.id, type: a.type || ''});
+    data.pendUp = p; save();
+  }
+  var retrying = false;
+  function retryUploads(){
+    if (retrying || !(data.pendUp || []).length || !navigator.onLine) return;
+    retrying = true;
+    var list = data.pendUp.slice();
+    Promise.all(list.map(function(x){ return uploadFile({id: x.id, type: x.type}).catch(function(){}); }))
+      .then(function(){ retrying = false; if (!(data.pendUp || []).length) toast('Anhänge nachgeladen'); }, function(){ retrying = false; });
+  }
   function uploadFile(a){
     return Promise.all([initFirebase(), idbGet(a.id)]).then(function(r){
       if (!r[1]) throw {code: 'Datei fehlt auf diesem Handy'};
       return blobToB64(r[1]);
     }).then(function(b64){
       var fs = fb.fs, n = Math.max(1, Math.ceil(b64.length / CHUNK));
+      var failed = false;
       for (var k = 0; k < n; k++) fs.setDoc(fs.doc(fb.db, 'lists', a.id + '-' + k), {kind: 'chunk', b: b64.slice(k * CHUNK, (k + 1) * CHUNK)})
-        .catch(function(e){ status = 'Anhang nicht hochgeladen (' + (e.code || 'Fehler') + ').'; render(); });
+        .catch(function(e){
+          if (failed) return; failed = true;
+          markUpload(a, true);
+          status = 'Anhang nicht hochgeladen (' + (e.code || 'Fehler') + ') – wird später erneut versucht.'; render();
+        });
       a.n = n;
+      if (!failed) markUpload(a, false);
     });
   }
   function blankChunks(a){
@@ -596,6 +626,7 @@
             if (data.uid !== fb.uid){ data.uid = fb.uid; save(); }
             subscribeAll();
             queue.splice(0).forEach(function(q){ push(q[0], q[1]); });
+            setTimeout(retryUploads, 2000);
             return fb;
           });
       });
@@ -603,13 +634,25 @@
     return fbLoading;
   }
 
+  var pending = {}, lastSync = {};
+  function syncText(l){
+    var sid = l.shared, n = pending[sid] || 0, t = lastSync[sid], at = t ? ' · zuletzt ' + new Date(t).toLocaleTimeString('de-AT', {hour:'2-digit', minute:'2-digit'}) : '';
+    if (!navigator.onLine) return 'Offline' + (n ? ' · ' + n + (n === 1 ? ' Änderung wartet' : ' Änderungen warten') : ' · Änderungen werden später gesendet') + at;
+    if (!fb) return 'Geteilt · verbindet …';
+    if (n) return 'Geteilt · sendet ' + n + (n === 1 ? ' Änderung …' : ' Änderungen …');
+    return syncInfo[sid] || 'Geteilt';
+  }
+  window.addEventListener('online', function(){ retryUploads(); requestRender(); });
+  window.addEventListener('offline', requestRender);
   function push(l, patch){
     if (!l.shared) return;
     if (!fb){ queue.push([l, patch]); initFirebase(); return; }
-    var fs = fb.fs, upd = {};
-    for (var k in patch) upd[k] = patch[k] === DEL ? fs.deleteField() : patch[k];
-    fs.updateDoc(fs.doc(fb.db, 'lists', l.shared), upd).catch(function(e){
-      status = 'Änderung nicht geteilt (' + (e.code || 'Fehler') + ').'; render();
+    var fs = fb.fs, upd = {}, sid = l.shared;
+    for (var k in patch) upd[k] = patch[k] === DEL ? fs.deleteField() : patch[k] && patch[k].__inc !== undefined ? fs.increment(patch[k].__inc) : patch[k];
+    pending[sid] = (pending[sid] || 0) + 1;
+    // The promise settles when the server has the write (offline: later, from the persistent queue).
+    fs.updateDoc(fs.doc(fb.db, 'lists', sid), upd).then(function(){ pending[sid]--; lastSync[sid] = Date.now(); requestRender(); }, function(e){
+      pending[sid]--; status = 'Änderung nicht geteilt (' + (e.code || 'Fehler') + ').'; render();
     });
   }
   function pushItem(l, i){ var p = {}; p['items.' + i.id] = itemDoc(i); push(l, p); }
@@ -706,7 +749,9 @@
     l.catalog = d.catalog || {};
     delete l.joining;
     ensureMember(l);
-    syncInfo[sid] = snap.metadata.hasPendingWrites || snap.metadata.fromCache ? 'Geteilt · wird abgeglichen …' : 'Geteilt · aktuell';
+    if (!snap.metadata.hasPendingWrites && !snap.metadata.fromCache) lastSync[sid] = Date.now();
+    syncInfo[sid] = snap.metadata.fromCache ? 'Geteilt · wartet auf Verbindung' + (lastSync[sid] ? ' · zuletzt ' + new Date(lastSync[sid]).toLocaleTimeString('de-AT', {hour:'2-digit', minute:'2-digit'}) : '')
+      : snap.metadata.hasPendingWrites ? 'Geteilt · wird abgeglichen …' : 'Geteilt · aktuell';
     save();
     requestRender();
   }
@@ -1868,7 +1913,7 @@
       })) : null,
       cnt, bar, (!mode && !homeOn(l)) || mode === 'items' ? h('div', {class:'meta'}, [chips, budget]) : null,
       l.shared ? h('div', {class:'sync'}, [
-        h('span', {text: (syncInfo[l.shared] || (fb ? 'Geteilt' : 'Geteilt · verbindet …')) +
+        h('span', {class: navigator.onLine ? null : 'offline', text: syncText(l) +
           (others(l).length ? ' · mit ' + others(l).join(', ') : ' · noch niemand sonst')}),
         data.nick ? null : h('button', {type:'button', class:'nicklink', text:'Deinen Namen festlegen', onclick: function(){ setMode('list'); }})]) : null
     ]));
@@ -2331,19 +2376,19 @@
     if (on && keys.length) box.push(h('details', {class:'catalog', open: catOpen, ontoggle: function(e){ catOpen = e.target.open; }},
       [h('summary', {text:'Gemerkte Einträge (' + keys.length + ')'}),
       h('ul', null, keys.map(function(k){
-        var c = cat[k], save = function(msg){ var p = {}; p['catalog.' + k] = c; push(l, p); changed(msg); };
+        var c = cat[k], save = function(f, msg){ var p = {}; p['catalog.' + k + '.' + f] = c[f]; push(l, p); changed(msg); };
         return h('li', null, [
           h('div', {class:'ctop'}, [h('span', {class:'cn', text: c.n}), (function(){ var t = priceTrend(l, c.n); return t.length > 1 ? trendChip(t[0].p - t[1].p) : null; })(), h('span', {class:'cc', text: (c.c || 0) + '× gekauft'})]),
           h('div', {class:'cbot'}, [
           h('select', {id:'cg-' + k, class:'cgin', 'aria-label':'Gruppe für ' + c.n, onchange: function(e){
-            c.g = e.target.value; save('Gruppe von „' + c.n + '“ gespeichert'); }},
+            c.g = e.target.value; save('g', 'Gruppe von „' + c.n + '“ gespeichert'); }},
             [h('option', {value:'', text:'Gruppe …', selected: !l.groups.some(function(g){ return g.id === c.g; })})].concat(
             l.groups.map(function(g){ return h('option', {value: g.id, text: g.t, selected: g.id === c.g}); }))),
           h('input', {id:'cp-' + k, class:'cpin', type:'number', inputmode:'decimal', min:'0', step:'0.01', value: typeof c.p === 'number' ? String(c.p) : '', placeholder:'€',
             'aria-label':'Preis pro Stück für ' + c.n, onchange: function(e){
               var v = parseFloat(e.target.value);
               c.p = isNaN(v) ? null : v;
-              save(c.p === null ? 'Preis von „' + c.n + '“ entfernt' : 'Preis von „' + c.n + '“ gespeichert');
+              save('p', c.p === null ? 'Preis von „' + c.n + '“ entfernt' : 'Preis von „' + c.n + '“ gespeichert');
             }}),
           confirmBtn('cat:' + k, '×', 'Vergessen?', 'attdel', function(){
             delete l.catalog[k]; var p = {}; p['catalog.' + k] = DEL; push(l, p); changed('„' + c.n + '“ vergessen');
@@ -2826,7 +2871,7 @@
   window.addEventListener('hashchange', joinFromHash);
   syncDue();
   reopenDue();
-  document.addEventListener('visibilitychange', function(){ if (!document.hidden) reopenDue(); });
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden){ reopenDue(); if (fb) retryUploads(); } });
   render();
   joinFromHash();
   handleLaunch();

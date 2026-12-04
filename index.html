@@ -285,6 +285,13 @@ form.add.bill .brow input{padding:7px 8px;font-size:14px}
 .entry .ea{flex:none;color:var(--accent);font-weight:700}
 .entry .ev{flex:none;font-variant-numeric:tabular-nums}
 .costs .clearbtn{justify-self:center;margin-top:6px}
+.billcard{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
+.billcard.closed{opacity:.75}
+.billtop{display:flex;justify-content:space-between;gap:8px;width:100%;background:none;border:0;padding:0;color:var(--ink);font:600 13px "Nunito Sans",system-ui,sans-serif;text-align:left;cursor:pointer}
+.billtop b{flex:none;font-variant-numeric:tabular-nums}
+.billbtns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.billbtns .clearbtn{margin-top:0}
+.billdone summary{font-size:13px;font-weight:700;color:var(--muted);cursor:pointer;padding:6px 0}
 .picker{position:fixed;inset:0;z-index:14;display:flex;flex-direction:column;background:var(--bg);padding:calc(env(safe-area-inset-top,0px) + 14px) 16px 0}
 .pickhead,.picker input[type="search"],.pickhelp,.pickbody{width:100%;max-width:640px;margin-left:auto;margin-right:auto}
 .pickhead{display:flex;align-items:center;justify-content:space-between;gap:12px}

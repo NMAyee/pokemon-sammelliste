@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 30;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 31;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -473,6 +473,7 @@
     l.remember = !!d.remember;
     if (d.k) l.k = d.k;
     l.log = d.log || {};
+    l.bills = d.bills || {};
     l.settled = d.settled || 0;
     l.catalog = d.catalog || {};
     delete l.joining;
@@ -491,7 +492,7 @@
     }).then(function(){
       var sid = randomId(24), items = {};
       l.items.forEach(function(i, ix){ if (typeof i.o !== 'number') i.o = ix; items[i.id] = itemDoc(i); });
-      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, log: l.log || {}, settled: l.settled || 0, k: l.k || 'other', remember: !!l.remember, catalog: l.catalog || {}, members: (function(){ var m = {}; m[fb.uid] = memberEntry(); return m; })(), created: fb.fs.serverTimestamp()})
+      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, log: l.log || {}, bills: l.bills || {}, settled: l.settled || 0, k: l.k || 'other', remember: !!l.remember, catalog: l.catalog || {}, members: (function(){ var m = {}; m[fb.uid] = memberEntry(); return m; })(), created: fb.fs.serverTimestamp()})
         .then(function(){
           l.shared = sid;
           var p = {}; p['lists.' + sid] = {t: l.t}; spacePush(p);
@@ -572,6 +573,7 @@
     add(data.nick);
     Object.keys(l.members || {}).forEach(function(k){ add(l.members[k] && l.members[k].name); });
     Object.keys(l.log || {}).forEach(function(k){ add(l.log[k].a); });
+    Object.keys(l.bills || {}).forEach(function(k){ var b = l.bills[k]; add(b.a); (b.items || []).forEach(function(x){ add(x.w); }); });
     return out;
   }
   function normName(l, n){
@@ -597,6 +599,60 @@
       });
     });
     return {ents: ents, total: total, share: share, rows: rows, moves: moves};
+  }
+
+  // Receipts: l.bills[id] = {t, a (paid at the shop), shop, items: [{n, q, p, w (for whom, '' = everyone)}], open, done}.
+  // Items with a person are owed by that person, the rest is split equally; a receipt stays open until payment is confirmed.
+  function billTotal(b){ return (b.items || []).reduce(function(s, x){ return s + (typeof x.p === 'number' ? x.p * (x.q || 1) : 0); }, 0); }
+  function billDebts(l, b){
+    var people = payerNames(l), owe = {}, payer = (b.a || '').toLowerCase(), shared = 0;
+    var name = function(n){ return people.filter(function(x){ return x.toLowerCase() === n.toLowerCase(); })[0] || n; };
+    (b.items || []).forEach(function(x){
+      var c = typeof x.p === 'number' ? x.p * (x.q || 1) : 0;
+      if (!x.w) shared += c;
+      else if (x.w.toLowerCase() !== payer) owe[name(x.w)] = (owe[name(x.w)] || 0) + c;
+    });
+    if (shared && people.length > 1) people.forEach(function(n){ if (n.toLowerCase() !== payer) owe[n] = (owe[n] || 0) + shared / people.length; });
+    return Object.keys(owe).filter(function(n){ return owe[n] > 0.005; }).map(function(n){ return {from: n, to: b.a, v: owe[n]}; });
+  }
+  var billsOpen = lsGet(KEY + ':bills') === '1', billOpenId = null;
+  function billsCard(l){
+    var all = Object.keys(l.bills || {}).map(function(k){ return {id: k, b: l.bills[k]}; }).sort(function(a, b){ return (b.b.t || 0) - (a.b.t || 0); });
+    if (!all.length) return null;
+    var open = all.filter(function(x){ return x.b.open; }), closed = all.filter(function(x){ return !x.b.open; });
+    var sum = {};
+    open.forEach(function(x){ billDebts(l, x.b).forEach(function(d){ var k = d.from + ' → ' + d.to; sum[k] = (sum[k] || 0) + d.v; }); });
+    var head = h('button', {type:'button', class:'costhead', 'aria-expanded': String(billsOpen), onclick: function(){
+      billsOpen = !billsOpen; lsSet(KEY + ':bills', billsOpen ? '1' : '0'); render();
+    }}, [h('b', {text: open.length ? 'Offene Belege (' + open.length + ')' : 'Belege – alles bezahlt'}), h('span', {class:'caret', 'aria-hidden':'true', text: billsOpen ? '▾' : '▸'})]);
+    var owed = Object.keys(sum).map(function(k){ var p = k.split(' → ');
+      return h('div', {class:'move'}, [h('b', {text: p[0]}), document.createTextNode(' schuldet '), h('b', {text: p[1]}), document.createTextNode(' ' + money(sum[k]))]); });
+    if (!billsOpen) return h('div', {class:'costs'}, [head].concat(owed.length ? owed : open.length ? [h('div', {class:'costline', text:'Niemand schuldet etwas.'})] : []));
+    var card = function(x){
+      var b = x.b, debts = billDebts(l, b), det = billOpenId === x.id;
+      var when = new Date(b.t).toLocaleDateString('de-AT', {weekday:'short', day:'2-digit', month:'2-digit'});
+      return h('div', {class:'billcard' + (b.open ? '' : ' closed')}, [
+        h('button', {type:'button', class:'billtop', 'aria-expanded': String(det), onclick: function(){ billOpenId = det ? null : x.id; render(); }}, [
+          h('span', {text: when + (b.shop ? ' · ' + b.shop : '') + ' · bezahlt von ' + (b.a || '?')}), h('b', {text: money(billTotal(b))})]),
+        b.open ? (debts.length ? h('div', null, debts.map(function(d){ return h('div', {class:'move'}, [h('b', {text: d.from}), document.createTextNode(' schuldet '),
+          h('b', {text: d.to}), document.createTextNode(' ' + money(d.v))]); })) : h('div', {class:'costline', text:'Niemand schuldet etwas.'}))
+          : h('div', {class:'costline', text:'Bezahlt' + (b.done ? ' am ' + new Date(b.done).toLocaleDateString('de-AT') : '') + (b.by ? ' – bestätigt von ' + b.by : '')}),
+        det ? h('div', {class:'hist'}, (b.items || []).map(function(it){
+          return h('div', {class:'entry'}, [h('span', {class:'en', text: ((it.q || 1) > 1 ? it.q + '× ' : '') + it.n}), h('span', {class:'ea', text: it.w || 'alle'}),
+            h('span', {class:'ev', text: typeof it.p === 'number' ? money(it.p * (it.q || 1)) : 'ohne Preis'})]);
+        })) : null,
+        b.open ? h('div', {class:'billbtns'}, [
+          confirmBtn('bpaid:' + x.id, debts.length ? 'Bezahlt – Beleg abschließen' : 'Beleg abschließen', 'Wirklich bezahlt?', 'billbtn', function(){
+            b.open = false; b.done = Date.now(); b.by = data.nick || '';
+            var p = {}; p['bills.' + x.id + '.open'] = false; p['bills.' + x.id + '.done'] = b.done; p['bills.' + x.id + '.by'] = b.by;
+            push(l, p); changed(); toast('Beleg abgeschlossen');
+          }),
+          det ? confirmBtn('bdel:' + x.id, 'Löschen', 'Beleg löschen?', 'clearbtn', function(){
+            delete l.bills[x.id]; var p = {}; p['bills.' + x.id] = DEL; push(l, p); changed('Beleg gelöscht');
+          }) : null]) : null]);
+    };
+    return h('div', {class:'costs'}, [head].concat(owed, open.map(card),
+      closed.length ? [h('details', {class:'billdone'}, [h('summary', {text:'Abgeschlossen (' + closed.length + ')'})].concat(closed.slice(0, 20).map(card)))] : []));
   }
 
   var expOpen = lsGet(KEY + ':expenses') === '1';
@@ -840,17 +896,17 @@
     var payer = keep(h('input', {id:'bill-payer', 'aria-label':'Bezahlt von', placeholder:'Name', value: bv('bill-payer', data.lastPayer || data.nick || ''),
       list:'bill-people', autocomplete:'off', maxlength:'30'}));
     var sum = h('p', {class:'bsum'}), hint = h('p', {class:'hint autohint'});
-    var mk = function(key, label, q, pre){
+    var mk = function(key, label, q, pre, w){
       return {
         q: keep(h('input', {id:'bq-' + key, class:'bq', type:'number', inputmode:'numeric', min:'1', step:'1', value: bv('bq-' + key, String(q)), 'aria-label':'Anzahl ' + label})),
         p: keep(h('input', {id:'bp-' + key, class:'bp', type:'number', inputmode:'decimal', min:'0', step:'0.01', value: bv('bp-' + key, pre !== null ? String(pre) : ''),
           placeholder:'€/Stück', 'aria-label':'Preis pro Stück ' + label})),
-        who: keep(h('input', {id:'bw-' + key, class:'bw', placeholder:'wie oben', value: bv('bw-' + key, ''), list:'bill-people', autocomplete:'off', maxlength:'30', 'aria-label':'Bezahlt von, nur ' + label}))};
+        who: keep(h('input', {id:'bw-' + key, class:'bw', placeholder:'alle', value: bv('bw-' + key, w || ''), list:'bill-people', autocomplete:'off', maxlength:'30', 'aria-label':'Für wen: ' + label}))};
     };
     var rows = items.map(function(i){
       var c = (l.catalog || {})[catKey(i.n)], x = hit[i.id];
       var pre = x && x.p !== null ? x.p : typeof i.p === 'number' ? i.p : c && typeof c.p === 'number' ? c.p : null;
-      var r = mk(i.id, i.n, x ? x.q : qty(i), pre);
+      var r = mk(i.id, i.n, x ? x.q : qty(i), pre, i.a);
       r.i = i;
       r.el = h('li', null, [h('div', {class:'bn'}, [document.createTextNode(i.n), x ? h('small', {class:'bscan', text: (i.d ? '' : 'nicht abgehakt · ') + 'Bon: ' + x.n}) : null]),
         h('div', {class:'brow'}, [r.q, r.p, r.who])]);
@@ -890,27 +946,28 @@
           if (!use.length){ hint.textContent = 'Nichts zum Speichern.'; return; }
           var who = normName(l, payer.value);
           if (!who){ hint.textContent = 'Bitte eintragen, wer bezahlt hat.'; payer.focus(); return; }
-          var p = {}, now = Date.now(), total = upd(), gone = {};
-          l.log = l.log || {};
-          use.forEach(function(r, ix){
-            var pr = parseFloat(r.p.value), id = uid('e'), n = r.i ? r.i.n : r.x.n;
-            var ent = {n: n, q: parseInt(r.q.value, 10) > 1 ? parseInt(r.q.value, 10) : 1, p: isNaN(pr) ? null : pr, a: normName(l, r.who.value) || who, t: now + ix};
-            l.log[id] = ent; p['log.' + id] = ent;
+          var p = {}, now = Date.now(), total = upd(), gone = {}, bid = uid('b');
+          var bill = {t: now, a: who, shop: scan && scan.shop || '', open: true, items: []};
+          use.forEach(function(r){
+            var pr = parseFloat(r.p.value), n = r.i ? r.i.n : r.x.n;
+            bill.items.push({n: n, q: parseInt(r.q.value, 10) > 1 ? parseInt(r.q.value, 10) : 1, p: isNaN(pr) ? null : pr, w: normName(l, r.who.value)});
             if (r.i){ p['items.' + r.i.id] = DEL; gone[r.i.id] = true; }
             if (!isNaN(pr)) remember(l, {n: n, p: pr, g: r.i ? r.i.g : scan && scan.g || (l.groups[0] && l.groups[0].id)}, !!r.i);
           });
+          l.bills = l.bills || {}; l.bills[bid] = bill; p['bills.' + bid] = bill;
           l.items = l.items.filter(function(i){ return !gone[i.id]; });
           push(l, p);
+          billsOpen = true; lsSet(KEY + ':bills', '1');
           data.lastPayer = who; billing = false; scan = null; billVals = {};
-          changed(); toast('Einkauf gespeichert – ' + money(total) + ', bezahlt von ' + who);
+          changed(); toast('Beleg gespeichert – ' + money(total) + ', offen bis bezahlt');
         }}, [
           h('div', {class:'sheethead'}, [h('h3', {text:'Einkauf abrechnen'}), h('button', {type:'button', class:'ghost', text:'Schließen', onclick: close})]),
           scanBox,
-          h('label', {class:'blabel', for:'bill-payer', text:'Bezahlt von'}), payer, people, hint,
-          rows.length ? h('div', {class:'brow bhead', 'aria-hidden':'true'}, [h('span', {text:'Anzahl'}), h('span', {text:'€ pro Stück'}), h('span', {text:'Bezahlt von'})]) : null,
+          h('label', {class:'blabel', for:'bill-payer', text:'Bezahlt von (an der Kassa)'}), payer, people, hint,
+          rows.length ? h('div', {class:'brow bhead', 'aria-hidden':'true'}, [h('span', {text:'Anzahl'}), h('span', {text:'€ pro Stück'}), h('span', {text:'Für'})]) : null,
           h('ul', {class:'blist'}, rows.map(function(r){ return r.el; })),
           sum,
-          h('p', {class:'hint', text:'Preise pro Stück eintragen. Die Einträge wandern danach in die Ausgaben und verschwinden von der Liste.'}),
+          h('p', {class:'hint', text:'„Bezahlt von“ = wer an der Kassa bezahlt hat. „Für“ = wer den Artikel übernimmt, leer = alle teilen. Der Beleg bleibt offen, bis die Bezahlung bestätigt ist.'}),
           h('button', {type:'submit', text:'Speichern'})])])]);
   }
 
@@ -995,7 +1052,11 @@
     }}, [h('b', {text: dues.length + (dues.length === 1 ? ' To-do fällig: ' : ' To-dos fällig: ')}),
       document.createTextNode(dues.slice(0, 4).map(function(x){ return x.i.n + (x.l !== l ? ' (' + x.l.t + ')' : ''); }).join(', ') + (dues.length > 4 ? ' …' : ''))]));
     if (showLists) root.appendChild(listSheet(l));
-    if (!mode){ var cc = k.bill && hasLog(l) ? expenseCard(l) : k.price && k.who ? costCard(l) : null; if (cc) root.appendChild(cc); }
+    if (!mode){
+      var bc = k.bill ? billsCard(l) : null, old = k.bill && logOpen(l).length ? expenseCard(l) : null;
+      var cc = bc || old ? null : k.price && k.who && !hasLog(l) ? costCard(l) : null;
+      [bc, old, cc].forEach(function(x){ if (x) root.appendChild(x); });
+    }
     if (mode === 'list') root.appendChild(listSettings(l));
     if (mode === 'backup') root.appendChild(backup());
 

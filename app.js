@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 61;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 62;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -1277,14 +1277,19 @@
   function lookupCode(code){
     var l = cur();
     status = 'Barcode ' + code + ' – suche Produkt …'; adding = addGroup || ''; prefill = {n: '', note: '', g: '', zs: '', sel: '', m: null, u: ''}; render();
-    fetch('https://world.openfoodfacts.org/api/v2/product/' + encodeURIComponent(code) + '.json?fields=product_name,product_name_de,brands,quantity')
+    fetch('https://world.openfoodfacts.org/api/v2/product/' + encodeURIComponent(code) + '.json?fields=product_name,product_name_de,product_name_en,product_name_fr,product_name_it,product_name_es,product_name_nl,generic_name_de,generic_name,brands,quantity,serving_quantity,serving_quantity_unit,categories')
       .then(function(r){ return r.json(); }).then(function(d){
+        // Many entries only have a name in another language, or only brand + category; take the first that exists.
         var p = d && d.status === 1 && d.product;
-        if (!p || !(p.product_name_de || p.product_name)) throw 0;
-        var brand = (p.brands || '').split(',')[0].trim(), name = (p.product_name_de || p.product_name).trim();
-        var q = /([\d.,]+)\s*(g|kg|ml|l|cl|stk|stück)\b/i.exec(p.quantity || ''), m = q ? parseFloat(q[1].replace(',', '.')) : null, u = q ? q[2].toLowerCase() : '';
+        if (!p) throw 0;
+        var brand = (p.brands || '').split(',')[0].trim();
+        var name = ['product_name_de', 'product_name', 'product_name_en', 'product_name_fr', 'product_name_it', 'product_name_es', 'product_name_nl', 'generic_name_de', 'generic_name']
+          .map(function(k){ return (p[k] || '').trim(); }).filter(Boolean)[0] || ((p.categories || '').split(',').pop() || '').trim();
+        if (!name && !brand) throw 0;
+        var q = /([\d.,]+)\s*(g|kg|ml|l|cl|stk|stück)\b/i.exec(p.quantity || (p.serving_quantity ? p.serving_quantity + ' ' + (p.serving_quantity_unit || '') : '')), m = q ? parseFloat(q[1].replace(',', '.')) : null, u = q ? q[2].toLowerCase() : '';
         if (u === 'cl'){ m = m * 10; u = 'ml'; }
-        prefill = {n: (brand && name.toLowerCase().indexOf(brand.toLowerCase()) < 0 ? brand + ' ' : '') + name, note: '', g: '', zs: '', sel: '', m: m, u: m ? normUnit(u) : ''};
+        var short = brand.replace(/\s+(company|gmbh|ag|inc\.?|ltd\.?|co\.?)$/i, '');
+        prefill = {n: ((short && name.toLowerCase().indexOf(short.toLowerCase().split(' ')[0]) < 0 ? short + ' ' : '') + name).trim(), note: '', g: '', zs: '', sel: '', m: m, u: m ? normUnit(u) : ''};
         status = 'Gefunden über Open Food Facts – bitte prüfen, dann „Hinzufügen“.';
       }).catch(function(){
         prefill = {n: '', note: 'Barcode ' + code, g: '', zs: '', sel: '', m: null, u: ''};

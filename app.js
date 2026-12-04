@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 63;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 64;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -277,7 +277,7 @@
     if (!rem(l)) return;
     var k = catKey(v.n), old = (l.catalog = l.catalog || {})[k] || {};
     var c = l.catalog[k] = {n: v.n, p: typeof v.p === 'number' ? v.p : typeof old.p === 'number' ? old.p : null,
-      g: v.g || old.g || '', c: (old.c || 0) + (edit ? 0 : 1), t: edit ? old.t || Date.now() : Date.now(), st: old.st || '', cat: old.cat || ''};
+      g: v.g || old.g || '', c: (old.c || 0) + (edit ? 0 : 1), t: edit ? old.t || Date.now() : Date.now(), st: old.st || '', cat: old.cat || '', hm: typeof old.hm === 'number' ? old.hm : null, hu: old.hu || ''};
     var p = {}; p['catalog.' + k] = c; push(l, p);
     if (!c.cat) queueCat(l, k);
   }
@@ -1266,11 +1266,15 @@
     if (!c || !c.st) return;
     c.st = ''; var p = {}; p['catalog.' + k + '.st'] = ''; push(l, p);
   }
+  function setHome(l, k, patch){
+    var c = l.catalog[k], p = {};
+    for (var f in patch){ c[f] = patch[f]; p['catalog.' + k + '.' + f] = patch[f]; }
+    push(l, p); changed();
+  }
   function setStock(l, k, st){
     var c = l.catalog[k]; c.st = st;
     var p = {}; p['catalog.' + k + '.st'] = st; push(l, p);
-    if (st === 'out' && !openItem(l, c.n)){ takeOver(l, c); toast('„' + c.n + '“ ist aus – auf die Liste gesetzt'); }
-    else changed();
+    changed();
   }
   function homeList(l){
     var cat = l.catalog || {}, keys = Object.keys(cat), cats = catList(l);
@@ -1289,12 +1293,32 @@
           var c = cat[k], on = !!openItem(l, c.n);
           var cs = h('select', {class:'catsel', 'aria-label':'Kategorie von ' + c.n, onchange: function(e){ setCat(l, k, e.target.value); }},
             [h('option', {value:'', text:'Kategorie …'})].concat(cats.map(function(x){ return h('option', {value: x, text: x, selected: c.cat === x}); })));
-          return h('div', {class:'home st-' + (c.st || 'ok')}, [h('div', {class:'txt'}, [h('div', {class:'name', text: c.n}),
-            h('div', {class:'note'}, [on ? h('span', {text:'auf der Liste'}) : null, cs])]),
-            h('div', {class:'stock', role:'group', 'aria-label':'Vorrat ' + c.n}, order.map(function(o){
-              return h('button', {type:'button', class:'stbtn ' + (o[0] || 'ok'), 'aria-pressed': String((c.st || '') === o[0]), text: o[1],
-                onclick: function(){ setStock(l, k, o[0]); }});
-            }))]);
+          // Amount at home: stepper + unit; 0 counts as empty, a new amount above 0 as "da" again.
+          var hm = typeof c.hm === 'number' ? c.hm : null;
+          var step = function(d){
+            var v = Math.max(0, Math.round(((hm || 0) + d) * 100) / 100), pt = {hm: v};
+            if (v === 0) pt.st = 'out'; else if (c.st === 'out') pt.st = '';
+            setHome(l, k, pt);
+          };
+          var amt = h('input', {class:'hmin', type:'number', inputmode:'decimal', min:'0', step:'any', value: hm !== null ? String(hm) : '', placeholder:'–',
+            'aria-label':'Menge zuhause ' + c.n, onchange: function(e){
+              var v = parseFloat(e.target.value), pt = {hm: isNaN(v) ? null : v};
+              if (v === 0) pt.st = 'out'; else if (v > 0 && c.st === 'out') pt.st = '';
+              setHome(l, k, pt); }});
+          var un = h('select', {class:'catsel hu', 'aria-label':'Einheit ' + c.n, onchange: function(e){ setHome(l, k, {hu: e.target.value}); }},
+            [h('option', {value:'', text:'Stk.'})].concat(UNITS.filter(function(u){ return u !== 'Stk.'; }).map(function(u){ return h('option', {value: u, text: u, selected: c.hu === u}); })));
+          return h('div', {class:'home st-' + (c.st || 'ok')}, [
+            h('div', {class:'hrow'}, [h('div', {class:'name', text: c.n}),
+              confirmBtn('home:' + k, '×', 'Entfernen?', 'attdel', function(){
+                delete l.catalog[k]; var p = {}; p['catalog.' + k] = DEL; push(l, p); changed('„' + c.n + '“ entfernt'); })]),
+            h('div', {class:'note'}, [cs, on ? h('span', {class:'onlist', text:'auf der Liste'})
+              : h('button', {type:'button', class:'tolist', text:'+ auf die Liste', onclick: function(){ takeOver(l, c); }})]),
+            h('div', {class:'hrow'}, [h('div', {class:'stepper'}, [h('button', {type:'button', text:'−', 'aria-label':'weniger', onclick: function(){ step(-1); }}), amt, un,
+                h('button', {type:'button', text:'+', 'aria-label':'mehr', onclick: function(){ step(1); }})]),
+              h('div', {class:'stock', role:'group', 'aria-label':'Vorrat ' + c.n}, order.map(function(o){
+                return h('button', {type:'button', class:'stbtn ' + (o[0] || 'ok'), 'aria-pressed': String((c.st || '') === o[0]), text: o[1],
+                  onclick: function(){ setStock(l, k, o[0]); }});
+              }))])]);
         }))]);
     });
     var nc = h('input', {id:'new-cat', placeholder:'Neue Kategorie', 'aria-label':'Neue Kategorie', maxlength:'40'});

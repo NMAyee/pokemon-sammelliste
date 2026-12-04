@@ -39,6 +39,8 @@
   - [ ] nach dem Chrome-Update der App am Handy prüfen
 
 - [x] Kategorien für gemerkte Artikel (KI sortiert ein, eigene möglich), Zuhause nach Kategorie, Liste optional; „Später kaufen“ per Wischen nach rechts (v63)
+  - [x] am Handy testen
+- [x] Zuhause: Menge mit −/+ und Einheit, × entfernen, „Leer“ ohne Automatik, Knopf „+ auf die Liste“ (v64)
   - [ ] am Handy testen
 
 ## Ideen 2 (Brainstorming 2026-12-04)

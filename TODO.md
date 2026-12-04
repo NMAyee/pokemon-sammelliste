@@ -30,7 +30,8 @@
 - [x] Design-Seite: Akzentfarbe, Schrift, Größe, Abhak-Symbol, Durchstreichen, kompakt (v52)
   - [x] am Handy testen
 - [x] Filter nur in der Liste und unter Bearbeiten → Einträge (v53)
-- [x] Abhak-Symbol gilt für alle Häkchen (Unteraufgaben, Schalter, Vorschauen) (v54)
+- [x] Abhak-Symbol gilt für alle Häkchen (Unteraufgaben, Schalter, Vorschauen) (v54, Pokéball-Schalter-Fix v55)
+  - [ ] am Handy testen
 
 ## Done
 

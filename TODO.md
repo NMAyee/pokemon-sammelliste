@@ -42,8 +42,9 @@
 - [x] Paket A (braucht Chrome-Update der App): In die App teilen (Text/Link → KI-Einträge) (v59)
 - [x] Paket A: App-Verknüpfungen (lange auf Symbol: Neuer Eintrag, Diktieren, Rechnung scannen) (v59)
   - [ ] nach dem Chrome-Update der App am Handy testen (Teilen-Menü, lange auf das Symbol)
-- [ ] Paket B: Vorrat „Zuhause“ – leer tippen setzt auf die Einkaufsliste
-- [ ] Paket B: Barcode scannen (Open Food Facts)
+- [x] Paket B: Vorrat „Zuhause“ – leer tippen setzt auf die Einkaufsliste (v60)
+- [x] Paket B: Barcode scannen (Open Food Facts) (v60)
+  - [ ] Paket B am Handy testen
 - [ ] Paket C: Abwechselnd zuständig bei wiederkehrenden To-dos (Option)
 - [ ] Paket C: Priorität (hoch/mittel/niedrig) mit Farbe und Sortierung
 - [ ] Paket C: Filter „Heute fällig“ (allgemeiner Filter)

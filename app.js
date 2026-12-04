@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 59;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 60;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -277,7 +277,7 @@
     if (!rem(l)) return;
     var k = catKey(v.n), old = (l.catalog = l.catalog || {})[k] || {};
     var c = l.catalog[k] = {n: v.n, p: typeof v.p === 'number' ? v.p : typeof old.p === 'number' ? old.p : null,
-      g: v.g || old.g || '', c: (old.c || 0) + (edit ? 0 : 1), t: edit ? old.t || Date.now() : Date.now()};
+      g: v.g || old.g || '', c: (old.c || 0) + (edit ? 0 : 1), t: edit ? old.t || Date.now() : Date.now(), st: old.st || ''};
     var p = {}; p['catalog.' + k] = c; push(l, p);
   }
   function catSorted(l){
@@ -497,7 +497,7 @@
   }
   // Back button closes the topmost open layer instead of leaving the app: one guard history entry while any layer is open.
   var guard = false, dropGuard = false;
-  function layered(){ return !!(viewer || aiAdd || picker || editId || billEdit || billing || adding !== null || attFor !== null || openId || linkFor || showLists || mode); }
+  function layered(){ return !!(viewer || scanner || aiAdd || picker || editId || billEdit || billing || adding !== null || attFor !== null || openId || linkFor || showLists || mode); }
   function guardHistory(){
     var on = layered();
     try {
@@ -507,6 +507,7 @@
   }
   function closeTop(){
     if (viewer){ URL.revokeObjectURL(viewer.url); viewer = null; }
+    else if (scanner) stopScanner();
     else if (aiAdd){ aiAdd = null; aiText = ''; }
     else if (detail) detail = null;
     else if (picker){ picker = false; pickQ = ''; }
@@ -1212,13 +1213,98 @@
   }
   // accept = images only opens Android's gallery-only photo picker; adding PDF brings back the chooser with the camera.
   var PHOTO_ACCEPT = 'image/*,application/pdf,.pdf';
+  // Home stock: every remembered entry has a state; "leer" puts it on the list, buying it (tick / receipt) resets it.
+  var homeView = {};
+  function homeOn(l){ return rem(l) && !!homeView[l.id]; }
+  function homeBought(l, n){
+    var k = catKey(n), c = (l.catalog || {})[k];
+    if (!c || !c.st) return;
+    c.st = ''; var p = {}; p['catalog.' + k + '.st'] = ''; push(l, p);
+  }
+  function setStock(l, k, st){
+    var c = l.catalog[k]; c.st = st;
+    var p = {}; p['catalog.' + k + '.st'] = st; push(l, p);
+    if (st === 'out' && !openItem(l, c.n)){ takeOver(l, c); toast('„' + c.n + '“ ist aus – auf die Liste gesetzt'); }
+    else changed();
+  }
+  function homeList(l){
+    var cat = l.catalog || {}, keys = Object.keys(cat);
+    if (!keys.length) return [h('p', {class:'hint', text:'Noch keine gemerkten Einträge. Alles, was du einkaufst, erscheint hier.'})];
+    var order = [['out', 'Leer'], ['low', 'Wenig'], ['', 'Da']];
+    return l.groups.concat([{id: '', t: 'Ohne Gruppe'}]).map(function(g){
+      var ks = keys.filter(function(k){ var cg = cat[k].g; return g.id ? cg === g.id : !l.groups.some(function(x){ return x.id === cg; }); })
+        .sort(function(a, b){ var sa = cat[a].st || '', sb = cat[b].st || ''; var r = {out: 0, low: 1, '': 2}; return r[sa] - r[sb] || cat[a].n.localeCompare(cat[b].n, 'de'); });
+      if (!ks.length) return null;
+      return h('section', null, [h('h2', null, [h('span', {text: g.t}), h('span', {text: ks.filter(function(k){ return cat[k].st; }).length + ' knapp'})]),
+        h('div', {class:'list'}, ks.map(function(k){
+          var c = cat[k], on = !!openItem(l, c.n);
+          return h('div', {class:'home st-' + (c.st || 'ok')}, [h('div', {class:'txt'}, [h('div', {class:'name', text: c.n}),
+            on ? h('div', {class:'note', text:'steht auf der Liste'}) : null]),
+            h('div', {class:'stock', role:'group', 'aria-label':'Vorrat ' + c.n}, order.map(function(o){
+              return h('button', {type:'button', class:'stbtn ' + (o[0] || 'ok'), 'aria-pressed': String((c.st || '') === o[0]), text: o[1],
+                onclick: function(){ setStock(l, k, o[0]); }});
+            }))]);
+        }))]);
+    });
+  }
+  // ---------- Barcode: live camera + BarcodeDetector, name from Open Food Facts, then the prefilled + sheet
+  var BD = window.BarcodeDetector, scanner = null;
+  function stopScanner(){
+    if (scanner && scanner.stream) scanner.stream.getTracks().forEach(function(t){ t.stop(); });
+    if (scanner) clearInterval(scanner.timer);
+    scanner = null;
+  }
+  function openScanner(){
+    adding = null; scanner = {msg: 'Kamera wird gestartet …'}; render();
+    var det;
+    try { det = new BD({formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128']}); } catch(e){ scanner.msg = 'Barcode-Erkennung nicht verfügbar.'; return render(); }
+    navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}, audio: false}).then(function(stream){
+      if (!scanner){ stream.getTracks().forEach(function(t){ t.stop(); }); return; }
+      scanner.stream = stream; scanner.msg = 'Barcode in den Rahmen halten …'; render();
+      var v = $('scan-video'); if (v){ v.srcObject = stream; v.play().catch(function(){}); }
+      scanner.timer = setInterval(function(){
+        var vid = $('scan-video'); if (!vid || vid.readyState < 2 || scanner.busy) return;
+        scanner.busy = true;
+        det.detect(vid).then(function(codes){
+          scanner.busy = false;
+          if (codes.length && scanner){ var code = codes[0].rawValue; try { navigator.vibrate && navigator.vibrate(30); } catch(e){} stopScanner(); lookupCode(code); }
+        }, function(){ scanner.busy = false; });
+      }, 300);
+    }).catch(function(e){ if (scanner){ scanner.msg = e && e.name === 'NotAllowedError' ? 'Kamera nicht erlaubt – in den App-Einstellungen freigeben.' : 'Kamera nicht verfügbar.'; render(); } });
+  }
+  function lookupCode(code){
+    var l = cur();
+    status = 'Barcode ' + code + ' – suche Produkt …'; adding = addGroup || ''; prefill = {n: '', note: '', g: '', zs: '', sel: '', m: null, u: ''}; render();
+    fetch('https://world.openfoodfacts.org/api/v2/product/' + encodeURIComponent(code) + '.json?fields=product_name,product_name_de,brands,quantity')
+      .then(function(r){ return r.json(); }).then(function(d){
+        var p = d && d.status === 1 && d.product;
+        if (!p || !(p.product_name_de || p.product_name)) throw 0;
+        var brand = (p.brands || '').split(',')[0].trim(), name = (p.product_name_de || p.product_name).trim();
+        var q = /([\d.,]+)\s*(g|kg|ml|l|cl|stk|stück)\b/i.exec(p.quantity || ''), m = q ? parseFloat(q[1].replace(',', '.')) : null, u = q ? q[2].toLowerCase() : '';
+        if (u === 'cl'){ m = m * 10; u = 'ml'; }
+        prefill = {n: (brand && name.toLowerCase().indexOf(brand.toLowerCase()) < 0 ? brand + ' ' : '') + name, note: '', g: '', zs: '', sel: '', m: m, u: m ? normUnit(u) : ''};
+        status = 'Gefunden über Open Food Facts – bitte prüfen, dann „Hinzufügen“.';
+      }).catch(function(){
+        prefill = {n: '', note: 'Barcode ' + code, g: '', zs: '', sel: '', m: null, u: ''};
+        status = 'Produkt nicht gefunden – bitte Namen eintippen.';
+      }).then(function(){ if (adding !== null) render(); });
+  }
+  function scannerSheet(){
+    var close = function(){ stopScanner(); render(); };
+    return h('div', null, [h('div', {class:'backdrop', onclick: close}),
+      h('div', {class:'addsheet scansheet', role:'dialog', 'aria-label':'Barcode scannen'}, [
+        h('div', {class:'sheethead'}, [h('h3', {text:'Barcode scannen'}), h('button', {type:'button', class:'ghost', text:'Schließen', onclick: close})]),
+        h('div', {class:'scanframe'}, [h('video', {id:'scan-video', playsinline: true, muted: true, autoplay: true})]),
+        h('p', {class:'hint', text: scanner.msg})])]);
+  }
   function aiTools(){
-    if (!RECAPTCHA_KEY) return null;
+    var bc = BD && navigator.mediaDevices ? h('button', {type:'button', class:'ghost', text:'Barcode', onclick: openScanner}) : null;
+    if (!RECAPTCHA_KEY) return bc ? h('div', {class:'aitools'}, [bc]) : null;
     var l = cur(), pf = h('input', {type:'file', id:'rec-file', class:'visually-hidden', accept: PHOTO_ACCEPT, onchange: function(e){ recognize(l, e.target.files && e.target.files[0]); }});
     return h('div', {class:'aitools'}, [
       h('label', {class:'aibtn', for:'rec-file', text:'Foto erkennen (KI)'}), pf,
       h('button', {type:'button', class:'ghost', text:'Rezept / Liste (KI)', onclick: function(){ openAiAdd(false); }}),
-      SR ? micBtn('Diktieren', function(){ openAiAdd(true); }) : null]);
+      SR ? micBtn('Diktieren', function(){ openAiAdd(true); }) : null, bc]);
   }
   function aiSheet(l){
     var close = function(){ aiAdd = null; aiText = ''; render(); };
@@ -1384,6 +1470,7 @@
             var pr = parseFloat(r.p.value), n = r.i ? r.i.n : r.x.n;
             bill.items.push({n: n, q: parseInt(r.q.value, 10) > 1 ? parseInt(r.q.value, 10) : 1, p: isNaN(pr) ? null : pr, w: normName(l, r.who.value)});
             if (r.i){ p['items.' + r.i.id] = DEL; gone[r.i.id] = true; }
+            if (rem(l)) homeBought(l, n);
             if (!isNaN(pr)) remember(l, {n: n, p: pr, g: r.i ? r.i.g : scan && scan.g || (l.groups[0] && l.groups[0].id)}, !!r.i);
           });
           l.bills = l.bills || {}; l.bills[bid] = bill; p['bills.' + bid] = bill;
@@ -1473,7 +1560,10 @@
       mode ? h('div', {class:'tabs', role:'tablist', 'aria-label':'Bearbeiten'}, Object.keys(MODES).map(function(m){
         return h('button', {type:'button', class:'tab', role:'tab', 'aria-selected': String(m === mode), text: MODES[m], onclick: function(){ setMode(m); }});
       })) : null,
-      cnt, bar, !mode || mode === 'items' ? h('div', {class:'meta'}, [chips, budget]) : null,
+      !mode && rem(l) ? h('div', {class:'tabs scope', role:'tablist', 'aria-label':'Ansicht'}, [[false, 'Einkaufsliste'], [true, 'Zuhause']].map(function(x){
+        return h('button', {type:'button', class:'tab', role:'tab', 'aria-selected': String(!!homeView[l.id] === x[0]), text: x[1], onclick: function(){ homeView[l.id] = x[0]; render(); }});
+      })) : null,
+      cnt, bar, (!mode && !homeOn(l)) || mode === 'items' ? h('div', {class:'meta'}, [chips, budget]) : null,
       l.shared ? h('div', {class:'sync'}, [
         h('span', {text: (syncInfo[l.shared] || (fb ? 'Geteilt' : 'Geteilt · verbindet …')) +
           (others(l).length ? ' · mit ' + others(l).join(', ') : ' · noch niemand sonst')}),
@@ -1495,7 +1585,8 @@
     if (mode === 'backup') root.appendChild(backup());
     if (mode === 'look') root.appendChild(lookSettings());
 
-    if (mode !== 'list' && mode !== 'backup' && mode !== 'look') l.groups.forEach(function(g){
+    if (!mode && homeOn(l)) homeList(l).forEach(function(x){ if (x) root.appendChild(x); });
+    else if (mode !== 'list' && mode !== 'backup' && mode !== 'look') l.groups.forEach(function(g){
       var all = items.filter(function(i){ return i.g === g.id; });
       var shown = all.filter(function(i){ return (f === 'all' || (f === 'wish' ? i.wish && !i.d : (f === 'done') === !!i.d)) && condMatch(l, i) && shopMatch(l, i); })
         .sort(function(a, b){ return (a.d ? 1 : 0) - (b.d ? 1 : 0) || (k.due ? (a.due || '9') < (b.due || '9') ? -1 : (a.due || '9') > (b.due || '9') ? 1 : 0 : 0); });
@@ -1511,7 +1602,7 @@
     });
 
     if (mode === 'groups') root.appendChild(groupAdd(l));
-    if (!mode){ var often = oftenSection(l); if (often) root.appendChild(often); }
+    if (!mode && !homeOn(l)){ var often = oftenSection(l); if (often) root.appendChild(often); }
     if (!mode && ((done && k.clear) || (k.bill && (done || RECAPTCHA_KEY)))) root.appendChild(h('div', {class:'clearrow'}, [
       !k.bill || !(done || RECAPTCHA_KEY) ? null : h('button', {type:'button', class:'billbtn', text: done ? 'Einkauf abrechnen (' + done + ')' : 'Rechnung abrechnen', onclick: function(){ billing = true; status = ''; render(); }}),
       !k.clear || !done ? null : confirmBtn('clear', 'Erledigte entfernen (' + done + ')',
@@ -1527,6 +1618,7 @@
     if (picker){ var pp = pickerPage(l); root.appendChild(pp); pp.querySelector('.pickbody').scrollTop = pickScroll; }
     if (picker && detail) root.appendChild(detailSheet(l));
     if (aiAdd) root.appendChild(aiSheet(l));
+    if (scanner){ root.appendChild(scannerSheet()); var sv = $('scan-video'); if (sv && scanner.stream && sv.srcObject !== scanner.stream){ sv.srcObject = scanner.stream; sv.play().catch(function(){}); } }
     root.appendChild(h('div', {class:'status', role:'status', text: status}));
     root.appendChild(h('div', {class:'status', text: 'Version ' + APP_VERSION}));
     if (viewer) root.appendChild(h('div', {class:'viewer' + (viewer.pages ? ' pdf' : ''), role:'dialog', 'aria-label': viewer.name}, [
@@ -1936,7 +2028,9 @@
       'aria-label': i.n, onchange: function(){
         if (cb.checked && kind(l).due && i.rep && i.due) return advance(l, i);
         if (!cb.checked) i.nx = '';
-        i.d = cb.checked; var p = {}; p['items.' + i.id + '.d'] = i.d; push(l, p); changed(); }});
+        i.d = cb.checked; var p = {}; p['items.' + i.id + '.d'] = i.d; push(l, p);
+        if (i.d && rem(l)) homeBought(l, i.n);
+        changed(); }});
     var k = kind(l), q = k.qty ? qty(i) : 1, each = q > 1 && k.price && typeof i.p === 'number' ? q + ' × ' + euro(i.p) : '', who = k.who ? i.a : '', due = k.due && i.due && !(i.d && i.rep) ? i.due : '', cond = k.cond ? [i.zs, i.sel].filter(Boolean).join(' · ') : '', shp = k.shop ? i.sh || '' : '', wsh = k.wish && i.wish && !i.d, subs = k.due ? i.sub || [] : [], rp = k.due && i.rep ? repText(i.rep) + (i.d && i.nx ? ' · wieder ' + dueText(i.nx) : '') : '';
     var txt = h('div', {class:'txt'}, [h('div', {class:'name'}, [q > 1 ? h('span', {class:'qty', text: q + '×'}) : null, k.qty && amtText(i) ? h('span', {class:'amt', text: amtText(i)}) : null, document.createTextNode(i.n)]),
       i.note || who || each || due || cond || rp || subs.length || shp || wsh ? h('div', {class:'note'}, [wsh ? h('span', {class:'wish', text:'★ gewünscht'}) : null,

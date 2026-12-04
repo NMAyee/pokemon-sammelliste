@@ -61,7 +61,7 @@
 - [x] Paket C: Abwechselnd zuständig bei wiederkehrenden To-dos (Option) (v70)
 - [x] Paket C: Priorität (hoch/mittel/niedrig) mit Farbe und Sortierung (v70)
 - [x] Paket C: Filter „Heute fällig“ (allgemeiner Filter) (v70)
-  - [ ] Paket C am Handy testen
+  - [x] Paket C am Handy testen
 - [ ] Paket D: Aktivitätsverlauf in geteilten Listen + Hinweis beim Öffnen
 - [ ] Paket D: Vorlagen und Liste duplizieren
 - [ ] Paket D: Listen archivieren statt löschen

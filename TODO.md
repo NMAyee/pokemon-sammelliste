@@ -20,7 +20,9 @@
 - [x] Sammelliste: Status „gewünscht“, Wunschliste teilen (v46)
 - [x] Foto pro Eintrag (v46)
 - [x] Einträge per Ziehen sortieren (Griff am Rand) (v46)
-  - [ ] Paket 4 (v46) am Handy testen
+  - [x] Paket 4 (v46) am Handy testen
+  - [x] Sortieren ohne Bearbeiten-Modus: halten + ziehen, flüssig (v47)
+  - [ ] v47 Sortieren am Handy testen
 
 ## Done
 

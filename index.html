@@ -197,6 +197,10 @@ form.add.row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:cen
 .swipe .item.dragging{transition:none}
 .sdel{position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-end;padding-right:22px;background:var(--muted);color:#fff;font:800 14px "Nunito Sans",system-ui,sans-serif;transition:background .15s}
 .swipe.armed .sdel{background:var(--accent)}
+.swipe.shifting{transition:transform .18s ease}
+.swipe.lifted{position:relative;z-index:5;box-shadow:0 8px 22px rgba(0,0,0,.25);border-radius:10px}
+.swipe.lifted .item{background:var(--accent-soft)}
+.swipe.settle{transition:transform .18s ease}
 .swipe.gone{transition:height .2s ease;border-top-color:transparent}
 form.add.insheet{margin:0;border:0;padding:0;background:none}
 .who{font-weight:800;color:var(--accent)}
@@ -300,8 +304,6 @@ button.mic{display:inline-flex;align-items:center;justify-content:center;gap:4px
 .item .note .wish{font-weight:800;color:var(--accent)}
 .phbtn{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:0 8px;font:700 12px "Nunito Sans",system-ui,sans-serif;cursor:pointer}
 .wishrow{display:flex;align-items:center;gap:8px;font-size:14px}
-.drag{flex:none;padding:6px 4px;color:var(--muted);font-weight:800;letter-spacing:-2px;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
-.item.dragrow{background:var(--accent-soft);box-shadow:0 4px 14px rgba(0,0,0,.18);position:relative;z-index:2}
 .month{display:grid;gap:2px;padding:8px 0;border-top:1px solid var(--line)}
 .aibrow{grid-template-columns:1fr 1fr 80px}
 form.add .aibrow input,form.add .aibrow select{padding:7px 8px;font-size:14px}

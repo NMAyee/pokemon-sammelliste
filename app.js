@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 46;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 47;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -1846,7 +1846,6 @@
       })) : null]);
     var kids = [cb, txt];
     if (k.price && typeof i.p === 'number') kids.push(h('span', {class:'price', text: euro(cost(i))}));
-    if (mode === 'items') kids.unshift(dragHandle(l, i));
     if (mode === 'items'){
       kids.push(h('button', {class:'chg', type:'button', 'aria-label': i.n + ' ändern', text:'Ändern',
         onclick: function(e){ e.preventDefault(); openId = i.id; render(); }}));
@@ -1856,8 +1855,8 @@
     var el = h('label', {class:'item' + (i.d ? ' done' : ''), for: 'c-' + i.id}, kids);
     return mode ? el : gestures(l, i, el);
   }
-  // Swipe left past 40 % of the row deletes it in one go (slides out, collapses, "Rückgängig" in the toast); a long
-  // press arms the row and opens the edit sheet on release, so the finger never lands in the sheet.
+  // Swipe left past 40 % of the row deletes it in one go (slides out, collapses, "Rückgängig" in the toast). A long
+  // press arms the row: moving up/down then sorts it, releasing opens the edit sheet (so the finger never lands in it).
   // Both swallow the click that would tick the box.
   var blockUntil = 0;
   ['click', 'mousedown', 'mouseup'].forEach(function(t){ document.addEventListener(t, function(e){
@@ -1865,24 +1864,63 @@
   var editId = null;
   function gestures(l, i, el){
     var x0 = 0, y0 = 0, dx = 0, w = 0, drag = false, moved = false, eat = false, armed = false, timer = null, later = null;
+    var sorting = false, sib = [], rects = [], me = 0, target = 0, hgt = 0;
     var openEdit = function(){ clearTimeout(later); if (!armed) return; armed = false; blockUntil = Date.now() + 400; editId = i.id; status = ''; render(); };
     var bg = h('div', {class:'sdel', 'aria-hidden':'true'}, [h('span', {text:'Löschen'})]);
-    var wrap = h('div', {class:'swipe'}, [bg, el]);
+    var wrap = h('div', {class:'swipe', 'data-id': i.id}, [bg, el]);
     var set = function(v){ el.style.transform = v ? 'translateX(' + v + 'px)' : ''; };
     el.addEventListener('pointerdown', function(e){
       x0 = e.clientX; y0 = e.clientY; dx = 0; drag = false; moved = false; eat = false; armed = false; w = el.offsetWidth || 300;
       clearTimeout(timer);
       timer = setTimeout(function(){ if (!moved){ armed = true; eat = true; el.classList.add('held'); try { navigator.vibrate && navigator.vibrate(15); } catch(err){} } }, 500);
     });
+    var startSort = function(){
+      sorting = true; armed = false; el.classList.remove('held');
+      sib = [].filter.call(wrap.parentNode.children, function(c){ return c.classList.contains('swipe'); });
+      rects = sib.map(function(c){ return c.getBoundingClientRect(); });
+      me = sib.indexOf(wrap); target = me; hgt = rects[me].height;
+      wrap.classList.add('lifted');
+      sib.forEach(function(c){ if (c !== wrap) c.classList.add('shifting'); });
+      try { navigator.vibrate && navigator.vibrate(10); } catch(err){}
+    };
+    var moveSort = function(my){
+      var lo = rects[0].top - rects[me].top, hi = rects[rects.length - 1].bottom - rects[me].bottom;
+      my = Math.max(lo, Math.min(hi, my));
+      wrap.style.transform = 'translateY(' + my + 'px)';
+      var center = rects[me].top + hgt / 2 + my, t = 0;
+      sib.forEach(function(c, j){ if (j !== me && rects[j].top + rects[j].height / 2 < center) t++; });
+      target = t;
+      sib.forEach(function(c, j){
+        if (j === me) return;
+        var k = j < me ? j : j - 1, sh = j < me && k >= target ? hgt : j > me && k < target ? -hgt : 0;
+        c.style.transform = sh ? 'translateY(' + sh + 'px)' : '';
+      });
+    };
+    var endSort = function(){
+      sorting = false; eat = true;
+      var off = target === me ? 0 : target > me ? rects[target].bottom - rects[me].bottom : rects[target].top - rects[me].top;
+      wrap.classList.add('settle'); wrap.style.transform = off ? 'translateY(' + off + 'px)' : '';
+      setTimeout(function(){
+        if (target === me){ sib.forEach(function(c){ c.classList.remove('shifting', 'lifted', 'settle'); c.style.transform = ''; }); return; }
+        var order = sib.filter(function(c){ return c !== wrap; });
+        order.splice(target, 0, wrap);
+        saveOrder(l, order.map(function(c){ return c.dataset.id; }));
+      }, 190);
+    };
+    // After the hold, the browser must not start scrolling: cancel the touch moves ourselves.
+    el.addEventListener('touchmove', function(e){ if (armed || sorting) e.preventDefault(); }, {passive: false});
     el.addEventListener('pointermove', function(e){
       var mx = e.clientX - x0, my = e.clientY - y0;
-      if (armed || (!moved && Math.abs(mx) < 10 && Math.abs(my) < 10)) return;
+      if (sorting){ moveSort(my); return; }
+      if (armed){ if (Math.abs(my) > 8){ clearTimeout(later); try { el.setPointerCapture(e.pointerId); } catch(err){} startSort(); moveSort(my); } return; }
+      if (!moved && Math.abs(mx) < 10 && Math.abs(my) < 10) return;
       moved = true; clearTimeout(timer);
       if (!drag && mx < -16 && Math.abs(mx) > Math.abs(my) * 1.5){ drag = true; el.classList.add('dragging'); try { el.setPointerCapture(e.pointerId); } catch(err){} }
       if (drag){ dx = Math.min(0, mx); set(dx); wrap.classList.toggle('armed', dx < -w * 0.4); }
     });
     var end = function(e){
       clearTimeout(timer);
+      if (sorting){ endSort(); return; }
       if (armed){ el.classList.remove('held'); if (e.type === 'pointercancel') armed = false; else later = setTimeout(openEdit, 300); return; }
       if (!drag) return;
       drag = false; eat = true; el.classList.remove('dragging');
@@ -2023,36 +2061,14 @@
     return h('div', {class:'row'}, [h('label', {class:'filepick small', for: file.id, text: i.ph ? 'Foto ersetzen' : 'Foto hinzufügen'}), file,
       i.ph ? h('button', {type:'button', class:'ghost', text:'Foto entfernen', onclick: function(){ dropFile(i.ph); i.ph = null; pushItem(l, i); changed('Foto entfernt'); }}) : null]);
   }
-  // Drag to sort (Bearbeiten → Einträge): the handle moves the row inside its group; o is renumbered for that group.
-  function dragHandle(l, i){
-    var hd = h('span', {class:'drag', 'aria-label':'Ziehen zum Sortieren', role:'button', text:'⋮⋮'});
-    hd.addEventListener('click', function(e){ e.preventDefault(); });
-    hd.addEventListener('pointerdown', function(e){
-      e.preventDefault();
-      var row = hd.closest('.item'), list = row && row.parentNode;
-      if (!list) return;
-      try { hd.setPointerCapture(e.pointerId); } catch(err){}
-      row.classList.add('dragrow');
-      var move = function(ev){
-        var others = [].filter.call(list.children, function(c){ return c !== row && c.classList.contains('item'); });
-        var before = others.filter(function(c){ var r = c.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; })[0];
-        if (before){ if (row.nextSibling !== before) list.insertBefore(row, before); }
-        else if (others.length && others[others.length - 1].nextSibling !== row) list.insertBefore(row, others[others.length - 1].nextSibling);
-      };
-      var up = function(){
-        hd.removeEventListener('pointermove', move); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up);
-        row.classList.remove('dragrow');
-        var ids = [].map.call(list.querySelectorAll('.item input[type="checkbox"]:not(.subcb)'), function(c){ return c.id.slice(2); });
-        var group = ids.map(function(id){ return l.items.filter(function(x){ return x.id === id; })[0]; }).filter(Boolean);
-        var slots = group.map(function(x, ix){ return typeof x.o === 'number' ? x.o : ix; }).sort(function(a, b){ return a - b; });
-        var p = {};
-        group.forEach(function(x, ix){ var o = slots[ix] + (ix && slots[ix] <= slots[ix - 1] ? ix * 0.001 : 0); if (x.o !== o){ x.o = o; p['items.' + x.id + '.o'] = o; } });
-        l.items.sort(function(a, b){ return (a.o || 0) - (b.o || 0); });
-        push(l, p); changed();
-      };
-      hd.addEventListener('pointermove', move); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up);
-    });
-    return hd;
+  // Renumber o for the rows of one list block in their new DOM order (o slots of the group are reused).
+  function saveOrder(l, ids){
+    var group = ids.map(function(id){ return l.items.filter(function(x){ return x.id === id; })[0]; }).filter(Boolean);
+    var slots = group.map(function(x, ix){ return typeof x.o === 'number' ? x.o : ix; }).sort(function(a, b){ return a - b; });
+    var p = {};
+    group.forEach(function(x, ix){ var o = slots[ix] + (ix && slots[ix] <= slots[ix - 1] ? ix * 0.001 : 0); if (x.o !== o){ x.o = o; p['items.' + x.id + '.o'] = o; } });
+    l.items.sort(function(a, b){ return (a.o || 0) - (b.o || 0); });
+    push(l, p); changed();
   }
   function fixRep(v){ if (v.rep && !v.due) v.due = today(); return v; }
   function editForm(l, i){

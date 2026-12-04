@@ -8,8 +8,70 @@
   "background_color": "#EEF1F5",
   "theme_color": "#EEF1F5",
   "icons": [
-    { "src": "nika-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "nika-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "nika-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "nika-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "nika-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "nika-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
+  "shortcuts": [
+    {
+      "name": "Neuer Eintrag",
+      "short_name": "Neu",
+      "url": "./?do=add",
+      "icons": [
+        {
+          "src": "nika-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Diktieren",
+      "short_name": "Diktieren",
+      "url": "./?do=dictate",
+      "icons": [
+        {
+          "src": "nika-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Rechnung scannen",
+      "short_name": "Rechnung",
+      "url": "./?do=scan",
+      "icons": [
+        {
+          "src": "nika-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }

@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 58;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 59;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -1093,6 +1093,41 @@
     r.onerror = function(e){ aiAdd.listening = false; aiAdd.err = e.error === 'not-allowed' ? 'Mikrofon nicht erlaubt – in den App-Einstellungen freigeben.' : 'Nichts verstanden (' + e.error + ').'; render(); };
     r.onend = function(){ if (aiAdd && aiAdd.listening){ aiAdd.listening = false; render(); } };
     try { r.start(); } catch(err){ aiAdd.listening = false; render(); }
+  }
+  function aiFromUrl(l, url){
+    aiAdd = {busy: true}; render();
+    aiBase().then(function(b){
+      var m = b.ai.getGenerativeModel(b.inst, {model: AI_MODEL, tools: [{urlContext: {}}]});
+      return m.generateContent('Lies die Seite ' + url + ' und gib nur die Zutaten bzw. die Artikel als einfache Liste zurück, ' +
+        'eine Zeile pro Artikel mit Menge (z. B. „500 g Mehl“). Ohne Einleitung, ohne Zubereitung.');
+    }).then(function(res){
+      var t = (res.response.text() || '').trim();
+      if (!t) throw {message: 'Seite nicht lesbar'};
+      aiText = t; aiRead(l, null);
+    }).catch(function(e){
+      aiAdd = {err: 'Link nicht gelesen (' + (e && (e.code || e.message) || 'Fehler') + ') – den Rezepttext kopieren und hier einfügen.'}; aiText = url; render();
+    });
+  }
+  // Launches from outside: share target (?title&text&url) and app shortcuts (?do=add|dictate|scan).
+  function handleLaunch(){
+    var q = new URLSearchParams(location.search), d = q.get('do'), shared = q.has('text') || q.has('url') || q.has('title');
+    if (!shared && !d) return;
+    try { history.replaceState(null, '', location.pathname); } catch(e){}
+    var l = cur(), k = kind(l);
+    if (shared){
+      var text = [q.get('title'), q.get('text')].filter(Boolean).join('\n').trim(), url = q.get('url') || (/^https?:\/\/\S+$/.test(text) ? text : '');
+      if (!url){ var m = /https?:\/\/\S+/.exec(text || ''); if (m && text.replace(m[0], '').trim().length < 40) url = m[0]; }
+      if (!RECAPTCHA_KEY){ adding = ''; status = 'Geteilt: ' + (text || url); return render(); }
+      aiAdd = {}; aiText = text || url;
+      if (url && (!text || text === url || text.length < 120)) return aiFromUrl(l, url);
+      return aiRead(l, null);
+    }
+    if (d === 'add'){ if (k.tiles) openPicker(); else openAdd(''); }
+    else if (d === 'dictate') openAiAdd(!!SR);
+    else if (d === 'scan'){
+      if (!k.bill){ var sl = data.lists.filter(function(x){ return kind(x).bill; })[0]; if (sl){ data.current = sl.id; save(); } }
+      billing = true; render();
+    }
   }
   function openAiAdd(dictateNow){
     adding = null; aiAdd = {}; aiText = ''; status = ''; render();
@@ -2326,5 +2361,6 @@
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) reopenDue(); });
   render();
   joinFromHash();
+  handleLaunch();
   if (data.space || data.lists.some(function(x){ return x.shared; })) initFirebase();
 })();

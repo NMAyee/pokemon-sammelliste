@@ -39,8 +39,9 @@
   - [ ] nach dem Chrome-Update der App am Handy prüfen
 
 ## Ideen 2 (Brainstorming 2026-12-04)
-- [ ] Paket A (braucht Chrome-Update der App): In die App teilen (Text/Link → KI-Einträge)
-- [ ] Paket A: App-Verknüpfungen (lange auf Symbol: Neuer Eintrag, Diktieren, Rechnung scannen)
+- [x] Paket A (braucht Chrome-Update der App): In die App teilen (Text/Link → KI-Einträge) (v59)
+- [x] Paket A: App-Verknüpfungen (lange auf Symbol: Neuer Eintrag, Diktieren, Rechnung scannen) (v59)
+  - [ ] nach dem Chrome-Update der App am Handy testen (Teilen-Menü, lange auf das Symbol)
 - [ ] Paket B: Vorrat „Zuhause“ – leer tippen setzt auf die Einkaufsliste
 - [ ] Paket B: Barcode scannen (Open Food Facts)
 - [ ] Paket C: Abwechselnd zuständig bei wiederkehrenden To-dos (Option)

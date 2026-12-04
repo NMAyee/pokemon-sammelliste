@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 66;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 67;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -1371,11 +1371,8 @@
     for (var f in patch){ c[f] = patch[f]; p['catalog.' + k + '.' + f] = patch[f]; }
     push(l, p); changed();
   }
-  function setStock(l, k, st){
-    var c = l.catalog[k]; c.st = st;
-    var p = {}; p['catalog.' + k + '.st'] = st; push(l, p);
-    changed();
-  }
+  // "Leer" also sets the amount at home to 0.
+  function setStock(l, k, st){ setHome(l, k, st === 'out' ? {st: st, hm: 0} : {st: st}); }
   function homeList(l){
     var cat = l.catalog || {}, keys = Object.keys(cat), cats = catList(l);
     if (!keys.length) return [h('p', {class:'hint', text:'Noch keine gemerkten Einträge. Alles, was du einkaufst, erscheint hier.'})];

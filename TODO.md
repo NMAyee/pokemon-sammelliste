@@ -41,6 +41,8 @@
 - [x] Kategorien für gemerkte Artikel (KI sortiert ein, eigene möglich), Zuhause nach Kategorie, Liste optional; „Später kaufen“ per Wischen nach rechts (v63)
   - [x] am Handy testen
 - [x] Zuhause: Menge mit −/+ und Einheit, × entfernen, „Leer“ ohne Automatik, Knopf „+ auf die Liste“ (v64)
+  - [x] am Handy testen
+- [x] Sorten verknüpfen: Zuhause zusammengefasst, Preisvergleich, eine Kachel pro Produkt, „egal welche“ auf die Liste, KI fasst zusammen (v65)
   - [ ] am Handy testen
 
 ## Ideen 2 (Brainstorming 2026-12-04)

@@ -9,7 +9,7 @@
 - [ ] Geschäft pro Eintrag/Gruppe, Filter im Laden
 - [ ] Ausgaben-Auswertung pro Monat aus abgeschlossenen Belegen
 - [x] Preisverlauf pro Artikel (teurer/billiger als zuletzt) (v43)
-  - [ ] Paket 3 (v43) am Handy testen
+  - [x] Paket 3 (v43–v45) am Handy testen
   - [x] Menge + Einheit pro Eintrag, KI-Vorschau änderbar, Packungen nur wenn genannt (v44)
   - [x] Wischen löscht in einem Zug mit Animation statt Knopf (v45)
 - [x] To-dos mit Unteraufgaben (v39)

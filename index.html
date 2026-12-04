@@ -38,7 +38,7 @@ h1{font:700 26px/1.1 "Pixelify Sans","Courier New",monospace;margin:0;letter-spa
 .bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--accent);transition:width .3s}
 .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
-.chips{display:flex;gap:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;min-width:0;max-width:100%}
 .chip{border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:13px;font-weight:600;padding:6px 12px;border-radius:999px;cursor:pointer}
 .chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .budget{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -116,7 +116,7 @@ input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid 
 .editbtn.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:800}
 form.add{margin-top:18px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
 form.add h3{margin:0;font:700 14px "Pixelify Sans","Courier New",monospace;letter-spacing:.06em;text-transform:uppercase}
-form.add .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+form.add .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 form.add input,form.add select{width:100%;font:inherit;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 form.add button{font:800 14px "Nunito Sans",system-ui,sans-serif;padding:10px;border:0;border-radius:8px;background:var(--accent);color:#fff;cursor:pointer}
 form.add.edit{margin:0;border:0;border-top:1px solid var(--line);border-radius:0;background:var(--accent-soft)}
@@ -164,7 +164,7 @@ form.add textarea{width:100%;font:13px/1.3 ui-monospace,Consolas,monospace;paddi
 form.add .hint,div.add .hint{margin:0;font-size:13px;color:var(--muted)}
 div.add{margin-top:18px;display:grid;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
 div.add h3{margin:0;font:700 14px "Pixelify Sans","Courier New",monospace;letter-spacing:.06em;text-transform:uppercase}
-div.add .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+div.add .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 div.add textarea{width:100%;font:13px/1.3 ui-monospace,Consolas,monospace;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);resize:vertical}
 div.add button{font:800 14px "Nunito Sans",system-ui,sans-serif;padding:10px;border:0;border-radius:8px;background:var(--accent);color:#fff;cursor:pointer}
 div.add button.ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
@@ -192,7 +192,7 @@ div.add button.danger.armed{background:var(--accent);color:#fff}
 div.add button.ghost.armed{background:var(--accent);color:#fff;border-color:var(--accent)}
 .spacebox{display:grid;gap:8px;margin-top:4px;padding:10px 4px 2px;border-top:1px solid var(--line)}
 .spacebox .hint{margin:0;font-size:13px;color:var(--muted)}
-.spacebox .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.spacebox .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 .spacebox input{width:100%;font:13px/1.3 ui-monospace,Consolas,monospace;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .spacebox button{font:800 14px "Nunito Sans",system-ui,sans-serif;padding:10px;border:0;border-radius:8px;background:var(--accent);color:#fff;cursor:pointer}
 .spacebox button.ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
@@ -227,7 +227,7 @@ div.add button.ghost.armed{background:var(--accent);color:#fff;border-color:var(
 form.add .sheethead button.ghost{padding:6px 12px;font-size:13px}
 .sheethead button.ghost{flex:none;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:800 13px "Nunito Sans",system-ui,sans-serif;cursor:pointer}
 .swipe .item.held{background:var(--accent-soft)}
-form.add.row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+form.add.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
 .viewer.pdf{justify-content:flex-start}
 .pdfpages{flex:1;width:100%;max-width:900px;overflow:auto;display:grid;gap:10px;align-content:start}
 .pdfpages canvas{display:block;width:100%;height:auto;background:#fff;border-radius:4px}
@@ -266,14 +266,14 @@ div.add > select,.sheet select{width:100%;font:inherit;padding:9px 10px;border-r
 .sheet form{flex-wrap:wrap}
 .sheet form input{flex:1 1 100%}
 .sheet select{flex:1;width:auto;min-width:0}
-.duelabel{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+.duelabel{display:grid;grid-column:1/-1;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:center;font-size:13px;color:var(--muted)}
 .due{font-weight:700}
 .due.late{color:var(--accent)}
 .gbar{height:4px;border-radius:2px;background:var(--line);overflow:hidden;margin:-4px 4px 8px}
 .gbar i{display:block;height:100%;background:var(--accent);transition:width .3s}
 .gbar.full i{background:var(--ok)}
 .gfull{color:var(--ok);font-weight:800}
-.duerow{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.duerow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
 form.add .duerow input[type="time"]{width:auto}
 .duebanner{display:block;width:100%;margin-top:12px;padding:10px 14px;border:1px solid var(--accent);border-radius:12px;background:var(--accent-soft);color:var(--ink);font:inherit;font-size:14px;text-align:left;cursor:pointer}
 .duebanner b{color:var(--accent)}
@@ -356,7 +356,7 @@ form.add .qchip.in{border-color:var(--accent);background:var(--accent-soft);colo
 .pchip{flex:none;font-size:12px;font-weight:800;padding:1px 8px;border-radius:999px;color:hsl(var(--h),65%,32%);background:hsl(var(--h),70%,90%)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pchip{color:hsl(var(--h),75%,78%);background:hsl(var(--h),35%,22%)}}
 :root[data-theme="dark"] .pchip{color:hsl(var(--h),75%,78%);background:hsl(var(--h),35%,22%)}
-.duerow.three{grid-template-columns:1fr auto auto}
+.duerow.three{grid-template-columns:minmax(0,1fr) auto}
 .aitools{display:flex;flex-wrap:wrap;gap:8px}
 .picker .aitools{margin-top:10px}
 .aitools button,form.add .aitools button{flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:800 13px "Nunito Sans",system-ui,sans-serif;cursor:pointer}
@@ -376,7 +376,7 @@ button.mic{display:inline-flex;align-items:center;justify-content:center;gap:4px
 .item.done .thumb{opacity:.55}
 .wishrow{display:flex;align-items:center;gap:8px;font-size:14px}
 .month{display:grid;gap:2px;padding:8px 0;border-top:1px solid var(--line)}
-.aibrow{grid-template-columns:1fr 1fr 80px}
+.aibrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 72px}
 form.add .aibrow input,form.add .aibrow select{padding:7px 8px;font-size:14px}
 form.add button.dueclr{padding:8px 12px}
 input[type="checkbox"].subcb{width:20px;height:20px;border-width:2px;border-radius:6px}
@@ -391,7 +391,7 @@ form.add .qchip.sel{border-color:var(--ok);background:var(--ok-soft);color:var(-
 .blist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .blist li{display:grid;gap:6px;padding:8px 10px;border-radius:10px;background:var(--surface);border:1px solid var(--line)}
 .bn{font-weight:700;overflow-wrap:anywhere}
-.brow{display:grid;grid-template-columns:64px 1fr 1fr;gap:6px}
+.brow{display:grid;grid-template-columns:56px minmax(0,1fr) minmax(0,1fr);gap:6px}
 form.add.bill .brow input{padding:7px 8px;font-size:14px}
 .bhead{padding:0 11px;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .bsum{margin:0;text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
@@ -434,6 +434,9 @@ form.add.beditor input{background:var(--surface)}
 .tile .tq{position:absolute;top:6px;right:8px;font:800 12px "Nunito Sans",system-ui,sans-serif}
 .tile.new{border-style:dashed}
 .pickhint{margin:28px auto;max-width:36ch;text-align:center;font-size:13px;color:var(--muted)}
+form.add input,form.add select,form.add textarea,div.add input,div.add select,div.add textarea,.addsheet input,.addsheet select{min-width:0;max-width:100%}
+.addsheet,.addsheet *{overflow-wrap:anywhere}
+form.add .duerow.three input[type="time"]{width:100%}
 </style>
 </head>
 <body>

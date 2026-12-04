@@ -9,6 +9,8 @@
 - [x] Paket D: Vorlagen und Liste duplizieren (v71)
 - [x] Paket D: Listen archivieren statt löschen (v71)
   - [ ] Paket D am Handy testen
+- [x] Alle Fenster auf Bildschirmbreite: Raster schrumpfen, Felder mit langen Optionen, Datum/Uhrzeit umgebrochen, Filter-Chips umbrechen (v72)
+  - [ ] am Handy prüfen (Spieleliste, To-do, Abrechnen, KI-Vorschau)
 
 ## Done
 

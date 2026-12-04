@@ -284,6 +284,15 @@ form.add .qchip.in{border-color:var(--accent);background:var(--accent-soft);colo
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pchip{color:hsl(var(--h),75%,78%);background:hsl(var(--h),35%,22%)}}
 :root[data-theme="dark"] .pchip{color:hsl(var(--h),75%,78%);background:hsl(var(--h),35%,22%)}
 .duerow.three{grid-template-columns:1fr auto auto}
+.aitools{display:flex;flex-wrap:wrap;gap:8px}
+.aitools button,form.add .aitools button{flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:800 13px "Nunito Sans",system-ui,sans-serif;cursor:pointer}
+button.mic{display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.filepick.small{padding:10px;font-size:14px}
+.aiitem{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.aiitem small.bscan{flex-basis:100%;margin-left:36px}
+.trend{display:inline-block;margin-left:6px;font-size:12px;font-weight:800;padding:1px 6px;border-radius:999px}
+.trend.up{color:var(--accent);background:var(--accent-soft)}
+.trend.down{color:var(--ok);background:var(--ok-soft)}
 form.add button.dueclr{padding:8px 12px}
 input[type="checkbox"].subcb{width:20px;height:20px;border-width:2px;border-radius:6px}
 input[type="checkbox"].subcb:checked{background:var(--ok);border-color:var(--ok)}

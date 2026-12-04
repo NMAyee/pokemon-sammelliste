@@ -4,11 +4,12 @@
 
 ## Ideen (Brainstorming 2026-12-04)
 - [x] Wiederkehrende To-dos (z. B. jeden Dienstag) (v39)
-- [ ] Einkaufsliste per KI aus Rezept (Text oder Foto)
-- [ ] Spracheingabe im +-Fenster (mehrere Einträge per KI)
+- [x] Einkaufsliste per KI aus Rezept (Text oder Foto) (v43)
+- [x] Spracheingabe im +-Fenster (mehrere Einträge per KI) (v43)
 - [ ] Geschäft pro Eintrag/Gruppe, Filter im Laden
 - [ ] Ausgaben-Auswertung pro Monat aus abgeschlossenen Belegen
-- [ ] Preisverlauf pro Artikel (teurer/billiger als zuletzt)
+- [x] Preisverlauf pro Artikel (teurer/billiger als zuletzt) (v43)
+  - [ ] Paket 3 (v43) am Handy testen
 - [x] To-dos mit Unteraufgaben (v39)
   - [x] Paket 2 (v39–v42) am Handy testen
   - [x] Datum leerbar, „Nächstes Mal“ bei Wiederholung, Person in Unteraufgaben farbig (v40)

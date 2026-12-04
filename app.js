@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 42;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 43;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -433,7 +433,7 @@
   }
   // Back button closes the topmost open layer instead of leaving the app: one guard history entry while any layer is open.
   var guard = false, dropGuard = false;
-  function layered(){ return !!(viewer || picker || editId || billEdit || billing || adding !== null || attFor !== null || openId || linkFor || showLists || mode); }
+  function layered(){ return !!(viewer || aiAdd || picker || editId || billEdit || billing || adding !== null || attFor !== null || openId || linkFor || showLists || mode); }
   function guardHistory(){
     var on = layered();
     try {
@@ -443,6 +443,7 @@
   }
   function closeTop(){
     if (viewer){ URL.revokeObjectURL(viewer.url); viewer = null; }
+    else if (aiAdd){ aiAdd = null; aiText = ''; }
     else if (detail) detail = null;
     else if (picker){ picker = false; pickQ = ''; }
     else if (editId) editId = null;
@@ -706,6 +707,20 @@
 
   // Receipts: l.bills[id] = {t, a (paid at the shop), shop, items: [{n, q, p, w (for whom, '' = everyone)}], open, done}.
   // Items with a person are owed by that person, the rest is split equally; a receipt stays open until payment is confirmed.
+  // Price trend: the last two receipts that contain the item with a price, newest first.
+  function priceTrend(l, name){
+    var k = name.trim().toLowerCase(), out = [];
+    Object.keys(l.bills || {}).map(function(id){ return l.bills[id]; }).sort(function(a, b){ return (b.t || 0) - (a.t || 0); }).forEach(function(b){
+      if (out.length >= 2) return;
+      var x = (b.items || []).filter(function(it){ return it.n.toLowerCase() === k && typeof it.p === 'number'; })[0];
+      if (x) out.push({p: x.p, t: b.t});
+    });
+    return out;
+  }
+  function trendChip(diff, since){
+    if (Math.abs(diff) < 0.005) return null;
+    return h('span', {class:'trend ' + (diff > 0 ? 'up' : 'down'), text: (diff > 0 ? '+' : '−') + money(Math.abs(diff)) + (since ? ' ggü. ' + new Date(since).toLocaleDateString('de-AT', {day:'2-digit', month:'2-digit'}) : '')});
+  }
   function billTotal(b){ return (b.items || []).reduce(function(s, x){ return s + (typeof x.p === 'number' ? x.p * (x.q || 1) : 0); }, 0); }
   function billDebts(l, b){
     var people = payerNames(l), owe = {}, payer = (b.a || '').toLowerCase(), shared = 0;
@@ -924,6 +939,7 @@
       h('div', {class:'pickhead'}, [h('div', null, [h('h3', {text:'Eintrag wählen'}), h('small', {text: l.t + ' · ' + onList + ' auf der Liste'})]),
         h('button', {type:'button', class:'editbtn on', text:'✓ Fertig', onclick: closePicker})]),
       search,
+      aiTools(),
       h('p', {class:'pickhelp', text:'Tippen = auf die Liste / wieder runter · lange drücken = Anzahl, Person, Notiz'}),
       body]);
   }
@@ -956,22 +972,131 @@
   // Enterprise) is mandatory for AI Logic, so the scan stays off until RECAPTCHA_KEY is set.
   var RECAPTCHA_KEY = '6Le0jT4uAAAAACiO2JcEJy8L7Y4ixw72gW0oL6zp', AI_MODEL = 'gemini-4-hydrogen';
   var aiLoading = null, scan = null, billVals = {};
-  function initAI(){
+  function aiBase(){
     if (!RECAPTCHA_KEY) return Promise.reject({message: 'KI noch nicht eingerichtet'});
     if (aiLoading) return aiLoading;
     aiLoading = initFirebase().then(function(){
       return Promise.all([import(FB_SDK + 'firebase-app.js'), import(FB_SDK + 'firebase-app-check.js'), import(FB_SDK + 'firebase-ai.js')]);
     }).then(function(m){
-      var app = m[0].getApp(), ai = m[2], S = ai.Schema;
+      var app = m[0].getApp(), ai = m[2];
       m[1].initializeAppCheck(app, {provider: new m[1].ReCaptchaEnterpriseProvider(RECAPTCHA_KEY), isTokenAutoRefreshEnabled: true});
-      return ai.getGenerativeModel(ai.getAI(app, {backend: new ai.GoogleAIBackend()}), {model: AI_MODEL, generationConfig: {
-        responseMimeType: 'application/json',
-        responseSchema: S.object({properties: {
-          items: S.array({items: S.object({properties: {name: S.string(), qty: S.number(), unitPrice: S.number(), match: S.string()}, optionalProperties: ['match']})}),
-          total: S.number(), shop: S.string()}, optionalProperties: ['total', 'shop']})}});
+      return {ai: ai, S: ai.Schema, inst: ai.getAI(app, {backend: new ai.GoogleAIBackend()})};
     });
     aiLoading.catch(function(){ aiLoading = null; });
     return aiLoading;
+  }
+  function aiModel(schema){
+    return aiBase().then(function(b){
+      return b.ai.getGenerativeModel(b.inst, {model: AI_MODEL, generationConfig: {responseMimeType: 'application/json', responseSchema: schema(b.S)}});
+    });
+  }
+  function initAI(){
+    return aiModel(function(S){ return S.object({properties: {
+      items: S.array({items: S.object({properties: {name: S.string(), qty: S.number(), unitPrice: S.number(), match: S.string()}, optionalProperties: ['match']})}),
+      total: S.number(), shop: S.string()}, optionalProperties: ['total', 'shop']}); });
+  }
+
+  // "Mit KI hinzufügen": recipe or list as text, photo or dictation -> preview with ticks -> entries.
+  var aiAdd = null, aiText = '';
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  function dictate(onText){
+    if (!SR) return;
+    var r = new SR();
+    r.lang = 'de-AT'; r.interimResults = false; r.maxAlternatives = 1;
+    aiAdd = aiAdd || {}; aiAdd.listening = true; aiAdd.err = ''; render();
+    r.onresult = function(e){ aiAdd.listening = false; onText(e.results[0][0].transcript); };
+    r.onerror = function(e){ aiAdd.listening = false; aiAdd.err = e.error === 'not-allowed' ? 'Mikrofon nicht erlaubt – in den App-Einstellungen freigeben.' : 'Nichts verstanden (' + e.error + ').'; render(); };
+    r.onend = function(){ if (aiAdd && aiAdd.listening){ aiAdd.listening = false; render(); } };
+    try { r.start(); } catch(err){ aiAdd.listening = false; render(); }
+  }
+  function openAiAdd(dictateNow){
+    adding = null; aiAdd = {}; aiText = ''; status = ''; render();
+    if (dictateNow) dictate(function(t){ aiText = t; aiRead(cur(), null); });
+  }
+  function aiRead(l, file){
+    var text = aiText.trim();
+    if (!text && !file) return;
+    var k = kind(l), cat = l.catalog || {};
+    aiAdd = {busy: true}; render();
+    var prompt = 'Mache aus ' + (file ? 'dem Bild' : 'dem Text') + ' Einträge für die Liste „' + l.t + '“ (' + k.t + '). ' +
+      'Ist es ein Rezept, liste die Zutaten als Einkaufsartikel (gleiche Zutaten zusammenfassen; Grundzutaten wie Salz, Pfeffer, Wasser und Öl weglassen). ' +
+      'Pro Eintrag: name = kurzer Artikelname, qty = Anzahl Packungen oder Stück (mindestens 1), note = Menge oder Hinweis wie „500 g“ (sonst leer), ' +
+      'group = die passendste dieser Gruppen oder leer: ' + JSON.stringify(l.groups.map(function(g){ return g.t; })) + '. ' +
+      'Bekannte Einträge, deren Schreibweise du übernimmst: ' + JSON.stringify(Object.keys(cat).map(function(c){ return cat[c].n; }).slice(0, 150)) + '.' +
+      (text ? ' Text: ' + text : '');
+    var model = aiModel(function(S){ return S.object({properties: {items: S.array({items: S.object({properties: {
+      name: S.string(), qty: S.number(), note: S.string(), group: S.string()}, optionalProperties: ['note', 'group']})})}}); });
+    Promise.all([model, file ? (/pdf/.test(file.type) ? file : scanImage(file)) : null]).then(function(r){
+      var parts = [{text: prompt}];
+      if (!r[1]) return r[0].generateContent(parts);
+      return blobToB64(r[1]).then(function(b64){ parts.push({inlineData: {mimeType: r[1].type || 'image/jpeg', data: b64}}); return r[0].generateContent(parts); });
+    }).then(function(res){
+      var out = JSON.parse(res.response.text()), items = (out.items || []).filter(function(x){ return x && x.name; });
+      if (!items.length) throw {message: 'nichts erkannt'};
+      aiAdd = {items: items.map(function(x){
+        var g = l.groups.filter(function(gr){ return x.group && gr.t.toLowerCase() === String(x.group).toLowerCase(); })[0];
+        return {n: String(x.name).slice(0, 120), q: x.qty >= 1 ? Math.round(x.qty) : 1, note: String(x.note || '').slice(0, 160), g: g ? g.id : '', on: true};
+      })};
+      render();
+    }).catch(function(e){ aiAdd = {err: 'Nicht gelesen (' + (e && (e.code || e.message) || 'Fehler') + ').'}; render(); });
+  }
+  function aiApply(l){
+    var k = kind(l), n = 0;
+    aiAdd.items.forEach(function(x){
+      if (!x.on) return;
+      var g = groupFor(l, x.g || addGroup), ex = k.qty ? openItem(l, x.n) : null;
+      if (ex){ ex.q = qty(ex) + x.q; if (x.note && !ex.note) ex.note = x.note; pushItem(l, ex); }
+      else {
+        var c = (l.catalog || {})[catKey(x.n)];
+        var ni = {id: uid('i'), g: g.id, n: x.n, note: x.note, p: c && typeof c.p === 'number' ? c.p : null, d: false, o: Date.now() + n, a: '', q: x.q};
+        l.items.push(ni); pushItem(l, ni);
+      }
+      remember(l, {n: x.n, p: null, g: g.id});
+      n++;
+    });
+    aiAdd = null; aiText = ''; picker = false;
+    changed(); toast(n + (n === 1 ? ' Eintrag' : ' Einträge') + ' hinzugefügt');
+  }
+  var MIC = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2z"/></svg>';
+  function micBtn(label, onclick){
+    var b = h('button', {type:'button', class:'ghost mic', 'aria-label': label, onclick: onclick});
+    b.innerHTML = MIC; b.appendChild(document.createTextNode(' ' + label));
+    return b;
+  }
+  function aiTools(){
+    if (!RECAPTCHA_KEY) return null;
+    return h('div', {class:'aitools'}, [
+      h('button', {type:'button', class:'ghost', text:'Rezept / Liste (KI)', onclick: function(){ openAiAdd(false); }}),
+      SR ? micBtn('Diktieren', function(){ openAiAdd(true); }) : null]);
+  }
+  function aiSheet(l){
+    var close = function(){ aiAdd = null; aiText = ''; render(); };
+    var a = aiAdd, body;
+    if (a.busy) body = [h('p', {class:'hint', text:'KI liest …'})];
+    else if (a.items) body = [h('p', {class:'hint', text:'Abwählen, was nicht auf die Liste soll:'}),
+      h('ul', {class:'blist'}, a.items.map(function(x, ix){
+        var cb = h('input', {type:'checkbox', id:'ai-' + ix, checked: x.on, onchange: function(){ x.on = cb.checked; }});
+        var g = l.groups.filter(function(gr){ return gr.id === x.g; })[0];
+        return h('li', null, [h('label', {class:'bn aiitem', for: cb.id}, [cb, h('span', {text: (x.q > 1 ? x.q + '× ' : '') + x.n}),
+          h('small', {class:'bscan', text: [x.note, g ? g.t : ''].filter(Boolean).join(' · ')})])]);
+      })),
+      h('div', {class:'row'}, [h('button', {type:'button', class:'ghost', text:'Zurück', onclick: function(){ aiAdd = {}; render(); }}),
+        h('button', {type:'submit', text:'Hinzufügen'})])];
+    else {
+      var ta = h('textarea', {id:'ai-text', rows:'5', placeholder:'Rezept oder Liste einfügen, z. B. „Milch, 2 Paprika, Eier“', oninput: function(e){ aiText = e.target.value; }});
+      ta.value = aiText;
+      var file = h('input', {type:'file', id:'ai-file', class:'visually-hidden', accept:'image/*,application/pdf,.pdf', onchange: function(e){
+        var f = e.target.files && e.target.files[0]; if (f) aiRead(l, f); }});
+      body = [ta, a.listening ? h('p', {class:'hint', text:'Ich höre zu …'}) : null, a.err ? h('p', {class:'hint', text: a.err}) : null,
+        h('div', {class:'row'}, [h('label', {class:'filepick small', for:'ai-file', text:'Foto / PDF'}), file,
+          SR ? micBtn('Diktieren', function(){ dictate(function(t){ aiText = (aiText ? aiText + ', ' : '') + t; aiRead(l, null); }); }) : null]),
+        h('button', {type:'submit', text:'Auslesen'})];
+    }
+    return h('div', null, [
+      h('div', {class:'backdrop', onclick: close}),
+      h('div', {class:'addsheet', role:'dialog', 'aria-label':'Mit KI hinzufügen'}, [
+        h('form', {class:'add', onsubmit: function(e){ e.preventDefault(); if (a.items) aiApply(l); else aiRead(l, null); }},
+          [h('div', {class:'sheethead'}, [h('h3', {text:'Mit KI hinzufügen'}), h('button', {type:'button', class:'ghost', text:'Schließen', onclick: close})])].concat(body))])]);
   }
   // Long receipts need more pixels than the 1600 px used for attachments.
   function scanImage(file){
@@ -1053,7 +1178,8 @@
       var pre = x && x.p !== null ? x.p : typeof i.p === 'number' ? i.p : c && typeof c.p === 'number' ? c.p : null;
       var r = mk(i.id, i.n, x ? x.q : qty(i), pre, i.a);
       r.i = i;
-      r.el = h('li', null, [h('div', {class:'bn'}, [document.createTextNode(i.n), x ? h('small', {class:'bscan', text: (i.d ? '' : 'nicht abgehakt · ') + 'Bon: ' + x.n}) : null]),
+      r.tr = h('span', {class:'trendslot'}); r.last = priceTrend(l, i.n)[0];
+      r.el = h('li', null, [h('div', {class:'bn'}, [document.createTextNode(i.n), r.tr, x ? h('small', {class:'bscan', text: (i.d ? '' : 'nicht abgehakt · ') + 'Bon: ' + x.n}) : null]),
         h('div', {class:'brow'}, [r.q, r.p, r.who])]);
       return r;
     }).concat(extra.map(function(x, ix){
@@ -1061,7 +1187,8 @@
       r.x = x;
       r.on = keep(h('input', {type:'checkbox', id:'bo-' + key, checked: bv('bo-' + key, x.on), 'aria-label': x.n + ' übernehmen'}));
       r.on.addEventListener('change', function(){ billVals[r.on.id] = r.on.checked; upd(); });
-      r.el = h('li', {class:'bextra'}, [h('label', {class:'bn', for: r.on.id}, [r.on, h('span', {text: x.n}), h('small', {class:'bscan', text:'neu vom Bon'})]),
+      r.tr = h('span', {class:'trendslot'}); r.last = priceTrend(l, x.n)[0];
+      r.el = h('li', {class:'bextra'}, [h('label', {class:'bn', for: r.on.id}, [r.on, h('span', {text: x.n}), r.tr, h('small', {class:'bscan', text:'neu vom Bon'})]),
         h('div', {class:'brow'}, [r.q, r.p, r.who])]);
       return r;
     }));
@@ -1070,7 +1197,8 @@
       sum.textContent = 'Summe ' + money(t) + (scan && scan.total !== null && scan.total !== undefined ? ' · Bon ' + money(scan.total) : '');
       return t;
     };
-    rows.forEach(function(r){ r.p.addEventListener('input', upd); r.q.addEventListener('input', upd); });
+    var trend = function(r){ r.tr.textContent = ''; var p = parseFloat(r.p.value); if (!r.last || isNaN(p)) return; var c = trendChip(p - r.last.p, r.last.t); if (c) r.tr.appendChild(c); };
+    rows.forEach(function(r){ r.p.addEventListener('input', upd); r.q.addEventListener('input', upd); r.p.addEventListener('input', function(){ trend(r); }); trend(r); });
     upd();
     var groupSel = h('select', {id:'scan-group', 'aria-label':'Rechnung anheften an'}, [h('option', {value:'', text:'nicht anheften'})].concat(
       l.groups.map(function(g, ix){ return h('option', {value: g.id, text: 'an „' + g.t + '“ anheften', selected: scan ? g.id === scan.g : ix === 0}); })));
@@ -1237,6 +1365,7 @@
     if (billing){ var bs = billSheet(l); if (bs) root.appendChild(bs); }
     if (picker){ var pp = pickerPage(l); root.appendChild(pp); pp.querySelector('.pickbody').scrollTop = pickScroll; }
     if (picker && detail) root.appendChild(detailSheet(l));
+    if (aiAdd) root.appendChild(aiSheet(l));
     root.appendChild(h('div', {class:'status', role:'status', text: status}));
     root.appendChild(h('div', {class:'status', text: 'Version ' + APP_VERSION}));
     if (viewer) root.appendChild(h('div', {class:'viewer' + (viewer.pages ? ' pdf' : ''), role:'dialog', 'aria-label': viewer.name}, [
@@ -1568,7 +1697,7 @@
       h('ul', null, keys.map(function(k){
         var c = cat[k], save = function(msg){ var p = {}; p['catalog.' + k] = c; push(l, p); changed(msg); };
         return h('li', null, [
-          h('div', {class:'ctop'}, [h('span', {class:'cn', text: c.n}), h('span', {class:'cc', text: (c.c || 0) + '× gekauft'})]),
+          h('div', {class:'ctop'}, [h('span', {class:'cn', text: c.n}), (function(){ var t = priceTrend(l, c.n); return t.length > 1 ? trendChip(t[0].p - t[1].p) : null; })(), h('span', {class:'cc', text: (c.c || 0) + '× gekauft'})]),
           h('div', {class:'cbot'}, [
           h('select', {id:'cg-' + k, class:'cgin', 'aria-label':'Gruppe für ' + c.n, onchange: function(e){
             c.g = e.target.value; save('Gruppe von „' + c.n + '“ gespeichert'); }},
@@ -1830,7 +1959,7 @@
       changed(msg); toast(msg);
     }}, [h('div', {class:'sheethead'}, [h('h3', {text:'Eintrag hinzufügen'}),
         h('button', {type:'button', class:'ghost', text:'Schließen', onclick: function(){ adding = null; render(); }})]),
-      ].concat(formBody(f, l), [h('button', {type:'submit', text:'Hinzufügen'}),
+      aiTools()].concat(formBody(f, l), [h('button', {type:'submit', text:'Hinzufügen'}),
       status ? h('p', {class:'hint', text: status}) : null]));
   }
 

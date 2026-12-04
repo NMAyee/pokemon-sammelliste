@@ -6,7 +6,7 @@
   "scope": "./",
   "display": "standalone",
   "background_color": "#EEF1F5",
-  "theme_color": "#D93A1E",
+  "theme_color": "#EEF1F5",
   "icons": [
     { "src": "nika-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "nika-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

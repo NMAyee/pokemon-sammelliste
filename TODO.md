@@ -35,6 +35,8 @@
 - [x] Design pro Liste (Farbe, Schrift, Abhak-Symbol, geteilt) (v56)
   - [x] am Handy testen
   - [x] Überschriften-Schrift gilt auch für Listenname und Fenstertitel (v57)
+- [x] Untere Android-Leiste neutral statt rot (Manifest, v58)
+  - [ ] nach dem Chrome-Update der App am Handy prüfen
 
 ## Done
 

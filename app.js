@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 32;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 33;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -295,7 +295,6 @@
       if (/^image\//.test(a.type) || isPdf(a)){
         viewer = {url: url, name: a.name};
         if (isPdf(a)){ viewer.pages = h('div', {class:'pdfpages'}, [h('p', {class:'pdfmsg', text:'PDF wird geöffnet …'})]); showPdf(viewer, blob); }
-        try { history.pushState({viewer: 1}, ''); } catch(e){}
         return render();
       }
       download(url, a.name);
@@ -353,9 +352,33 @@
     if (!viewer) return;
     URL.revokeObjectURL(viewer.url); viewer = null; render();
   }
+  // Back button closes the topmost open layer instead of leaving the app: one guard history entry while any layer is open.
+  var guard = false, dropGuard = false;
+  function layered(){ return !!(viewer || picker || billEdit || billing || adding !== null || attFor !== null || openId || linkFor || showLists || mode); }
+  function guardHistory(){
+    var on = layered();
+    try {
+      if (on && !guard){ history.pushState({guard: 1}, ''); guard = true; }
+      else if (!on && guard){ guard = false; dropGuard = true; history.back(); }
+    } catch(e){}
+  }
+  function closeTop(){
+    if (viewer){ URL.revokeObjectURL(viewer.url); viewer = null; }
+    else if (detail) detail = null;
+    else if (picker){ picker = false; pickQ = ''; }
+    else if (billEdit){ billEdit = null; billVals = {}; }
+    else if (billing){ billing = false; scan = null; billVals = {}; }
+    else if (adding !== null) adding = null;
+    else if (attFor !== null) attFor = null;
+    else if (openId) openId = null;
+    else if (linkFor) linkFor = null;
+    else if (showLists) showLists = false;
+    else if (mode){ mode = ''; confirmKey = null; }
+    render();
+  }
   window.addEventListener('popstate', function(){
-    if (viewer) return closeViewer();
-    if (picker){ picker = false; detail = null; pickQ = ''; render(); }
+    if (dropGuard){ dropGuard = false; return; }
+    guard = false; closeTop();
   });
 
   function initFirebase(){
@@ -741,7 +764,6 @@
   var picker = false, pickQ = '', detail = null, pickScroll = 0;
   function openPicker(){
     picker = true; pickQ = ''; detail = null; status = '';
-    try { history.pushState({picker: 1}, ''); } catch(e){}
     render();
   }
   function closePicker(){ try { history.back(); } catch(e){ picker = false; render(); } }
@@ -1050,6 +1072,7 @@
   }
 
   function render(){
+    guardHistory();
     var root = $('root'), l = cur(), items = l.items, done = doneOf(l), k = kind(l);
     var open = items.filter(function(i){ return !i.d && typeof i.p === 'number'; })
                     .reduce(function(s, i){ return s + cost(i); }, 0);

@@ -62,6 +62,8 @@
   - [ ] am Handy testen
 - [x] Offene Belege nachträglich ändern (v32)
   - [ ] am Handy testen
+- [x] Zurück-Taste schließt nur das oberste Fenster/den Bearbeiten-Modus statt der App (v33)
+  - [ ] am Handy testen
 
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

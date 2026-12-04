@@ -10,6 +10,7 @@
 - [ ] Ausgaben-Auswertung pro Monat aus abgeschlossenen Belegen
 - [x] Preisverlauf pro Artikel (teurer/billiger als zuletzt) (v43)
   - [ ] Paket 3 (v43) am Handy testen
+  - [x] Menge + Einheit pro Eintrag, KI-Vorschau änderbar, Packungen nur wenn genannt (v44)
 - [x] To-dos mit Unteraufgaben (v39)
   - [x] Paket 2 (v39–v42) am Handy testen
   - [x] Datum leerbar, „Nächstes Mal“ bei Wiederholung, Person in Unteraufgaben farbig (v40)

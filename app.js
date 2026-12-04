@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 43;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 44;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -111,7 +111,7 @@
   function shareLink(sid){ return location.origin + location.pathname + '#join-' + sid; }
   function spaceLink(id){ return location.origin + location.pathname + '#space-' + id; }
   function hide(sid){ data.hidden = (data.hidden || []).concat([sid]); }
-  function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0, a: i.a || '', q: qty(i), due: i.due || '', dueT: i.dueT || '', zs: i.zs || '', sel: i.sel || '', rep: i.rep || '', nx: i.nx || '', sub: (i.sub || []).map(function(x){ return {t: x.t, d: !!x.d}; })}; }
+  function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0, a: i.a || '', q: qty(i), due: i.due || '', dueT: i.dueT || '', zs: i.zs || '', sel: i.sel || '', rep: i.rep || '', nx: i.nx || '', m: typeof i.m === 'number' ? i.m : null, u: i.u || '', sub: (i.sub || []).map(function(x){ return {t: x.t, d: !!x.d}; })}; }
   function dueText(s, tm){
     var d = new Date(s + 'T00:00:00'), t = new Date(); t.setHours(0, 0, 0, 0);
     var n = Math.round((d - t) / 86400000);
@@ -205,6 +205,18 @@
     caches.open('nika-due').then(function(c){ return c.put('due.json', new Response(json, {headers: {'Content-Type': 'application/json'}})); }).catch(function(){});
   }
   function qty(i){ return i.q > 1 ? Math.round(i.q) : 1; }
+  var UNITS = ['Stk.', 'g', 'kg', 'ml', 'l', 'Pkg.'];
+  function normUnit(u){
+    u = String(u || '').trim().toLowerCase().replace(/\.$/, '');
+    return {stk: 'Stk.', 'stück': 'Stk.', stueck: 'Stk.', g: 'g', gramm: 'g', kg: 'kg', kilo: 'kg', ml: 'ml', l: 'l', liter: 'l', pkg: 'Pkg.', packung: 'Pkg.', pck: 'Pkg.'}[u] || '';
+  }
+  function amtText(i){ return typeof i.m === 'number' && i.m > 0 ? String(Math.round(i.m * 100) / 100).replace('.', ',') + (i.u ? ' ' + i.u : '') : ''; }
+  // Same unit: amounts add up; otherwise the existing amount stays.
+  function addAmount(ex, m, u){
+    if (typeof m !== 'number' || !(m > 0)) return;
+    if (typeof ex.m === 'number' && ex.m > 0){ if ((ex.u || '') === (u || '')) ex.m = Math.round((ex.m + m) * 100) / 100; }
+    else { ex.m = m; ex.u = u || ''; }
+  }
   function cost(i){ return typeof i.p === 'number' ? i.p * qty(i) : 0; }
 
   // Remembered entries (per list, l.remember on): l.catalog[key] = {n, p}; typing a known name fills in its price.
@@ -954,9 +966,9 @@
         h('form', {class:'add', onsubmit: function(e){
           e.preventDefault();
           var v = read(l, f); if (!v) return; fixRep(v);
-          if (ex){ ex.n = v.n; ex.note = v.note; ex.p = v.p; ex.g = v.g; ex.a = v.a; ex.q = v.q; ex.due = v.due; ex.dueT = v.dueT; ex.zs = v.zs; ex.sel = v.sel; ex.rep = v.rep; ex.sub = mergeSubs(ex.sub, v.sub); pushItem(l, ex); remember(l, v, true); }
+          if (ex){ ex.n = v.n; ex.note = v.note; ex.p = v.p; ex.g = v.g; ex.a = v.a; ex.q = v.q; ex.due = v.due; ex.dueT = v.dueT; ex.zs = v.zs; ex.sel = v.sel; ex.rep = v.rep; ex.sub = mergeSubs(ex.sub, v.sub); ex.m = v.m; ex.u = v.u; pushItem(l, ex); remember(l, v, true); }
           else {
-            var ni = {id: uid('i'), g: v.g, n: v.n, note: v.note, p: v.p, d: false, o: Date.now(), a: v.a, q: v.q, due: v.due, dueT: v.dueT, zs: v.zs, sel: v.sel, rep: v.rep, sub: mergeSubs([], v.sub)};
+            var ni = {id: uid('i'), g: v.g, n: v.n, note: v.note, p: v.p, d: false, o: Date.now(), a: v.a, q: v.q, due: v.due, dueT: v.dueT, zs: v.zs, sel: v.sel, rep: v.rep, sub: mergeSubs([], v.sub), m: v.m, u: v.u};
             l.items.push(ni); pushItem(l, ni); remember(l, v);
           }
           detail = null; changed();
@@ -1020,12 +1032,14 @@
     aiAdd = {busy: true}; render();
     var prompt = 'Mache aus ' + (file ? 'dem Bild' : 'dem Text') + ' Einträge für die Liste „' + l.t + '“ (' + k.t + '). ' +
       'Ist es ein Rezept, liste die Zutaten als Einkaufsartikel (gleiche Zutaten zusammenfassen; Grundzutaten wie Salz, Pfeffer, Wasser und Öl weglassen). ' +
-      'Pro Eintrag: name = kurzer Artikelname, qty = Anzahl Packungen oder Stück (mindestens 1), note = Menge oder Hinweis wie „500 g“ (sonst leer), ' +
+      'Zutaten, die im Rezept mehrmals vorkommen, zusammenzählen. Pro Eintrag: name = kurzer Artikelname ohne Mengenangabe, ' +
+      'amount + unit = benötigte Menge (unit genau eine von: Stk., g, kg, ml, l, Pkg.; z. B. 3 Eier = amount 3, unit Stk.; 500 g Mehl = amount 500, unit g), ' +
+      'qty = Anzahl Packungen zum Kaufen, nur wenn ausdrücklich genannt, sonst 1, note = sonstiger kurzer Hinweis oder leer, ' +
       'group = die passendste dieser Gruppen oder leer: ' + JSON.stringify(l.groups.map(function(g){ return g.t; })) + '. ' +
       'Bekannte Einträge, deren Schreibweise du übernimmst: ' + JSON.stringify(Object.keys(cat).map(function(c){ return cat[c].n; }).slice(0, 150)) + '.' +
       (text ? ' Text: ' + text : '');
     var model = aiModel(function(S){ return S.object({properties: {items: S.array({items: S.object({properties: {
-      name: S.string(), qty: S.number(), note: S.string(), group: S.string()}, optionalProperties: ['note', 'group']})})}}); });
+      name: S.string(), qty: S.number(), amount: S.number(), unit: S.string(), note: S.string(), group: S.string()}, optionalProperties: ['amount', 'unit', 'note', 'group']})})}}); });
     Promise.all([model, file ? (/pdf/.test(file.type) ? file : scanImage(file)) : null]).then(function(r){
       var parts = [{text: prompt}];
       if (!r[1]) return r[0].generateContent(parts);
@@ -1035,7 +1049,8 @@
       if (!items.length) throw {message: 'nichts erkannt'};
       aiAdd = {items: items.map(function(x){
         var g = l.groups.filter(function(gr){ return x.group && gr.t.toLowerCase() === String(x.group).toLowerCase(); })[0];
-        return {n: String(x.name).slice(0, 120), q: x.qty >= 1 ? Math.round(x.qty) : 1, note: String(x.note || '').slice(0, 160), g: g ? g.id : '', on: true};
+        return {n: String(x.name).slice(0, 120), q: x.qty >= 1 ? Math.round(x.qty) : 1, m: x.amount > 0 ? Math.round(x.amount * 100) / 100 : null, u: x.amount > 0 ? normUnit(x.unit) : '',
+          note: String(x.note || '').slice(0, 160), g: g ? g.id : '', on: true};
       })};
       render();
     }).catch(function(e){ aiAdd = {err: 'Nicht gelesen (' + (e && (e.code || e.message) || 'Fehler') + ').'}; render(); });
@@ -1045,10 +1060,10 @@
     aiAdd.items.forEach(function(x){
       if (!x.on) return;
       var g = groupFor(l, x.g || addGroup), ex = k.qty ? openItem(l, x.n) : null;
-      if (ex){ ex.q = qty(ex) + x.q; if (x.note && !ex.note) ex.note = x.note; pushItem(l, ex); }
+      if (ex){ if (x.q > 1 || !(x.m > 0)) ex.q = qty(ex) + x.q; addAmount(ex, x.m, x.u); if (x.note && !ex.note) ex.note = x.note; pushItem(l, ex); }
       else {
         var c = (l.catalog || {})[catKey(x.n)];
-        var ni = {id: uid('i'), g: g.id, n: x.n, note: x.note, p: c && typeof c.p === 'number' ? c.p : null, d: false, o: Date.now() + n, a: '', q: x.q};
+        var ni = {id: uid('i'), g: g.id, n: x.n, note: x.note, p: c && typeof c.p === 'number' ? c.p : null, d: false, o: Date.now() + n, a: '', q: x.q, m: x.m, u: x.u};
         l.items.push(ni); pushItem(l, ni);
       }
       remember(l, {n: x.n, p: null, g: g.id});
@@ -1074,11 +1089,19 @@
     var a = aiAdd, body;
     if (a.busy) body = [h('p', {class:'hint', text:'KI liest …'})];
     else if (a.items) body = [h('p', {class:'hint', text:'Abwählen, was nicht auf die Liste soll:'}),
+      h('div', {class:'brow bhead aibrow', 'aria-hidden':'true'}, [h('span', {text:'Menge'}), h('span', {text:'Einheit'}), h('span', {text:'Packungen'})]),
       h('ul', {class:'blist'}, a.items.map(function(x, ix){
         var cb = h('input', {type:'checkbox', id:'ai-' + ix, checked: x.on, onchange: function(){ x.on = cb.checked; }});
         var g = l.groups.filter(function(gr){ return gr.id === x.g; })[0];
-        return h('li', null, [h('label', {class:'bn aiitem', for: cb.id}, [cb, h('span', {text: (x.q > 1 ? x.q + '× ' : '') + x.n}),
-          h('small', {class:'bscan', text: [x.note, g ? g.t : ''].filter(Boolean).join(' · ')})])]);
+        var am = h('input', {id:'aim-' + ix, type:'number', inputmode:'decimal', min:'0', step:'any', placeholder:'Menge', 'aria-label':'Menge ' + x.n,
+          value: x.m > 0 ? String(x.m) : '', oninput: function(e){ var v = parseFloat(e.target.value); x.m = v > 0 ? v : null; }});
+        var un = h('select', {id:'aiu-' + ix, 'aria-label':'Einheit ' + x.n, onchange: function(e){ x.u = e.target.value; }},
+          [h('option', {value:'', text:'–'})].concat(UNITS.map(function(u){ return h('option', {value: u, text: u, selected: x.u === u}); })));
+        var qn = h('input', {id:'aiq-' + ix, type:'number', inputmode:'numeric', min:'1', step:'1', 'aria-label':'Anzahl ' + x.n, value: String(x.q),
+          oninput: function(e){ var v = parseInt(e.target.value, 10); x.q = v > 1 ? v : 1; }});
+        return h('li', null, [h('label', {class:'bn aiitem', for: cb.id}, [cb, h('span', {text: x.n}),
+          h('small', {class:'bscan', text: [x.note, g ? g.t : ''].filter(Boolean).join(' · ')})]),
+          h('div', {class:'brow aibrow'}, [am, un, qn])]);
       })),
       h('div', {class:'row'}, [h('button', {type:'button', class:'ghost', text:'Zurück', onclick: function(){ aiAdd = {}; render(); }}),
         h('button', {type:'submit', text:'Hinzufügen'})])];
@@ -1747,7 +1770,7 @@
         if (!cb.checked) i.nx = '';
         i.d = cb.checked; var p = {}; p['items.' + i.id + '.d'] = i.d; push(l, p); changed(); }});
     var k = kind(l), q = k.qty ? qty(i) : 1, each = q > 1 && k.price && typeof i.p === 'number' ? q + ' × ' + euro(i.p) : '', who = k.who ? i.a : '', due = k.due && i.due && !(i.d && i.rep) ? i.due : '', cond = k.cond ? [i.zs, i.sel].filter(Boolean).join(' · ') : '', subs = k.due ? i.sub || [] : [], rp = k.due && i.rep ? repText(i.rep) + (i.d && i.nx ? ' · wieder ' + dueText(i.nx) : '') : '';
-    var txt = h('div', {class:'txt'}, [h('div', {class:'name'}, [q > 1 ? h('span', {class:'qty', text: q + '×'}) : null, document.createTextNode(i.n)]),
+    var txt = h('div', {class:'txt'}, [h('div', {class:'name'}, [q > 1 ? h('span', {class:'qty', text: q + '×'}) : null, k.qty && amtText(i) ? h('span', {class:'amt', text: amtText(i)}) : null, document.createTextNode(i.n)]),
       i.note || who || each || due || cond || rp || subs.length ? h('div', {class:'note'}, [cond ? h('span', {class:'cond', text: cond}) : null,
         rp ? h('span', {class:'rep', text: '↻ ' + rp}) : null,
         subs.length ? h('span', {class:'subcount', text: subs.filter(function(x){ return x.d; }).length + '/' + subs.length}) : null, due ? h('span', {class:'due' + (overdue(i) ? ' late' : ''), text: 'fällig ' + dueText(due, i.dueT)}) : null,
@@ -1844,6 +1867,9 @@
         }}),
       known: rem(l) ? h('datalist', {id: prefix + '-known'}, Object.keys(cat).map(function(k){ return h('option', {value: cat[k].n}); })) : null,
       hint: h('p', {class:'hint autohint', 'aria-live':'polite'}),
+      amt: h('input', {id: prefix + '-amt', 'aria-label':'Menge', type:'number', inputmode:'decimal', min:'0', step:'any', placeholder:'Menge', value: i && typeof i.m === 'number' ? String(i.m) : null}),
+      unit: h('select', {id: prefix + '-unit', 'aria-label':'Einheit'}, [h('option', {value:'', text:'Einheit'})].concat(UNITS.map(function(u){
+        return h('option', {value: u, text: u, selected: !!i && i.u === u}); }))),
       qty: h('input', {id: prefix + '-qty', 'aria-label':'Anzahl', type:'number', inputmode:'numeric', min:'1', step:'1', placeholder:'Anzahl', value: i && qty(i) > 1 ? String(qty(i)) : null}),
       note: h('input', {id: prefix + '-note', 'aria-label':'Notiz', placeholder:'Notiz (optional)', value: i ? i.note || '' : null, maxlength:'160'}),
       price: h('input', {id: prefix + '-price', 'aria-label':'Preis in €', type:'number', inputmode:'decimal', min:'0', step:'0.01',
@@ -1901,6 +1927,7 @@
       k.due ? h('div', {class:'duerow three'}, [h('label', {class:'duelabel', for: f.due.id}, [f.dueLbl, f.due]), f.dueT, f.dueClr]) : null,
       k.due ? h('div', {class:'duerow'}, [f.rep, f.every]) : null, k.due ? f.sub : null,
       k.cond ? h('div', {class:'row'}, [f.zs, f.sel]) : null, k.cond ? f.zsl : null, k.cond ? f.sell : null,
+      k.qty ? h('div', {class:'row'}, [f.amt, f.unit]) : null,
       k.qty || k.price ? h('div', {class:'row'}, [k.qty ? f.qty : null, k.price ? f.price : null]) : null, f.hint];
   }
   function read(l, f){
@@ -1911,6 +1938,7 @@
     var q = parseInt(f.qty.value, 10);
     return {n:n, note:f.note.value.trim(), p: isNaN(p) ? null : p, g:g, a: known || a, q: q > 1 ? q : 1, due: f.due.value || '', dueT: f.due.value ? f.dueT.value || '' : '', zs: f.zs.value.trim(), sel: f.sel.value.trim(),
       rep: f.rep.value === 'x' ? (parseInt(f.every.value, 10) > 1 ? 'd' + parseInt(f.every.value, 10) : '') : f.rep.value,
+      m: parseFloat(f.amt.value) > 0 ? parseFloat(f.amt.value) : null, u: parseFloat(f.amt.value) > 0 ? f.unit.value : '',
       sub: f.sub.value.split('\n').map(function(t){ return t.trim().slice(0, 120); }).filter(Boolean)};
   }
 
@@ -1920,7 +1948,7 @@
     return h('form', {class:'add' + (editId ? ' insheet' : ' edit'), onsubmit: function(e){
       e.preventDefault();
       var v = read(l, f); if (!v) return; fixRep(v);
-      i.n = v.n; i.note = v.note; i.p = v.p; i.g = v.g; i.a = v.a; i.q = v.q; i.due = v.due; i.dueT = v.dueT; i.zs = v.zs; i.sel = v.sel; i.rep = v.rep; i.sub = mergeSubs(i.sub, v.sub);
+      i.n = v.n; i.note = v.note; i.p = v.p; i.g = v.g; i.a = v.a; i.q = v.q; i.due = v.due; i.dueT = v.dueT; i.zs = v.zs; i.sel = v.sel; i.rep = v.rep; i.sub = mergeSubs(i.sub, v.sub); i.m = v.m; i.u = v.u;
       pushItem(l, i); remember(l, v, true); openId = null; editId = null; changed();
     }}, formBody(f, l).concat([
       h('div', {class:'row'}, [
@@ -1947,10 +1975,11 @@
         if (v.zs) ex.zs = v.zs;
         if (v.sel) ex.sel = v.sel;
         if (v.rep) ex.rep = v.rep;
+        addAmount(ex, v.m, v.u);
         if (v.sub.length) ex.sub = mergeSubs(ex.sub, (ex.sub || []).map(function(x){ return x.t; }).concat(v.sub.filter(function(t){ return !(ex.sub || []).some(function(x){ return x.t === t; }); })));
         pushItem(l, ex); v.g = ex.g; msg = '„' + ex.n + '“: jetzt ' + ex.q + ' Stück';
       } else {
-        var ni = {id: uid('i'), g:v.g, n:v.n, note:v.note, p:v.p, d:false, o: Date.now(), a: v.a, q: v.q, due: v.due, dueT: v.dueT, zs: v.zs, sel: v.sel, rep: v.rep, sub: mergeSubs([], v.sub)};
+        var ni = {id: uid('i'), g:v.g, n:v.n, note:v.note, p:v.p, d:false, o: Date.now(), a: v.a, q: v.q, due: v.due, dueT: v.dueT, zs: v.zs, sel: v.sel, rep: v.rep, sub: mergeSubs([], v.sub), m: v.m, u: v.u};
         l.items.push(ni); pushItem(l, ni); msg = '„' + v.n + '“ hinzugefügt';
       }
       remember(l, v);

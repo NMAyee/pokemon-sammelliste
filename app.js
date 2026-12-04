@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 49;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 50;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -1109,9 +1109,10 @@
       'note = kurzer hilfreicher Hinweis oder leer' +
       (k.cond ? ', condition = Zustand, falls erkennbar (neu, wie neu, gebraucht, OVP, beschädigt), rarity = Seltenheit nur wenn sicher bekannt' : '') +
       (k.qty ? ', amount + unit = Packungsgröße, falls aufgedruckt (unit eine von Stk., g, kg, ml, l, Pkg.)' : '') + '.';
+    var pdf = /pdf/.test(file.type) || /\.pdf$/i.test(file.name || '');
     Promise.all([aiModel(function(S){ return S.object({properties: {name: S.string(), group: S.string(), note: S.string(), condition: S.string(), rarity: S.string(),
-      amount: S.number(), unit: S.string()}, optionalProperties: ['group', 'note', 'condition', 'rarity', 'amount', 'unit']}); }), scanImage(file)]).then(function(r){
-      return blobToB64(r[1]).then(function(b64){ return r[0].generateContent([{text: prompt}, {inlineData: {mimeType: r[1].type || 'image/jpeg', data: b64}}]); });
+      amount: S.number(), unit: S.string()}, optionalProperties: ['group', 'note', 'condition', 'rarity', 'amount', 'unit']}); }), pdf ? file : scanImage(file)]).then(function(r){
+      return blobToB64(r[1]).then(function(b64){ return r[0].generateContent([{text: prompt}, {inlineData: {mimeType: pdf ? 'application/pdf' : r[1].type || 'image/jpeg', data: b64}}]); });
     }).then(function(res){
       var x = JSON.parse(res.response.text());
       if (!x || !x.name) throw {message: 'nichts erkannt'};
@@ -1121,15 +1122,13 @@
       aiAdd = null; adding = prefill.g || addGroup || ''; status = 'Von der KI erkannt – bitte prüfen, dann „Hinzufügen“.'; render();
     }).catch(function(e){ aiAdd = {err: 'Foto nicht erkannt (' + (e && (e.code || e.message) || 'Fehler') + ').'}; render(); });
   }
-  function camInput(id, onfile){
-    return h('input', {type:'file', id: id, class:'visually-hidden', accept:'image/*', capture:'environment', onchange: function(e){ onfile(e.target.files && e.target.files[0]); }});
-  }
+  // accept = images only opens Android's gallery-only photo picker; adding PDF brings back the chooser with the camera.
+  var PHOTO_ACCEPT = 'image/*,application/pdf,.pdf';
   function aiTools(){
     if (!RECAPTCHA_KEY) return null;
-    var l = cur(), pf = h('input', {type:'file', id:'rec-file', class:'visually-hidden', accept:'image/*', onchange: function(e){ recognize(l, e.target.files && e.target.files[0]); }});
+    var l = cur(), pf = h('input', {type:'file', id:'rec-file', class:'visually-hidden', accept: PHOTO_ACCEPT, onchange: function(e){ recognize(l, e.target.files && e.target.files[0]); }});
     return h('div', {class:'aitools'}, [
-      h('label', {class:'aibtn', for:'rec-cam', text:'Foto machen (KI)'}), camInput('rec-cam', function(f){ recognize(l, f); }),
-      h('label', {class:'aibtn', for:'rec-file', text:'Foto wählen (KI)'}), pf,
+      h('label', {class:'aibtn', for:'rec-file', text:'Foto erkennen (KI)'}), pf,
       h('button', {type:'button', class:'ghost', text:'Rezept / Liste (KI)', onclick: function(){ openAiAdd(false); }}),
       SR ? micBtn('Diktieren', function(){ openAiAdd(true); }) : null]);
   }
@@ -1277,9 +1276,7 @@
     var file = h('input', {type:'file', id:'scan-file', class:'visually-hidden', accept:'image/*,application/pdf,.pdf', onchange: function(e){
       scanReceipt(l, e.target.files && e.target.files[0], groupSel.value); }});
     var scanBox = !RECAPTCHA_KEY ? null : h('div', {class:'scanbox'}, scan && scan.busy ? [h('p', {class:'hint', text:'Rechnung wird gelesen …'})] : [
-      h('div', {class:'row'}, [h('label', {class:'filepick small', for:'scan-cam', text:'Rechnung fotografieren'}),
-        h('label', {class:'filepick small', for:'scan-file', text:'Foto / PDF wählen'})]),
-      camInput('scan-cam', function(f){ scanReceipt(l, f, groupSel.value); }), file, groupSel,
+      h('label', {class:'filepick', for:'scan-file', text: scan && scan.lines ? 'Andere Rechnung (Foto / PDF)' : 'Rechnung fotografieren oder PDF wählen (KI)'}), file, groupSel,
       scanAtts(l),
       scan && scan.err ? h('p', {class:'hint', text: scan.err}) : null,
       scan && scan.lines ? h('p', {class:'hint', text: lines.length + ' Artikel erkannt' + (scan.shop ? ' (' + scan.shop + ')' : '') + ' – bitte kurz prüfen.'}) : null]);
@@ -2089,12 +2086,10 @@
     }).catch(function(err){ status = 'Foto nicht gespeichert (' + (err && (err.code || err.message) || 'Fehler') + ').'; render(); });
   }
   function photoBox(l, i){
-    var file = h('input', {type:'file', id:'ph-' + i.id, class:'visually-hidden', accept:'image/*', onchange: function(e){
+    var file = h('input', {type:'file', id:'ph-' + i.id, class:'visually-hidden', accept: PHOTO_ACCEPT, onchange: function(e){
       attachPhoto(l, i, e.target.files && e.target.files[0]);
     }});
-    return h('div', {class:'row'}, [h('label', {class:'filepick small', for:'phc-' + i.id, text: i.ph ? 'Neues Foto machen' : 'Foto machen'}),
-      camInput('phc-' + i.id, function(f){ attachPhoto(l, i, f); }),
-      h('label', {class:'filepick small ghostpick', for: file.id, text: i.ph ? 'Anderes wählen' : 'Foto wählen'}), file,
+    return h('div', {class:'row'}, [h('label', {class:'filepick small', for: file.id, text: i.ph ? 'Foto ersetzen' : 'Foto hinzufügen'}), file,
       i.ph ? h('button', {type:'button', class:'ghost', text:'Foto entfernen', onclick: function(){ dropFile(i.ph); i.ph = null; pushItem(l, i); changed('Foto entfernt'); }}) : null]);
   }
   // Renumber o for the rows of one list block in their new DOM order (o slots of the group are reused).

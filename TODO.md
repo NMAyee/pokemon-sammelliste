@@ -25,7 +25,7 @@
   - [ ] v47 Sortieren am Handy testen
   - [x] Foto erkennen (KI): Eintrag vorausgefüllt, Foto angeheftet (v48)
   - [ ] v48 Foto erkennen am Handy testen
-  - [x] Kamera-Knopf bei Foto erkennen, Rechnung und Foto pro Eintrag (v49)
+  - [x] Ein Knopf mit Auswahl Kamera/Galerie statt zwei Knöpfen (v50)
 
 ## Done
 

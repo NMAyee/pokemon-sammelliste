@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 25;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 26;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -101,13 +101,45 @@
   function shareLink(sid){ return location.origin + location.pathname + '#join-' + sid; }
   function spaceLink(id){ return location.origin + location.pathname + '#space-' + id; }
   function hide(sid){ data.hidden = (data.hidden || []).concat([sid]); }
-  function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0, a: i.a || '', q: qty(i), due: i.due || ''}; }
-  function dueText(s){
+  function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0, a: i.a || '', q: qty(i), due: i.due || '', dueT: i.dueT || ''}; }
+  function dueText(s, tm){
     var d = new Date(s + 'T00:00:00'), t = new Date(); t.setHours(0, 0, 0, 0);
     var n = Math.round((d - t) / 86400000);
-    return n === 0 ? 'heute' : n === 1 ? 'morgen' : n === -1 ? 'gestern' : d.toLocaleDateString('de-AT', {weekday:'short', day:'2-digit', month:'2-digit'});
+    return (n === 0 ? 'heute' : n === 1 ? 'morgen' : n === -1 ? 'gestern' : d.toLocaleDateString('de-AT', {weekday:'short', day:'2-digit', month:'2-digit'})) + (tm ? ' ' + tm : '');
   }
-  function overdue(i){ return !i.d && !!i.due && new Date(i.due + 'T23:59:59') < new Date(); }
+  function overdue(i){ return !i.d && !!i.due && new Date(i.due + 'T' + (i.dueT || '23:59') + ':59') < new Date(); }
+  function today(){ var d = new Date(), p = function(x){ return (x < 10 ? '0' : '') + x; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
+  // Open to-dos due today or earlier, over all to-do lists.
+  function dueAll(){
+    var out = [], t = today();
+    data.lists.forEach(function(l){ if (kind(l).due) l.items.forEach(function(i){ if (!i.d && i.due && i.due <= t) out.push({l: l, i: i}); }); });
+    return out.sort(function(a, b){ return (a.i.due + (a.i.dueT || '')) < (b.i.due + (b.i.dueT || '')) ? -1 : 1; });
+  }
+  // Google Calendar handles the reminder itself; without a time it is an all-day entry.
+  function calUrl(l, i){
+    var d = i.due.replace(/-/g, ''), dates, p = function(x){ return (x < 10 ? '0' : '') + x; };
+    if (i.dueT){
+      var e = new Date(i.due + 'T' + i.dueT + ':00'); e.setMinutes(e.getMinutes() + 30);
+      dates = d + 'T' + i.dueT.replace(':', '') + '00/' + e.getFullYear() + p(e.getMonth() + 1) + p(e.getDate()) + 'T' + p(e.getHours()) + p(e.getMinutes()) + '00';
+    } else {
+      var n = new Date(i.due + 'T12:00:00'); n.setDate(n.getDate() + 1);
+      dates = d + '/' + n.getFullYear() + p(n.getMonth() + 1) + p(n.getDate());
+    }
+    return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(i.n) + '&dates=' + dates +
+      '&ctz=' + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Vienna') +
+      '&details=' + encodeURIComponent((i.note ? i.note + '\n' : '') + 'Nika-Liste: ' + l.t);
+  }
+  // The service worker cannot read localStorage, so the due to-dos are mirrored into the Cache API for its background check.
+  var dueMirror = '';
+  function syncDue(){
+    if (!('caches' in window)) return;
+    var list = [];
+    data.lists.forEach(function(l){ if (kind(l).due) l.items.forEach(function(i){ if (!i.d && i.due) list.push({n: i.n, l: l.t, due: i.due, t: i.dueT || ''}); }); });
+    var json = JSON.stringify(list);
+    if (json === dueMirror) return;
+    dueMirror = json;
+    caches.open('nika-due').then(function(c){ return c.put('due.json', new Response(json, {headers: {'Content-Type': 'application/json'}})); }).catch(function(){});
+  }
   function qty(i){ return i.q > 1 ? Math.round(i.q) : 1; }
   function cost(i){ return typeof i.p === 'number' ? i.p * qty(i) : 0; }
 
@@ -705,9 +737,9 @@
         h('form', {class:'add', onsubmit: function(e){
           e.preventDefault();
           var v = read(l, f); if (!v) return;
-          if (ex){ ex.n = v.n; ex.note = v.note; ex.p = v.p; ex.g = v.g; ex.a = v.a; ex.q = v.q; ex.due = v.due; pushItem(l, ex); remember(l, v, true); }
+          if (ex){ ex.n = v.n; ex.note = v.note; ex.p = v.p; ex.g = v.g; ex.a = v.a; ex.q = v.q; ex.due = v.due; ex.dueT = v.dueT; pushItem(l, ex); remember(l, v, true); }
           else {
-            var ni = {id: uid('i'), g: v.g, n: v.n, note: v.note, p: v.p, d: false, o: Date.now(), a: v.a, q: v.q, due: v.due};
+            var ni = {id: uid('i'), g: v.g, n: v.n, note: v.note, p: v.p, d: false, o: Date.now(), a: v.a, q: v.q, due: v.due, dueT: v.dueT};
             l.items.push(ni); pushItem(l, ni); remember(l, v);
           }
           detail = null; changed();
@@ -847,6 +879,12 @@
           (others(l).length ? ' · mit ' + others(l).join(', ') : ' · noch niemand sonst')}),
         data.nick ? null : h('button', {type:'button', class:'nicklink', text:'Deinen Namen festlegen', onclick: function(){ setMode('list'); }})]) : null
     ]));
+    var dues = mode ? [] : dueAll();
+    if (dues.length) root.appendChild(h('button', {type:'button', class:'duebanner', onclick: function(){
+      var other = dues.filter(function(x){ return x.l !== l; })[0];
+      if (other && dues.every(function(x){ return x.l !== l; })){ data.current = other.l.id; changed(); }
+    }}, [h('b', {text: dues.length + (dues.length === 1 ? ' To-do fällig: ' : ' To-dos fällig: ')}),
+      document.createTextNode(dues.slice(0, 4).map(function(x){ return x.i.n + (x.l !== l ? ' (' + x.l.t + ')' : ''); }).join(', ') + (dues.length > 4 ? ' …' : ''))]));
     if (showLists) root.appendChild(listSheet(l));
     if (!mode){ var cc = k.bill && hasLog(l) ? expenseCard(l) : k.price && k.who ? costCard(l) : null; if (cc) root.appendChild(cc); }
     if (mode === 'list') root.appendChild(listSettings(l));
@@ -1075,9 +1113,35 @@
       }}) : null])];
   }
 
+  // Background check: Chrome fires 'periodicsync' for installed apps about once or twice a day, at its own choosing.
+  var remindInfo = '';
+  function reminderBox(){
+    var ok = 'Notification' in window && 'serviceWorker' in navigator, perm = ok ? Notification.permission : 'denied';
+    return h('div', {class:'rememberbox'}, [h('h3', {text:'Erinnerungen'}),
+      h('p', {class:'hint', text: !ok ? 'Dieses Gerät unterstützt keine Benachrichtigungen.' : perm === 'denied' ? 'Benachrichtigungen sind blockiert – in den App-Einstellungen von Android erlauben.'
+        : 'Die App schaut im Hintergrund etwa ein- bis zweimal am Tag nach fälligen To-dos und meldet sich. Wann genau, entscheidet Chrome. Für eine feste Uhrzeit: To-do ändern → „In Kalender eintragen“.'}),
+      remindInfo ? h('p', {class:'hint', text: remindInfo}) : null,
+      ok && perm !== 'denied' ? h('div', {class:'row'}, [
+        h('button', {type:'button', class:'ghost', text: perm === 'granted' ? 'Erneut einschalten' : 'Erinnerungen einschalten', onclick: enableReminders}),
+        h('button', {type:'button', class:'ghost', text:'Jetzt prüfen', onclick: function(){
+          navigator.serviceWorker.ready.then(function(r){ if (r.active) r.active.postMessage('due-check'); });
+          remindInfo = 'Prüfung gestartet – die Benachrichtigung sollte gleich erscheinen.'; render();
+        }})]) : null]);
+  }
+  function enableReminders(){
+    Notification.requestPermission().then(function(p){
+      if (p !== 'granted'){ remindInfo = 'Ohne Erlaubnis für Benachrichtigungen geht es nicht.'; return render(); }
+      return navigator.serviceWorker.ready.then(function(r){
+        if (!r.periodicSync){ remindInfo = 'Benachrichtigungen erlaubt, aber der Hintergrund-Check fehlt hier (nur Chrome mit installierter App). Der Hinweis in der App bleibt.'; return render(); }
+        return r.periodicSync.register('due-check', {minInterval: 12 * 3600 * 1000}).then(function(){
+          remindInfo = 'Erinnerungen sind eingeschaltet.'; render();
+        }, function(){ remindInfo = 'Chrome hat den Hintergrund-Check abgelehnt – ist die App installiert (nicht nur im Browser offen)?'; render(); });
+      });
+    });
+  }
   function kindHint(l){
     var k = kind(l), on = [];
-    if (k.qty) on.push('Anzahl'); if (k.price) on.push('Preise'); if (k.who) on.push('Person'); if (k.due) on.push('Fälligkeit'); if (k.progress) on.push('Fortschritt pro Gruppe');
+    if (k.qty) on.push('Anzahl'); if (k.price) on.push('Preise'); if (k.who) on.push('Person'); if (k.due) on.push('Fälligkeit mit Erinnerung'); if (k.progress) on.push('Fortschritt pro Gruppe');
     if (k.remember) on.push('Einträge merken'); if (k.bill) on.push('Abrechnen'); if (k.tiles) on.push('Kachel-Auswahl');
     return 'Bestimmt, welche Funktionen die Liste zeigt: ' + (on.length ? on.join(', ') : 'nur Abhaken') + '.';
   }
@@ -1103,6 +1167,7 @@
       h('p', {class:'hint', text: kindHint(l)}),
       kindSelect('list-kind', l.k, function(e){ setKind(l, e.target.value); changed('Art: ' + kind(l).t); }),
       kind(l).remember ? rememberBox(l) : null,
+      kind(l).due ? reminderBox() : null,
       shareBox(l),
       confirmBtn('list', 'Liste löschen', l.shared ? 'Nur auf diesem Handy löschen?' : 'Liste „' + l.t + '“ wirklich löschen?', 'danger', function(){
         data.lists = data.lists.filter(function(x){ return x !== l; });
@@ -1212,7 +1277,7 @@
       'aria-label': i.n, onchange: function(){ i.d = cb.checked; var p = {}; p['items.' + i.id + '.d'] = i.d; push(l, p); changed(); }});
     var k = kind(l), q = k.qty ? qty(i) : 1, each = q > 1 && k.price && typeof i.p === 'number' ? q + ' × ' + euro(i.p) : '', who = k.who ? i.a : '', due = k.due && i.due ? i.due : '';
     var txt = h('div', {class:'txt'}, [h('div', {class:'name'}, [q > 1 ? h('span', {class:'qty', text: q + '×'}) : null, document.createTextNode(i.n)]),
-      i.note || who || each || due ? h('div', {class:'note'}, [due ? h('span', {class:'due' + (overdue(i) ? ' late' : ''), text: 'fällig ' + dueText(due)}) : null,
+      i.note || who || each || due ? h('div', {class:'note'}, [due ? h('span', {class:'due' + (overdue(i) ? ' late' : ''), text: 'fällig ' + dueText(due, i.dueT)}) : null,
         who ? h('span', {class:'who', text: who}) : null, each ? h('span', {text: each}) : null,
         i.note ? h('span', {text: i.note}) : null]) : null]);
     var kids = [cb, txt];
@@ -1249,6 +1314,7 @@
       who: h('input', {id: prefix + '-who', 'aria-label':'Person', placeholder:'Person (optional)', value: i ? i.a || '' : null, maxlength:'30',
         list: prefix + '-people', autocomplete:'off'}),
       due: h('input', {id: prefix + '-due', 'aria-label':'Fällig am', type:'date', value: i ? i.due || '' : null}),
+      dueT: h('input', {id: prefix + '-duet', 'aria-label':'Uhrzeit (optional)', type:'time', value: i ? i.dueT || '' : null}),
       people: h('datalist', {id: prefix + '-people'}, personNames(l).map(function(n){ return h('option', {value: n}); }))
     };
     f.price.addEventListener('input', function(){ delete f.price.dataset.auto; f.hint.textContent = ''; });
@@ -1274,7 +1340,7 @@
   function formBody(f, l){
     var k = kind(l);
     return [f.name, f.known, f.quick, f.note, h('div', {class:'row'}, [f.grp, k.who ? f.who : null]), f.people,
-      k.due ? h('label', {class:'duelabel', for: f.due.id}, [h('span', {text:'Fällig am'}), f.due]) : null,
+      k.due ? h('div', {class:'duerow'}, [h('label', {class:'duelabel', for: f.due.id}, [h('span', {text:'Fällig am'}), f.due]), f.dueT]) : null,
       k.qty || k.price ? h('div', {class:'row'}, [k.qty ? f.qty : null, k.price ? f.price : null]) : null, f.hint];
   }
   function read(l, f){
@@ -1283,7 +1349,7 @@
     if (!g){ g = uid('g'); l.groups.push({id: g, t: 'Allgemein'}); push(l, {groups: groupsDoc(l)}); }
     var a = f.who.value.trim(), known = personNames(l).filter(function(x){ return x.toLowerCase() === a.toLowerCase(); })[0];
     var q = parseInt(f.qty.value, 10);
-    return {n:n, note:f.note.value.trim(), p: isNaN(p) ? null : p, g:g, a: known || a, q: q > 1 ? q : 1, due: f.due.value || ''};
+    return {n:n, note:f.note.value.trim(), p: isNaN(p) ? null : p, g:g, a: known || a, q: q > 1 ? q : 1, due: f.due.value || '', dueT: f.due.value ? f.dueT.value || '' : ''};
   }
 
   function editForm(l, i){
@@ -1291,12 +1357,15 @@
     return h('form', {class:'add edit', onsubmit: function(e){
       e.preventDefault();
       var v = read(l, f); if (!v) return;
-      i.n = v.n; i.note = v.note; i.p = v.p; i.g = v.g; i.a = v.a; i.q = v.q; i.due = v.due;
+      i.n = v.n; i.note = v.note; i.p = v.p; i.g = v.g; i.a = v.a; i.q = v.q; i.due = v.due; i.dueT = v.dueT;
       pushItem(l, i); remember(l, v, true); openId = null; changed();
     }}, formBody(f, l).concat([
       h('div', {class:'row'}, [
         h('button', {type:'button', class:'ghost', text:'Abbrechen', onclick: function(){ openId = null; render(); }}),
-        h('button', {type:'submit', text:'Übernehmen'})])]));
+        h('button', {type:'submit', text:'Übernehmen'})]),
+      kind(l).due && i.due ? h('button', {type:'button', class:'ghost', text:'In Kalender eintragen', onclick: function(){
+        window.open(calUrl(l, {n: f.name.value.trim() || i.n, note: f.note.value.trim(), due: f.due.value || i.due, dueT: f.due.value ? f.dueT.value : i.dueT}), '_blank', 'noopener');
+      }}) : null]));
   }
 
   function addForm(l){
@@ -1310,10 +1379,10 @@
         if (v.p !== null) ex.p = v.p;
         if (v.a) ex.a = v.a;
         if (v.note) ex.note = v.note;
-        if (v.due) ex.due = v.due;
+        if (v.due){ ex.due = v.due; ex.dueT = v.dueT; }
         pushItem(l, ex); v.g = ex.g; msg = '„' + ex.n + '“: jetzt ' + ex.q + ' Stück';
       } else {
-        var ni = {id: uid('i'), g:v.g, n:v.n, note:v.note, p:v.p, d:false, o: Date.now(), a: v.a, q: v.q, due: v.due};
+        var ni = {id: uid('i'), g:v.g, n:v.n, note:v.note, p:v.p, d:false, o: Date.now(), a: v.a, q: v.q, due: v.due, dueT: v.dueT};
         l.items.push(ni); pushItem(l, ni); msg = '„' + v.n + '“ hinzugefügt';
       }
       remember(l, v);
@@ -1354,7 +1423,7 @@
     ]);
   }
 
-  function save(){ return lsSet(KEY + ':data', JSON.stringify(data)); }
+  function save(){ syncDue(); return lsSet(KEY + ':data', JSON.stringify(data)); }
   function changed(msg){
     cur();
     status = save() ? (msg || '') : 'Speichern nicht möglich – Speicher voll oder gesperrt.';
@@ -1366,6 +1435,7 @@
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function(){});
   if ('serviceWorker' in navigator) window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
   window.addEventListener('hashchange', joinFromHash);
+  syncDue();
   render();
   joinFromHash();
   if (data.space || data.lists.some(function(x){ return x.shared; })) initFirebase();

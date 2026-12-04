@@ -52,6 +52,8 @@
   - [x] am Handy testen
 - [x] Sammelliste: Fortschritt pro Gruppe (Balken, %, komplett) (v25)
   - [x] am Handy testen
+- [x] To-do-Erinnerungen: Uhrzeit, Kalender-Eintrag, Hinweis-Leiste, Hintergrund-Check (v26)
+  - [ ] am Handy testen (Erinnerungen einschalten, Jetzt prüfen, Kalender)
 
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

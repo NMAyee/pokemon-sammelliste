@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 65;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 66;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -419,7 +419,7 @@
         push(l, {groups: groupsDoc(l)});
         changed('Anhang hinzugefügt');
       });
-    }).catch(function(e){ status = 'Anhang nicht gespeichert (' + (e && (e.code || e.message) || 'Fehler') + ').'; render(); });
+    }).catch(function(e){ status = 'Anhang nicht gespeichert (' + aiErr(e) + ').'; render(); });
   }
 
   function addLink(l, g, url, name){
@@ -1087,6 +1087,23 @@
     aiLoading.catch(function(){ aiLoading = null; });
     return aiLoading;
   }
+  function aiErr(e){
+    var m = String(e && e.message || ''), st = /\[(\d{3})/.exec(m) || /\b(4\d\d|5\d\d)\b/.exec(m);
+    var code = st ? +st[1] : 0;
+    if (code === 429) return 'zu viele Anfragen – kurz warten und nochmal';
+    if (code === 503 || code === 500) return 'KI gerade überlastet – gleich nochmal';
+    if (code === 403) return 'Zugriff verweigert (App Check / API-Schlüssel)';
+    if (code === 400) return 'Anfrage abgelehnt: ' + m.replace(/^.*?\]\s*/, '').slice(0, 120);
+    return (e && e.code ? e.code + ': ' : '') + (m.slice(0, 120) || 'Fehler');
+  }
+  // One retry for passing overloads (429 / 5xx / network).
+  function aiRetry(fn){
+    return fn().catch(function(e){
+      var m = String(e && e.message || '');
+      if (!/fetch-error|429|5\d\d|network/i.test((e && e.code || '') + ' ' + m)) throw e;
+      return new Promise(function(res){ setTimeout(res, 2500); }).then(fn);
+    });
+  }
   function aiModel(schema){
     return aiBase().then(function(b){
       return b.ai.getGenerativeModel(b.inst, {model: AI_MODEL, generationConfig: {responseMimeType: 'application/json', responseSchema: schema(b.S)}});
@@ -1122,7 +1139,7 @@
       if (!t) throw {message: 'Seite nicht lesbar'};
       aiText = t; aiRead(l, null);
     }).catch(function(e){
-      aiAdd = {err: 'Link nicht gelesen (' + (e && (e.code || e.message) || 'Fehler') + ') – den Rezepttext kopieren und hier einfügen.'}; aiText = url; render();
+      aiAdd = {err: 'Link nicht gelesen (' + aiErr(e) + ') – den Rezepttext kopieren und hier einfügen.'}; aiText = url; render();
     });
   }
   // Launches from outside: share target (?title&text&url) and app shortcuts (?do=add|dictate|scan).
@@ -1178,7 +1195,7 @@
           note: String(x.note || '').slice(0, 160), g: g ? g.id : '', on: true};
       })};
       render();
-    }).catch(function(e){ aiAdd = {err: 'Nicht gelesen (' + (e && (e.code || e.message) || 'Fehler') + ').'}; render(); });
+    }).catch(function(e){ aiAdd = {err: 'Nicht gelesen (' + aiErr(e) + ').'}; render(); });
   }
   function aiApply(l){
     var k = kind(l), n = 0;
@@ -1227,7 +1244,7 @@
       prefill = {file: file, n: String(x.name).slice(0, 120), note: String(x.note || '').slice(0, 160), g: g ? g.id : '',
         zs: String(x.condition || '').slice(0, 30), sel: String(x.rarity || '').slice(0, 30), m: x.amount > 0 ? x.amount : null, u: x.amount > 0 ? normUnit(x.unit) : ''};
       aiAdd = null; adding = prefill.g || addGroup || ''; status = 'Von der KI erkannt – bitte prüfen, dann „Hinzufügen“.'; render();
-    }).catch(function(e){ aiAdd = {err: 'Foto nicht erkannt (' + (e && (e.code || e.message) || 'Fehler') + ').'}; render(); });
+    }).catch(function(e){ aiAdd = {err: 'Foto nicht erkannt (' + aiErr(e) + ').'}; render(); });
   }
   // accept = images only opens Android's gallery-only photo picker; adding PDF brings back the chooser with the camera.
   var PHOTO_ACCEPT = 'image/*,application/pdf,.pdf';
@@ -1250,7 +1267,8 @@
       });
     }, 1500);
   }
-  function autoCat(l, keys){
+  function autoCat(l, keys){ return aiRetry(function(){ return autoCat1(l, keys); }); }
+  function autoCat1(l, keys){
     var cat = l.catalog || {}, cats = catList(l);
     keys = keys.filter(function(k){ return cat[k] && !cat[k].cat; });
     if (!keys.length) return Promise.resolve(0);
@@ -1291,10 +1309,11 @@
     }
     changed(); toast('„' + pr + '“ (egal welche Sorte) auf der Liste');
   }
-  function autoProd(l){
-    var cat = l.catalog || {}, keys = Object.keys(cat), known = Object.keys(products(l)).map(function(x){ return products(l)[x].n; });
-    if (keys.length < 2) return Promise.resolve(0);
-    return aiModel(function(S){ return S.object({properties: {items: S.array({items: S.object({properties: {name: S.string(), product: S.string()}})})}}); })
+  function autoProd(l){ return aiRetry(function(){ return autoProd1(l); }); }
+  function autoProd1(l){
+    var cat = l.catalog || {}, keys = Object.keys(cat).filter(function(k){ return !cat[k].pr; }).slice(0, 150), known = Object.keys(products(l)).map(function(x){ return products(l)[x].n; });
+    if (!keys.length) return Promise.resolve(0);
+    return aiModel(function(S){ return S.object({properties: {items: S.array({items: S.object({properties: {name: S.string(), product: S.string()}, optionalProperties: ['product']})})}}); })
       .then(function(m){ return m.generateContent('Fasse Artikel zusammen, die Sorten, Geschmacksrichtungen, Größen oder Marken desselben Produkts sind ' +
         '(z. B. verschiedene Milch-Marken → „Milch“, Monster Ultra White und Mango Loco → „Monster Energy“). product = kurzer allgemeiner Produktname, ' +
         'nur wenn mindestens ein anderer Artikel dazugehört oder er zu einem dieser vorhandenen Produkte passt: ' + JSON.stringify(known) + '; sonst leer. ' +
@@ -1363,13 +1382,13 @@
     var order = [['out', 'Leer'], ['low', 'Wenig'], ['', 'Da']], none = keys.filter(function(k){ return !cat[k].cat; });
     var top = none.length && RECAPTCHA_KEY ? [h('button', {type:'button', class:'ghost catai', text: none.length + ' ohne Kategorie – von der KI einsortieren lassen', onclick: function(e){
       e.target.disabled = true; e.target.textContent = 'KI sortiert ein …';
-      autoCat(l, none).then(function(n){ toast(n + ' Artikel einsortiert'); }, function(err){ toast('Nicht einsortiert (' + (err && (err.code || err.message) || 'Fehler') + ')'); render(); });
+      autoCat(l, none).then(function(n){ toast(n + ' Artikel einsortiert'); }, function(err){ toast('Nicht einsortiert (' + aiErr(err) + ')'); render(); });
     }})] : [];
     var prods = products(l), prodNames = Object.keys(prods).map(function(x){ return prods[x].n; });
     var stRank = function(a, b){ var sa = cat[a].st || '', sb = cat[b].st || '', r = {out: 0, low: 1, '': 2}; return r[sa] - r[sb] || cat[a].n.localeCompare(cat[b].n, 'de'); };
     if (RECAPTCHA_KEY && keys.length > 1) top.push(h('button', {type:'button', class:'ghost catai', text:'Sorten von der KI zusammenfassen', onclick: function(e){
       e.target.disabled = true; e.target.textContent = 'KI fasst zusammen …';
-      autoProd(l).then(function(n){ toast(n ? n + ' Artikel verknüpft' : 'Nichts zum Zusammenfassen gefunden'); render(); }, function(err){ toast('Nicht zusammengefasst (' + (err && (err.code || err.message) || 'Fehler') + ')'); render(); });
+      autoProd(l).then(function(n){ toast(n ? n + ' Artikel verknüpft' : 'Nichts zum Zusammenfassen gefunden'); render(); }, function(err){ toast('Nicht zusammengefasst (' + aiErr(err) + ')'); render(); });
     }}));
     var homeOf = function(k){ var p = cat[k].pr && prods[cat[k].pr.toLowerCase()]; return p ? cat[p.keys.slice().sort(stRank)[0]].cat : cat[k].cat; };
     var prodBlock = function(p){
@@ -1573,7 +1592,7 @@
       if (g && !attached) addFile(l, g, new File([file], 'Rechnung ' + new Date().toLocaleDateString('de-AT') + (scan.shop ? ' ' + scan.shop : '') + (pdf ? '.pdf' : '.jpg'), {type: pdf ? 'application/pdf' : file.type || 'image/jpeg'}));
       else render();
     }).catch(function(e){
-      scan = {g: gid, err: 'Rechnung nicht gelesen (' + (e && (e.code || e.message) || 'Fehler') + ').'}; render();
+      scan = {g: gid, err: 'Rechnung nicht gelesen (' + aiErr(e) + ').'}; render();
     });
   }
   // Photos and PDFs already attached to a group can be read without attaching them again.
@@ -2481,7 +2500,7 @@
         if (i.ph) dropFile(i.ph);
         i.ph = a; pushItem(l, i); changed('Foto gespeichert');
       });
-    }).catch(function(err){ status = 'Foto nicht gespeichert (' + (err && (err.code || err.message) || 'Fehler') + ').'; render(); });
+    }).catch(function(err){ status = 'Foto nicht gespeichert (' + aiErr(err) + ').'; render(); });
   }
   // Thumbnail in the row: the blob comes from IndexedDB (or the shared chunks) once and stays as an object URL.
   var thumbs = {};

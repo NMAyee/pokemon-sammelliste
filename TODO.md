@@ -32,6 +32,8 @@
 - [x] Filter nur in der Liste und unter Bearbeiten → Einträge (v53)
 - [x] Abhak-Symbol gilt für alle Häkchen (Unteraufgaben, Schalter, Vorschauen) (v54, Pokéball-Schalter-Fix v55)
   - [ ] am Handy testen
+- [x] Design pro Liste (Farbe, Schrift, Abhak-Symbol, geteilt) (v56)
+  - [ ] am Handy testen
 
 ## Done
 

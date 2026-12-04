@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 55;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 56;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -89,8 +89,14 @@
     });
     document.head.appendChild(h('style', {text: css}));
   })();
+  var LIST_KEYS = ['accent', 'font', 'hfont', 'tick'];
+  function effLook(l){
+    var o = look(), own = (l && l.look) || {};
+    LIST_KEYS.forEach(function(k){ if (own[k] !== undefined) o[k] = own[k]; });
+    return o;
+  }
   function applyLook(){
-    var o = look(), root = document.documentElement;
+    var o = effLook(data.lists.filter(function(x){ return x.id === data.current; })[0]), root = document.documentElement;
     ['accent', 'font', 'tick'].forEach(function(k){ if (o[k]) root.setAttribute('data-' + k, o[k]); else root.removeAttribute('data-' + k); });
     if (o.hfont) root.setAttribute('data-hfont', o.hfont); else root.removeAttribute('data-hfont');
     root.classList.toggle('nostrike', !o.strike);
@@ -633,6 +639,7 @@
     if (d.k) l.k = d.k;
     l.log = d.log || {};
     l.bills = d.bills || {};
+    l.look = d.look || {};
     l.settled = d.settled || 0;
     l.catalog = d.catalog || {};
     delete l.joining;
@@ -652,7 +659,7 @@
     }).then(function(){
       var sid = randomId(24), items = {};
       l.items.forEach(function(i, ix){ if (typeof i.o !== 'number') i.o = ix; items[i.id] = itemDoc(i); });
-      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, log: l.log || {}, bills: l.bills || {}, settled: l.settled || 0, k: l.k || 'other', remember: !!l.remember, catalog: l.catalog || {}, members: (function(){ var m = {}; m[fb.uid] = memberEntry(); return m; })(), created: fb.fs.serverTimestamp()})
+      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, log: l.log || {}, bills: l.bills || {}, look: l.look || {}, settled: l.settled || 0, k: l.k || 'other', remember: !!l.remember, catalog: l.catalog || {}, members: (function(){ var m = {}; m[fb.uid] = memberEntry(); return m; })(), created: fb.fs.serverTimestamp()})
         .then(function(){
           l.shared = sid;
           var p = {}; p['lists.' + sid] = {t: l.t}; spacePush(p);
@@ -1395,6 +1402,7 @@
 
   function render(){
     guardHistory();
+    applyLook();
     var root = $('root'), l = cur(), items = l.items, done = doneOf(l), k = kind(l), f = filter === 'wish' && !k.wish ? 'all' : filter;
     var open = items.filter(function(i){ return !i.d && typeof i.p === 'number'; })
                     .reduce(function(s, i){ return s + cost(i); }, 0);
@@ -1634,7 +1642,7 @@
     return h('div', {class:'sheet'}, data.lists.map(function(x){
       return h('button', {type:'button', class:'lrow', 'aria-current': String(x === l), onclick: function(){
         data.current = x.id; showLists = false; openId = null; confirmKey = null; changed(); }},
-        [h('b', {text: x.t}), h('span', {text: (x.k && x.k !== 'other' && KINDS[x.k] ? KINDS[x.k].t + ' · ' : '') + (x.shared ? 'geteilt · ' : '') + doneOf(x) + '/' + x.items.length})]);
+        [h('b', null, [h('i', {class:'ldot', style:'background:' + (ACCENTS[effLook(x).accent || ''] || ACCENTS[''])[1]}), document.createTextNode(x.t)]), h('span', {text: (x.k && x.k !== 'other' && KINDS[x.k] ? KINDS[x.k].t + ' · ' : '') + (x.shared ? 'geteilt · ' : '') + doneOf(x) + '/' + x.items.length})]);
     }).concat([h('form', {onsubmit: function(e){
       e.preventDefault();
       var t = name.value.trim(); if (!t) return;
@@ -2219,12 +2227,23 @@
   }
 
   // Design page (Bearbeiten → Design): everything applies at once and only on this phone.
+  var lookScope = 'all';
   function lookSettings(){
-    var o = look();
-    var set = function(k, v){ o[k] = v; lsSet(KEY + ':look', JSON.stringify(o)); applyLook(); render(); };
+    var l = cur(), own = l.look || {}, list = lookScope === 'list', o = list ? effLook(l) : look();
+    var set = function(k, v){
+      if (list){
+        l.look = l.look || {};
+        if (v === '~') delete l.look[k]; else l.look[k] = v;
+        push(l, {look: l.look}); changed();
+      } else { var p = look(); p[k] = v; lsSet(KEY + ':look', JSON.stringify(p)); render(); }
+    };
+    // In list scope every select gets "wie überall" (~) on top; the current value is the list's own one or ~.
+    var withInherit = function(map){ if (!list) return map; var m = {'~': 'Wie überall'}; for (var k in map) m[k] = map[k]; return m; };
+    var cur2 = function(k){ return list ? (own[k] !== undefined ? own[k] : '~') : o[k]; };
     var sel = function(id, label, map, val, on){
       return [h('label', {class:'blabel', for: id, text: label}), h('select', {id: id, onchange: function(e){ on(e.target.value); }},
-        Object.keys(map).map(function(k){ return h('option', {value: k, text: Array.isArray(map[k]) ? map[k][0] : map[k], selected: k === val}); }))];
+        (Array.isArray(map) ? map : Object.keys(map).map(function(k){ return [k, Array.isArray(map[k]) ? map[k][0] : map[k]]; })).map(function(x){
+          return h('option', {value: x[0], text: x[1], selected: x[0] === val}); }))];
     };
     var tog = function(id, label, val, on){
       return h('label', {class:'toggle', for: id}, [h('input', {type:'checkbox', id: id, checked: val, onchange: function(e){ on(e.target.checked); }}), h('span', null, [h('b', {text: label})])]);
@@ -2237,20 +2256,27 @@
       return lab;
     }));
     return h('div', {class:'add'}, [
+      h('div', {class:'tabs scope', role:'tablist', 'aria-label':'Gilt für'}, [['all', 'Alle Listen'], ['list', 'Nur „' + l.t + '“']].map(function(x){
+        return h('button', {type:'button', class:'tab', role:'tab', 'aria-selected': String(lookScope === x[0]), text: x[1], onclick: function(){ lookScope = x[0]; render(); }});
+      })),
+      h('p', {class:'hint', text: list ? 'Farbe, Schrift und Abhak-Symbol nur für diese Liste – bei geteilten Listen auch auf den anderen Handys. „Wie überall“ übernimmt die allgemeine Einstellung.'
+        : 'Gilt auf diesem Handy für alle Listen, außer eine Liste hat unter „Nur …“ etwas Eigenes.'}),
       h('h3', {text:'Vorschau'}), h('h2', null, [h('span', {text:'Gruppe'}), h('span', {text:'1/3'})]), preview,
       h('h3', {text:'Farben'})].concat(
-      sel('theme', 'Hell / Dunkel', {'': 'Automatisch (wie Android)', light: 'Hell', dark: 'Dunkel'}, lsGet(KEY + ':theme') || '', function(v){ lsSet(KEY + ':theme', v); applyTheme(); render(); }),
-      sel('look-accent', 'Akzentfarbe', ACCENTS, o.accent, function(v){ set('accent', v); }),
+      list ? [] : sel('theme', 'Hell / Dunkel', {'': 'Automatisch (wie Android)', light: 'Hell', dark: 'Dunkel'}, lsGet(KEY + ':theme') || '', function(v){ lsSet(KEY + ':theme', v); applyTheme(); render(); }),
+      sel('look-accent', 'Akzentfarbe', withInherit(ACCENTS), cur2('accent'), function(v){ set('accent', v); }),
       [h('h3', {text:'Schrift'})],
-      sel('look-font', 'Schriftart', FONTS, o.font, function(v){ set('font', v); }),
-      sel('look-hfont', 'Gruppen-Überschriften', {'': 'Pixel (Standard)', text: 'Wie die Schriftart'}, o.hfont, function(v){ set('hfont', v); }),
-      sel('look-size', 'Größe', {'0.9': 'Klein', '1': 'Normal', '1.12': 'Groß', '1.25': 'Sehr groß'}, o.size, function(v){ set('size', v); }),
+      sel('look-font', 'Schriftart', withInherit(FONTS), cur2('font'), function(v){ set('font', v); }),
+      sel('look-hfont', 'Gruppen-Überschriften', withInherit({'': 'Pixel (Standard)', text: 'Wie die Schriftart'}), cur2('hfont'), function(v){ set('hfont', v); }),
+      list ? [] : sel('look-size', 'Größe', [['0.9', 'Klein'], ['1', 'Normal'], ['1.12', 'Groß'], ['1.25', 'Sehr groß']], o.size, function(v){ set('size', v); }),
       [h('h3', {text:'Einträge'})],
-      sel('look-tick', 'Abhak-Symbol', TICKS, o.tick, function(v){ set('tick', v); }),
-      [tog('look-strike', 'Erledigte durchstreichen', o.strike, function(v){ set('strike', v); }),
-       tog('look-compact', 'Kompakte Zeilen', o.compact, function(v){ set('compact', v); }),
-       h('button', {type:'button', class:'ghost', text:'Auf Standard zurücksetzen', onclick: function(){ lsSet(KEY + ':look', '{}'); applyLook(); render(); toast('Design zurückgesetzt'); }}),
-       h('p', {class:'hint', text:'Gilt nur auf diesem Handy, für alle Listen.'})]));
+      sel('look-tick', 'Abhak-Symbol', withInherit(TICKS), cur2('tick'), function(v){ set('tick', v); }),
+      list ? [] : [tog('look-strike', 'Erledigte durchstreichen', o.strike, function(v){ set('strike', v); }),
+       tog('look-compact', 'Kompakte Zeilen', o.compact, function(v){ set('compact', v); })],
+      [h('button', {type:'button', class:'ghost', text: list ? 'Eigenes Design dieser Liste entfernen' : 'Auf Standard zurücksetzen', onclick: function(){
+        if (list){ l.look = {}; push(l, {look: {}}); changed(); toast('Liste nutzt wieder das allgemeine Design'); }
+        else { lsSet(KEY + ':look', '{}'); render(); toast('Design zurückgesetzt'); }
+      }})]));
   }
 
   // Backup: all lists live only on this phone, so offer copy / paste of the JSON.

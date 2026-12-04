@@ -27,6 +27,8 @@
   - [x] v48 Foto erkennen am Handy testen
   - [x] Ein Knopf mit Auswahl Kamera/Galerie statt zwei Knöpfen (v50)
   - [x] Foto als kleine Vorschau in der Zeile (v51)
+- [x] Design-Seite: Akzentfarbe, Schrift, Größe, Abhak-Symbol, Durchstreichen, kompakt (v52)
+  - [ ] am Handy testen
 
 ## Done
 

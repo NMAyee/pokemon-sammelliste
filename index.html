@@ -60,6 +60,17 @@ input[type="checkbox"]:checked{border-color:var(--ink);background:
   radial-gradient(circle,var(--surface) 0 3px,var(--ink) 3.5px 6px,transparent 6.5px),
   linear-gradient(to bottom,var(--accent) 0 43%,var(--ink) 43% 57%,var(--surface) 57%)}
 input[type="checkbox"]:active{transform:scale(.88)}
+:root[data-tick="check"] .item > input[type="checkbox"]:checked{border-color:var(--ok);background:var(--ok) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/18px no-repeat}
+:root[data-tick="square"] .item > input[type="checkbox"]{border-radius:7px}
+:root[data-tick="square"] .item > input[type="checkbox"]:checked{border-color:var(--accent);background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/18px no-repeat}
+:root[data-tick="star"] .item > input[type="checkbox"]:checked{border-color:transparent;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z' fill='%23F2B705' stroke='%23B98900' stroke-width='1'/%3E%3C/svg%3E") center/contain no-repeat}
+:root[data-tick="heart"] .item > input[type="checkbox"]:checked{border-color:transparent;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3.2 4.5 6.9 4.5c2.1 0 3.6 1.2 5.1 3 1.5-1.8 3-3 5.1-3 3.7 0 6 3.7 4.5 7.2C19.5 16.4 12 21 12 21z' fill='%23E0245E'/%3E%3C/svg%3E") center/contain no-repeat}
+:root.nostrike .item.done .name{text-decoration:none}
+:root.compact .item{padding:7px 12px;gap:10px}
+:root.compact .item > input[type="checkbox"]{width:24px;height:24px}
+:root.compact .thumb{width:34px;height:34px}
+.lookdemo{margin-bottom:6px}
+.lookdemo .item{cursor:pointer}
 input[type="checkbox"]:disabled{cursor:default;opacity:.7}
 input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .del{flex:none;width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--accent);font:700 18px/1 system-ui,sans-serif;cursor:pointer}

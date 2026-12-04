@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 51;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 52;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -55,7 +55,50 @@
       m.setAttribute('content', t ? (t === 'dark' ? '#11151C' : '#EEF1F5') : m.dataset.c);
     });
   }
+  var LOOK_DEF = {accent: '', font: '', hfont: '', size: '1', tick: '', strike: true, compact: false};
+  var ACCENTS = {
+    '':     ['Rot (Standard)', '#D93A1E', '#FBE4DE', '#FF5B3A', '#3A1F1A'],
+    blue:   ['Blau', '#1E6FD9', '#DDE9FB', '#5B9BFF', '#1A2740'],
+    green:  ['Grün', '#23874D', '#DDF1E5', '#5CC98A', '#173225'],
+    purple: ['Lila', '#7A3FD1', '#ECE2FB', '#A77BFF', '#281D3D'],
+    orange: ['Orange', '#C9630F', '#FBE9DA', '#FF9A4A', '#3A2716'],
+    teal:   ['Türkis', '#12857F', '#D7F0EE', '#3CC7BE', '#123230'],
+    pink:   ['Pink', '#C81D68', '#FADDEA', '#FF5C9F', '#3A1828']
+  };
+  var FONTS = {'': ['Nunito Sans (Standard)', ''], system: ['System', 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif'],
+    serif: ['Serif', 'Georgia,"Noto Serif","Times New Roman",serif'], mono: ['Schreibmaschine', 'ui-monospace,"Roboto Mono",Consolas,monospace'],
+    pixel: ['Pixel', '"Pixelify Sans","Courier New",monospace']};
+  var TICKS = {'': 'Pokéball (Standard)', check: 'Kreis mit Haken', square: 'Kästchen mit Haken', star: 'Stern', heart: 'Herz'};
+  function look(){ var o = parse(lsGet(KEY + ':look')) || {}, out = {}; for (var k in LOOK_DEF) out[k] = o[k] !== undefined ? o[k] : LOOK_DEF[k]; return out; }
+  // Accent colours as CSS (light + dark, also when the theme is forced), built once.
+  (function(){
+    var css = '';
+    Object.keys(ACCENTS).forEach(function(k){
+      if (!k) return;
+      var a = ACCENTS[k], lt = '--accent:' + a[1] + ';--accent-soft:' + a[2], dk = '--accent:' + a[3] + ';--accent-soft:' + a[4];
+      css += ':root[data-accent="' + k + '"]{' + lt + '}@media (prefers-color-scheme:dark){:root[data-accent="' + k + '"]:not([data-theme="light"]){' + dk + '}}' +
+        ':root[data-accent="' + k + '"][data-theme="dark"]{' + dk + '}';
+    });
+    Object.keys(FONTS).forEach(function(k){
+      if (!k) return;
+      css += ':root[data-font="' + k + '"] body,:root[data-font="' + k + '"] body *:not(h2):not(h2 *):not(.grouphead input){font-family:' + FONTS[k][1] + ' !important}';
+    });
+    css += ':root[data-hfont="text"] h2,:root[data-hfont="text"] h2 *,:root[data-hfont="text"] .grouphead input{font-family:"Nunito Sans",system-ui,sans-serif !important;letter-spacing:.02em !important}';
+    Object.keys(FONTS).forEach(function(k){
+      if (k) css += ':root[data-hfont="text"][data-font="' + k + '"] h2,:root[data-hfont="text"][data-font="' + k + '"] h2 *,:root[data-hfont="text"][data-font="' + k + '"] .grouphead input{font-family:' + FONTS[k][1] + ' !important}';
+    });
+    document.head.appendChild(h('style', {text: css}));
+  })();
+  function applyLook(){
+    var o = look(), root = document.documentElement;
+    ['accent', 'font', 'tick'].forEach(function(k){ if (o[k]) root.setAttribute('data-' + k, o[k]); else root.removeAttribute('data-' + k); });
+    if (o.hfont) root.setAttribute('data-hfont', o.hfont); else root.removeAttribute('data-hfont');
+    root.classList.toggle('nostrike', !o.strike);
+    root.classList.toggle('compact', !!o.compact);
+    document.body.style.zoom = o.size === '1' ? '' : o.size;
+  }
   applyTheme();
+  applyLook();
   var filter = lsGet(KEY + ':filter') || 'all';
   // mode: '' = normal, 'items' | 'groups' | 'list' | 'backup' = one edit area; adding = add sheet open (group id or '').
   var billing = false;
@@ -1404,8 +1447,9 @@
     }
     if (mode === 'list') root.appendChild(listSettings(l));
     if (mode === 'backup') root.appendChild(backup());
+    if (mode === 'look') root.appendChild(lookSettings());
 
-    if (mode !== 'list' && mode !== 'backup') l.groups.forEach(function(g){
+    if (mode !== 'list' && mode !== 'backup' && mode !== 'look') l.groups.forEach(function(g){
       var all = items.filter(function(i){ return i.g === g.id; });
       var shown = all.filter(function(i){ return (f === 'all' || (f === 'wish' ? i.wish && !i.d : (f === 'done') === !!i.d)) && condMatch(l, i) && shopMatch(l, i); })
         .sort(function(a, b){ return (a.d ? 1 : 0) - (b.d ? 1 : 0) || (k.due ? (a.due || '9') < (b.due || '9') ? -1 : (a.due || '9') > (b.due || '9') ? 1 : 0 : 0); });
@@ -1446,7 +1490,7 @@
         h('button', {type:'button', text:'Schließen', onclick: function(){ try { history.back(); } catch(e){ closeViewer(); } }})])]));
   }
 
-  var MODES = {items: 'Einträge', groups: 'Gruppen', list: 'Liste', backup: 'Backup'};
+  var MODES = {items: 'Einträge', groups: 'Gruppen', list: 'Liste', look: 'Design', backup: 'Backup'};
   function setMode(m){
     mode = m; showLists = false; openId = null; confirmKey = null; linkFor = null; status = '';
     render(); window.scrollTo(0, 0);
@@ -1729,10 +1773,6 @@
         data.lists.forEach(ensureMember);
         changed(data.nick ? 'Name gespeichert' : 'Name entfernt');
       }}),
-      h('h3', {text:'Darstellung'}),
-      h('select', {id:'theme', 'aria-label':'Darstellung', onchange: function(e){ lsSet(KEY + ':theme', e.target.value); applyTheme(); changed(); }},
-        [['', 'Automatisch (wie Android)'], ['light', 'Hell'], ['dark', 'Dunkel']].map(function(o){
-          return h('option', {value: o[0], text: o[1], selected: (lsGet(KEY + ':theme') || '') === o[0]}); })),
       h('h3', {text:'Name der Liste'}),
       h('input', {id:'list-name', 'aria-label':'Name der Liste', value: l.t, maxlength:'60', onchange: function(e){
         var t = e.target.value.trim(); if (t){ l.t = t; push(l, {t: t}); changed(); } }}),
@@ -2176,6 +2216,41 @@
         h('button', {type:'button', class:'ghost', text:'Schließen', onclick: function(){ adding = null; prefill = null; render(); }})]),
       pre ? null : aiTools()].concat(formBody(f, l), [h('button', {type:'submit', text:'Hinzufügen'}),
       status ? h('p', {class:'hint', text: status}) : null]));
+  }
+
+  // Design page (Bearbeiten → Design): everything applies at once and only on this phone.
+  function lookSettings(){
+    var o = look();
+    var set = function(k, v){ o[k] = v; lsSet(KEY + ':look', JSON.stringify(o)); applyLook(); render(); };
+    var sel = function(id, label, map, val, on){
+      return [h('label', {class:'blabel', for: id, text: label}), h('select', {id: id, onchange: function(e){ on(e.target.value); }},
+        Object.keys(map).map(function(k){ return h('option', {value: k, text: Array.isArray(map[k]) ? map[k][0] : map[k], selected: k === val}); }))];
+    };
+    var tog = function(id, label, val, on){
+      return h('label', {class:'toggle', for: id}, [h('input', {type:'checkbox', id: id, checked: val, onchange: function(e){ on(e.target.checked); }}), h('span', null, [h('b', {text: label})])]);
+    };
+    var demo = [['Pikachu-Plüsch', false], ['Pokémon Karmesin', true], ['Glurak-Karte', false]];
+    var preview = h('div', {class:'list lookdemo', 'aria-label':'Vorschau'}, demo.map(function(d, ix){
+      var cb = h('input', {type:'checkbox', id:'demo-' + ix, checked: d[1], onchange: function(){ lab.classList.toggle('done', cb.checked); }});
+      var lab = h('label', {class:'item' + (d[1] ? ' done' : ''), for: cb.id}, [cb, h('div', {class:'txt'}, [h('div', {class:'name', text: d[0]}), h('div', {class:'note', text:'Vorschau'})]),
+        ix === 0 ? h('span', {class:'price', text:'19,99 €'}) : null]);
+      return lab;
+    }));
+    return h('div', {class:'add'}, [
+      h('h3', {text:'Vorschau'}), h('h2', null, [h('span', {text:'Gruppe'}), h('span', {text:'1/3'})]), preview,
+      h('h3', {text:'Farben'})].concat(
+      sel('theme', 'Hell / Dunkel', {'': 'Automatisch (wie Android)', light: 'Hell', dark: 'Dunkel'}, lsGet(KEY + ':theme') || '', function(v){ lsSet(KEY + ':theme', v); applyTheme(); render(); }),
+      sel('look-accent', 'Akzentfarbe', ACCENTS, o.accent, function(v){ set('accent', v); }),
+      [h('h3', {text:'Schrift'})],
+      sel('look-font', 'Schriftart', FONTS, o.font, function(v){ set('font', v); }),
+      sel('look-hfont', 'Gruppen-Überschriften', {'': 'Pixel (Standard)', text: 'Wie die Schriftart'}, o.hfont, function(v){ set('hfont', v); }),
+      sel('look-size', 'Größe', {'0.9': 'Klein', '1': 'Normal', '1.12': 'Groß', '1.25': 'Sehr groß'}, o.size, function(v){ set('size', v); }),
+      [h('h3', {text:'Einträge'})],
+      sel('look-tick', 'Abhak-Symbol', TICKS, o.tick, function(v){ set('tick', v); }),
+      [tog('look-strike', 'Erledigte durchstreichen', o.strike, function(v){ set('strike', v); }),
+       tog('look-compact', 'Kompakte Zeilen', o.compact, function(v){ set('compact', v); }),
+       h('button', {type:'button', class:'ghost', text:'Auf Standard zurücksetzen', onclick: function(){ lsSet(KEY + ':look', '{}'); applyLook(); render(); toast('Design zurückgesetzt'); }}),
+       h('p', {class:'hint', text:'Gilt nur auf diesem Handy, für alle Listen.'})]));
   }
 
   // Backup: all lists live only on this phone, so offer copy / paste of the JSON.

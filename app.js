@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 50;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 51;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -1853,9 +1853,8 @@
         i.d = cb.checked; var p = {}; p['items.' + i.id + '.d'] = i.d; push(l, p); changed(); }});
     var k = kind(l), q = k.qty ? qty(i) : 1, each = q > 1 && k.price && typeof i.p === 'number' ? q + ' × ' + euro(i.p) : '', who = k.who ? i.a : '', due = k.due && i.due && !(i.d && i.rep) ? i.due : '', cond = k.cond ? [i.zs, i.sel].filter(Boolean).join(' · ') : '', shp = k.shop ? i.sh || '' : '', wsh = k.wish && i.wish && !i.d, subs = k.due ? i.sub || [] : [], rp = k.due && i.rep ? repText(i.rep) + (i.d && i.nx ? ' · wieder ' + dueText(i.nx) : '') : '';
     var txt = h('div', {class:'txt'}, [h('div', {class:'name'}, [q > 1 ? h('span', {class:'qty', text: q + '×'}) : null, k.qty && amtText(i) ? h('span', {class:'amt', text: amtText(i)}) : null, document.createTextNode(i.n)]),
-      i.note || who || each || due || cond || rp || subs.length || shp || wsh || i.ph ? h('div', {class:'note'}, [wsh ? h('span', {class:'wish', text:'★ gewünscht'}) : null,
+      i.note || who || each || due || cond || rp || subs.length || shp || wsh ? h('div', {class:'note'}, [wsh ? h('span', {class:'wish', text:'★ gewünscht'}) : null,
         shp ? h('span', {class:'shop', text: shp}) : null,
-        i.ph ? h('button', {type:'button', class:'phbtn', text:'▣ Foto', onclick: function(e){ e.preventDefault(); e.stopPropagation(); openAtt(i.ph); }}) : null,
         cond ? h('span', {class:'cond', text: cond}) : null,
         rp ? h('span', {class:'rep', text: '↻ ' + rp}) : null,
         subs.length ? h('span', {class:'subcount', text: subs.filter(function(x){ return x.d; }).length + '/' + subs.length}) : null, due ? h('span', {class:'due' + (overdue(i) ? ' late' : ''), text: 'fällig ' + dueText(due, i.dueT)}) : null,
@@ -1872,7 +1871,7 @@
         var m = /^(.*?)\s*\(([^()]+)\)\s*$/.exec(x.t);
         return h('div', {class:'sub' + (x.d ? ' done' : '')}, [sc, h('span', {text: m ? m[1] : x.t}), m ? personChip(m[2]) : null]);
       })) : null]);
-    var kids = [cb, txt];
+    var kids = [cb, i.ph ? thumb(i.ph) : null, txt];
     if (k.price && typeof i.p === 'number') kids.push(h('span', {class:'price', text: euro(cost(i))}));
     if (mode === 'items'){
       kids.push(h('button', {class:'chg', type:'button', 'aria-label': i.n + ' ändern', text:'Ändern',
@@ -2084,6 +2083,24 @@
         i.ph = a; pushItem(l, i); changed('Foto gespeichert');
       });
     }).catch(function(err){ status = 'Foto nicht gespeichert (' + (err && (err.code || err.message) || 'Fehler') + ').'; render(); });
+  }
+  // Thumbnail in the row: the blob comes from IndexedDB (or the shared chunks) once and stays as an object URL.
+  var thumbs = {};
+  function thumb(a){
+    var b = h('button', {type:'button', class:'thumb', 'aria-label':'Foto öffnen', onclick: function(e){ e.preventDefault(); e.stopPropagation(); openAtt(a); }});
+    if (isPdf(a)){ b.textContent = 'PDF'; return b; }
+    var img = h('img', {alt:'', 'data-ph': a.id});
+    b.appendChild(img);
+    var u = thumbs[a.id];
+    if (u && u !== 'loading') img.src = u;
+    else if (!u){
+      thumbs[a.id] = 'loading';
+      fetchFile(a).then(function(blob){
+        thumbs[a.id] = URL.createObjectURL(blob);
+        [].forEach.call(document.querySelectorAll('img[data-ph="' + a.id + '"]'), function(x){ x.src = thumbs[a.id]; });
+      }, function(){ delete thumbs[a.id]; });
+    }
+    return b;
   }
   function photoBox(l, i){
     var file = h('input', {type:'file', id:'ph-' + i.id, class:'visually-hidden', accept: PHOTO_ACCEPT, onchange: function(e){

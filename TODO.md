@@ -26,6 +26,7 @@
   - [x] Foto erkennen (KI): Eintrag vorausgefüllt, Foto angeheftet (v48)
   - [ ] v48 Foto erkennen am Handy testen
   - [x] Ein Knopf mit Auswahl Kamera/Galerie statt zwei Knöpfen (v50)
+  - [x] Foto als kleine Vorschau in der Zeile (v51)
 
 ## Done
 

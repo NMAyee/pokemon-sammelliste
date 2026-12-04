@@ -303,7 +303,9 @@ button.mic{display:inline-flex;align-items:center;justify-content:center;gap:4px
 .item .amt{margin-right:6px;font-weight:800;color:var(--accent)}
 .item .note .shop{font-weight:700;color:var(--ink)}
 .item .note .wish{font-weight:800;color:var(--accent)}
-.phbtn{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:0 8px;font:700 12px "Nunito Sans",system-ui,sans-serif;cursor:pointer}
+.thumb{flex:none;width:44px;height:44px;padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg);color:var(--muted);font:800 11px "Nunito Sans",system-ui,sans-serif;cursor:pointer}
+.thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.item.done .thumb{opacity:.55}
 .wishrow{display:flex;align-items:center;gap:8px;font-size:14px}
 .month{display:grid;gap:2px;padding:8px 0;border-top:1px solid var(--line)}
 .aibrow{grid-template-columns:1fr 1fr 80px}

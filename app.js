@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 45;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 46;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -11,10 +11,10 @@
   function untouched(x){ return !x.shared && !x.items.length && x.t === 'Meine Liste'; }
   // Category l.k switches features on/off; lists without one ('other') keep everything as before.
   var KINDS = {
-    shop:    {t:'Einkaufsliste', done:'gekauft', price:1, qty:1, who:1, remember:1, bill:1, clear:1, tiles:1},
-    collect: {t:'Sammelliste', done:'gesammelt', price:1, qty:1, progress:1, cond:1},
+    shop:    {t:'Einkaufsliste', done:'gekauft', price:1, qty:1, who:1, remember:1, bill:1, clear:1, tiles:1, shop:1},
+    collect: {t:'Sammelliste', done:'gesammelt', price:1, qty:1, progress:1, cond:1, wish:1},
     todo:    {t:'To-Do-Liste', done:'erledigt', who:1, clear:1, due:1},
-    other:   {t:'Andere (alles)', done:'erledigt', price:1, qty:1, who:1, remember:1, bill:1, clear:1, tiles:1}
+    other:   {t:'Andere (alles)', done:'erledigt', price:1, qty:1, who:1, remember:1, bill:1, clear:1, tiles:1, shop:1}
   };
   function kind(l){ return KINDS[l.k] || KINDS.other; }
   function rem(l){ return !!l.remember && !!kind(l).remember; }
@@ -111,7 +111,7 @@
   function shareLink(sid){ return location.origin + location.pathname + '#join-' + sid; }
   function spaceLink(id){ return location.origin + location.pathname + '#space-' + id; }
   function hide(sid){ data.hidden = (data.hidden || []).concat([sid]); }
-  function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0, a: i.a || '', q: qty(i), due: i.due || '', dueT: i.dueT || '', zs: i.zs || '', sel: i.sel || '', rep: i.rep || '', nx: i.nx || '', m: typeof i.m === 'number' ? i.m : null, u: i.u || '', sub: (i.sub || []).map(function(x){ return {t: x.t, d: !!x.d}; })}; }
+  function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0, a: i.a || '', q: qty(i), due: i.due || '', dueT: i.dueT || '', zs: i.zs || '', sel: i.sel || '', rep: i.rep || '', nx: i.nx || '', m: typeof i.m === 'number' ? i.m : null, u: i.u || '', sh: i.sh || '', wish: !!i.wish, ph: i.ph ? attDoc(i.ph) : null, sub: (i.sub || []).map(function(x){ return {t: x.t, d: !!x.d}; })}; }
   function dueText(s, tm){
     var d = new Date(s + 'T00:00:00'), t = new Date(); t.setHours(0, 0, 0, 0);
     var n = Math.round((d - t) / 86400000);
@@ -604,6 +604,7 @@
     initFirebase().then(function(){
       var files = [];
       l.groups.forEach(function(g){ (g.att || []).forEach(function(a){ if (a.kind === 'file' && !a.n) files.push(a); }); });
+      l.items.forEach(function(i){ if (i.ph && !i.ph.n) files.push(i.ph); });
       return Promise.all(files.map(function(a){ return uploadFile(a).catch(function(){}); }));
     }).then(function(){
       var sid = randomId(24), items = {};
@@ -745,6 +746,25 @@
     if (shared && people.length > 1) people.forEach(function(n){ if (n.toLowerCase() !== payer) owe[n] = (owe[n] || 0) + shared / people.length; });
     return Object.keys(owe).filter(function(n){ return owe[n] > 0.005; }).map(function(n){ return {from: n, to: b.a, v: owe[n]}; });
   }
+  // Monthly overview over all receipts: total, paid per person, the five biggest items.
+  function monthStats(l, all){
+    var months = {};
+    all.forEach(function(x){
+      var d = new Date(x.b.t), key = d.getFullYear() + '-' + (d.getMonth() < 9 ? '0' : '') + (d.getMonth() + 1);
+      var m = months[key] || (months[key] = {t: d, total: 0, paid: {}, items: {}});
+      var sum = billTotal(x.b); m.total += sum; m.paid[x.b.a || '?'] = (m.paid[x.b.a || '?'] || 0) + sum;
+      (x.b.items || []).forEach(function(it){ if (typeof it.p === 'number'){ var k = it.n.toLowerCase(); m.items[k] = m.items[k] || {n: it.n, v: 0}; m.items[k].v += it.p * (it.q || 1); } });
+    });
+    var keys = Object.keys(months).sort().reverse();
+    if (!keys.length) return null;
+    return h('details', {class:'billdone'}, [h('summary', {text:'Auswertung pro Monat'})].concat(keys.slice(0, 12).map(function(k){
+      var m = months[k], top = Object.keys(m.items).map(function(x){ return m.items[x]; }).sort(function(a, b){ return b.v - a.v; }).slice(0, 5);
+      return h('div', {class:'month'}, [
+        h('div', {class:'billtop'}, [h('span', {text: m.t.toLocaleDateString('de-AT', {month:'long', year:'numeric'})}), h('b', {text: money(m.total)})]),
+        h('div', {class:'costline', text: Object.keys(m.paid).map(function(n){ return n + ' ' + money(m.paid[n]); }).join(' · ')}),
+        top.length ? h('div', {class:'costline', text: 'Am meisten: ' + top.map(function(t){ return t.n + ' ' + money(t.v); }).join(', ')}) : null]);
+    })));
+  }
   var billsOpen = lsGet(KEY + ':bills') === '1', billOpenId = null, billEdit = null;
   // Open receipts stay editable: payer, shop and every line (name, quantity, price, for whom); lines can be added or removed.
   function billEditor(l, id, b){
@@ -824,7 +844,7 @@
             delete l.bills[x.id]; var p = {}; p['bills.' + x.id] = DEL; push(l, p); changed('Beleg gelöscht');
           }) : null]) : null]);
     };
-    return h('div', {class:'costs'}, [head].concat(owed, open.map(card),
+    return h('div', {class:'costs'}, [head].concat(owed, open.map(card), [monthStats(l, all)],
       closed.length ? [h('details', {class:'billdone'}, [h('summary', {text:'Abgeschlossen (' + closed.length + ')'})].concat(closed.slice(0, 20).map(card)))] : []));
   }
 
@@ -966,9 +986,9 @@
         h('form', {class:'add', onsubmit: function(e){
           e.preventDefault();
           var v = read(l, f); if (!v) return; fixRep(v);
-          if (ex){ ex.n = v.n; ex.note = v.note; ex.p = v.p; ex.g = v.g; ex.a = v.a; ex.q = v.q; ex.due = v.due; ex.dueT = v.dueT; ex.zs = v.zs; ex.sel = v.sel; ex.rep = v.rep; ex.sub = mergeSubs(ex.sub, v.sub); ex.m = v.m; ex.u = v.u; pushItem(l, ex); remember(l, v, true); }
+          if (ex){ ex.n = v.n; ex.note = v.note; ex.p = v.p; ex.g = v.g; ex.a = v.a; ex.q = v.q; ex.due = v.due; ex.dueT = v.dueT; ex.zs = v.zs; ex.sel = v.sel; ex.rep = v.rep; ex.sub = mergeSubs(ex.sub, v.sub); ex.m = v.m; ex.u = v.u; ex.sh = v.sh; ex.wish = v.wish; pushItem(l, ex); remember(l, v, true); }
           else {
-            var ni = {id: uid('i'), g: v.g, n: v.n, note: v.note, p: v.p, d: false, o: Date.now(), a: v.a, q: v.q, due: v.due, dueT: v.dueT, zs: v.zs, sel: v.sel, rep: v.rep, sub: mergeSubs([], v.sub), m: v.m, u: v.u};
+            var ni = {id: uid('i'), g: v.g, n: v.n, note: v.note, p: v.p, d: false, o: Date.now(), a: v.a, q: v.q, due: v.due, dueT: v.dueT, zs: v.zs, sel: v.sel, rep: v.rep, sub: mergeSubs([], v.sub), m: v.m, u: v.u, sh: v.sh, wish: v.wish};
             l.items.push(ni); pushItem(l, ni); remember(l, v);
           }
           detail = null; changed();
@@ -1243,7 +1263,7 @@
           var who = normName(l, payer.value);
           if (!who){ hint.textContent = 'Bitte eintragen, wer bezahlt hat.'; payer.focus(); return; }
           var p = {}, now = Date.now(), total = upd(), gone = {}, bid = uid('b');
-          var bill = {t: now, a: who, shop: scan && scan.shop || '', open: true, items: []};
+          var bill = {t: now, a: who, shop: scan && scan.shop || shopFilter(l).replace(/^~$/, ''), open: true, items: []};
           use.forEach(function(r){
             var pr = parseFloat(r.p.value), n = r.i ? r.i.n : r.x.n;
             bill.items.push({n: n, q: parseInt(r.q.value, 10) > 1 ? parseInt(r.q.value, 10) : 1, p: isNaN(pr) ? null : pr, w: normName(l, r.who.value)});
@@ -1304,7 +1324,7 @@
 
   function render(){
     guardHistory();
-    var root = $('root'), l = cur(), items = l.items, done = doneOf(l), k = kind(l);
+    var root = $('root'), l = cur(), items = l.items, done = doneOf(l), k = kind(l), f = filter === 'wish' && !k.wish ? 'all' : filter;
     var open = items.filter(function(i){ return !i.d && typeof i.p === 'number'; })
                     .reduce(function(s, i){ return s + cost(i); }, 0);
     var pbOld = document.querySelector('.pickbody'); if (pbOld) pickScroll = pbOld.scrollTop;
@@ -1324,10 +1344,10 @@
     cnt.appendChild(document.createTextNode(' von ' + items.length + ' ' + k.done));
 
     var chips = h('div', {class:'chips', role:'group', 'aria-label':'Filter'},
-      [['all','Alle'],['open','Offen'],['done','Erledigt']].map(function(f){
-        return h('button', {class:'chip', type:'button', 'aria-pressed': String(filter === f[0]), text: f[1],
-          onclick: function(){ filter = f[0]; lsSet(KEY + ':filter', filter); render(); }});
-      }).concat(k.cond ? [condSelect(l)] : []));
+      [['all','Alle'],['open','Offen'],['done','Erledigt']].concat(k.wish ? [['wish','Gewünscht']] : []).map(function(fl){
+        return h('button', {class:'chip', type:'button', 'aria-pressed': String(f === fl[0]), text: fl[1],
+          onclick: function(){ filter = fl[0]; lsSet(KEY + ':filter', filter); render(); }});
+      }).concat(k.cond ? [condSelect(l)] : [], k.shop ? [shopSelect(l)] : [], k.wish ? [wishShare(l)] : []));
     var budget = h('div', {class:'budget'});
     if (k.price && open > 0){ budget.appendChild(document.createTextNode('Offenes Budget ')); budget.appendChild(h('b', {text: euro(open)})); }
 
@@ -1359,7 +1379,7 @@
 
     if (mode !== 'list' && mode !== 'backup') l.groups.forEach(function(g){
       var all = items.filter(function(i){ return i.g === g.id; });
-      var shown = all.filter(function(i){ return (filter === 'all' || (filter === 'done') === !!i.d) && condMatch(l, i); })
+      var shown = all.filter(function(i){ return (f === 'all' || (f === 'wish' ? i.wish && !i.d : (f === 'done') === !!i.d)) && condMatch(l, i) && shopMatch(l, i); })
         .sort(function(a, b){ return (a.d ? 1 : 0) - (b.d ? 1 : 0) || (k.due ? (a.due || '9') < (b.due || '9') ? -1 : (a.due || '9') > (b.due || '9') ? 1 : 0 : 0); });
       var list = h('div', {class:'list'});
       shown.forEach(function(i){ list.appendChild(row(l, i)); });
@@ -1617,6 +1637,40 @@
     var f = condFilter(l); if (!f || !kind(l).cond) return true;
     var ix = f.indexOf(':'); return (i[f.slice(0, ix)] || '').toLowerCase() === f.slice(ix + 1).toLowerCase();
   }
+  // Shops: names used on entries and receipts; filter per phone and list ('' = all, '~' = without shop).
+  function shopNames(l){
+    var seen = {}, out = [];
+    var add = function(n){ n = (n || '').trim(); if (n && !seen[n.toLowerCase()]){ seen[n.toLowerCase()] = 1; out.push(n); } };
+    l.items.forEach(function(i){ add(i.sh); });
+    Object.keys(l.bills || {}).forEach(function(k){ add(l.bills[k].shop); });
+    return out;
+  }
+  function shopFilter(l){ return kind(l).shop ? lsGet(KEY + ':sf:' + l.id) || '' : ''; }
+  function shopMatch(l, i){
+    var f = shopFilter(l); if (!f) return true;
+    return f === '~' ? !i.sh : (i.sh || '').toLowerCase() === f.toLowerCase();
+  }
+  function shopSelect(l){
+    var used = []; l.items.forEach(function(i){ if (i.sh && used.every(function(x){ return x.toLowerCase() !== i.sh.toLowerCase(); })) used.push(i.sh); });
+    var cur = shopFilter(l);
+    if (!used.length && !cur) return null;
+    return h('select', {class:'condsel', 'aria-label':'Nach Geschäft filtern', onchange: function(e){ lsSet(KEY + ':sf:' + l.id, e.target.value); render(); }},
+      [h('option', {value:'', text:'Alle Geschäfte'})].concat(used.map(function(v){ return h('option', {value: v, text: v, selected: cur.toLowerCase() === v.toLowerCase()}); }),
+        [h('option', {value:'~', text:'Ohne Geschäft', selected: cur === '~'})]));
+  }
+  // Wish list: open entries marked "gewünscht", shared as plain text (WhatsApp etc.).
+  function wishShare(l){
+    var ws = l.items.filter(function(i){ return i.wish && !i.d; });
+    if (!ws.length) return null;
+    var text = 'Wunschliste „' + l.t + '“:\n' + l.groups.map(function(g){
+      var gi = ws.filter(function(i){ return i.g === g.id; });
+      return gi.length ? g.t + ':\n' + gi.map(function(i){ return '– ' + i.n + (i.note ? ' (' + i.note + ')' : ''); }).join('\n') : '';
+    }).filter(Boolean).join('\n\n');
+    return h('button', {type:'button', class:'chip', text:'Wunschliste teilen', onclick: function(){
+      if (navigator.share) navigator.share({title: 'Wunschliste ' + l.t, text: text}).catch(function(){});
+      else if (navigator.clipboard) navigator.clipboard.writeText(text).then(function(){ toast('Wunschliste kopiert'); });
+    }});
+  }
   function condSelect(l){
     var used = function(fld){ var seen = {}, out = []; l.items.forEach(function(i){ var v = i[fld]; if (v && !seen[v.toLowerCase()]){ seen[v.toLowerCase()] = 1; out.push(v); } }); return out; };
     var zs = used('zs'), sel = used('sel'), cur = condFilter(l);
@@ -1628,7 +1682,7 @@
   }
   function kindHint(l){
     var k = kind(l), on = [];
-    if (k.qty) on.push('Anzahl'); if (k.price) on.push('Preise'); if (k.who) on.push('Person'); if (k.due) on.push('Fälligkeit mit Erinnerung'); if (k.progress) on.push('Fortschritt pro Gruppe'); if (k.cond) on.push('Zustand und Seltenheit');
+    if (k.qty) on.push('Anzahl'); if (k.price) on.push('Preise'); if (k.who) on.push('Person'); if (k.due) on.push('Fälligkeit mit Erinnerung'); if (k.progress) on.push('Fortschritt pro Gruppe'); if (k.cond) on.push('Zustand und Seltenheit'); if (k.wish) on.push('Wunschliste'); if (k.shop) on.push('Geschäft pro Eintrag');
     if (k.remember) on.push('Einträge merken'); if (k.bill) on.push('Abrechnen'); if (k.tiles) on.push('Kachel-Auswahl');
     return 'Bestimmt, welche Funktionen die Liste zeigt: ' + (on.length ? on.join(', ') : 'nur Abhaken') + '.';
   }
@@ -1769,9 +1823,12 @@
         if (cb.checked && kind(l).due && i.rep && i.due) return advance(l, i);
         if (!cb.checked) i.nx = '';
         i.d = cb.checked; var p = {}; p['items.' + i.id + '.d'] = i.d; push(l, p); changed(); }});
-    var k = kind(l), q = k.qty ? qty(i) : 1, each = q > 1 && k.price && typeof i.p === 'number' ? q + ' × ' + euro(i.p) : '', who = k.who ? i.a : '', due = k.due && i.due && !(i.d && i.rep) ? i.due : '', cond = k.cond ? [i.zs, i.sel].filter(Boolean).join(' · ') : '', subs = k.due ? i.sub || [] : [], rp = k.due && i.rep ? repText(i.rep) + (i.d && i.nx ? ' · wieder ' + dueText(i.nx) : '') : '';
+    var k = kind(l), q = k.qty ? qty(i) : 1, each = q > 1 && k.price && typeof i.p === 'number' ? q + ' × ' + euro(i.p) : '', who = k.who ? i.a : '', due = k.due && i.due && !(i.d && i.rep) ? i.due : '', cond = k.cond ? [i.zs, i.sel].filter(Boolean).join(' · ') : '', shp = k.shop ? i.sh || '' : '', wsh = k.wish && i.wish && !i.d, subs = k.due ? i.sub || [] : [], rp = k.due && i.rep ? repText(i.rep) + (i.d && i.nx ? ' · wieder ' + dueText(i.nx) : '') : '';
     var txt = h('div', {class:'txt'}, [h('div', {class:'name'}, [q > 1 ? h('span', {class:'qty', text: q + '×'}) : null, k.qty && amtText(i) ? h('span', {class:'amt', text: amtText(i)}) : null, document.createTextNode(i.n)]),
-      i.note || who || each || due || cond || rp || subs.length ? h('div', {class:'note'}, [cond ? h('span', {class:'cond', text: cond}) : null,
+      i.note || who || each || due || cond || rp || subs.length || shp || wsh || i.ph ? h('div', {class:'note'}, [wsh ? h('span', {class:'wish', text:'★ gewünscht'}) : null,
+        shp ? h('span', {class:'shop', text: shp}) : null,
+        i.ph ? h('button', {type:'button', class:'phbtn', text:'▣ Foto', onclick: function(e){ e.preventDefault(); e.stopPropagation(); openAtt(i.ph); }}) : null,
+        cond ? h('span', {class:'cond', text: cond}) : null,
         rp ? h('span', {class:'rep', text: '↻ ' + rp}) : null,
         subs.length ? h('span', {class:'subcount', text: subs.filter(function(x){ return x.d; }).length + '/' + subs.length}) : null, due ? h('span', {class:'due' + (overdue(i) ? ' late' : ''), text: 'fällig ' + dueText(due, i.dueT)}) : null,
         who ? h('span', {class:'who', text: who}) : null, each ? h('span', {text: each}) : null,
@@ -1789,6 +1846,7 @@
       })) : null]);
     var kids = [cb, txt];
     if (k.price && typeof i.p === 'number') kids.push(h('span', {class:'price', text: euro(cost(i))}));
+    if (mode === 'items') kids.unshift(dragHandle(l, i));
     if (mode === 'items'){
       kids.push(h('button', {class:'chg', type:'button', 'aria-label': i.n + ' ändern', text:'Ändern',
         onclick: function(e){ e.preventDefault(); openId = i.id; render(); }}));
@@ -1866,6 +1924,10 @@
         }}),
       known: rem(l) ? h('datalist', {id: prefix + '-known'}, Object.keys(cat).map(function(k){ return h('option', {value: cat[k].n}); })) : null,
       hint: h('p', {class:'hint autohint', 'aria-live':'polite'}),
+      sh: h('input', {id: prefix + '-sh', 'aria-label':'Geschäft', placeholder:'Geschäft (optional)', value: i ? i.sh || '' : (lsGet(KEY + ':sf:' + l.id) || '').replace(/^~$/, '') || null,
+        maxlength:'40', list: prefix + '-shl', autocomplete:'off'}),
+      shl: h('datalist', {id: prefix + '-shl'}, shopNames(l).map(function(n){ return h('option', {value: n}); })),
+      wish: h('input', {type:'checkbox', id: prefix + '-wish', class:'subcb', checked: !!(i && i.wish)}),
       amt: h('input', {id: prefix + '-amt', 'aria-label':'Menge', type:'number', inputmode:'decimal', min:'0', step:'any', placeholder:'Menge', value: i && typeof i.m === 'number' ? String(i.m) : null}),
       unit: h('select', {id: prefix + '-unit', 'aria-label':'Einheit'}, [h('option', {value:'', text:'Einheit'})].concat(UNITS.map(function(u){
         return h('option', {value: u, text: u, selected: !!i && i.u === u}); }))),
@@ -1927,6 +1989,8 @@
       k.due ? h('div', {class:'duerow'}, [f.rep, f.every]) : null, k.due ? f.sub : null,
       k.cond ? h('div', {class:'row'}, [f.zs, f.sel]) : null, k.cond ? f.zsl : null, k.cond ? f.sell : null,
       k.qty ? h('div', {class:'row'}, [f.amt, f.unit]) : null,
+      k.shop ? f.sh : null, k.shop ? f.shl : null,
+      k.wish ? h('label', {class:'wishrow', for: f.wish.id}, [f.wish, h('span', {text:'Gewünscht (auf die Wunschliste)'})]) : null,
       k.qty || k.price ? h('div', {class:'row'}, [k.qty ? f.qty : null, k.price ? f.price : null]) : null, f.hint];
   }
   function read(l, f){
@@ -1937,22 +2001,72 @@
     var q = parseInt(f.qty.value, 10);
     return {n:n, note:f.note.value.trim(), p: isNaN(p) ? null : p, g:g, a: known || a, q: q > 1 ? q : 1, due: f.due.value || '', dueT: f.due.value ? f.dueT.value || '' : '', zs: f.zs.value.trim(), sel: f.sel.value.trim(),
       rep: f.rep.value === 'x' ? (parseInt(f.every.value, 10) > 1 ? 'd' + parseInt(f.every.value, 10) : '') : f.rep.value,
+      sh: f.sh.value.trim(), wish: f.wish.checked,
       m: parseFloat(f.amt.value) > 0 ? parseFloat(f.amt.value) : null, u: parseFloat(f.amt.value) > 0 ? f.unit.value : '',
       sub: f.sub.value.split('\n').map(function(t){ return t.trim().slice(0, 120); }).filter(Boolean)};
   }
 
+  // Photo per entry: stored like a group attachment (IndexedDB, chunks in Firestore for shared lists), item field ph.
+  function photoBox(l, i){
+    var file = h('input', {type:'file', id:'ph-' + i.id, class:'visually-hidden', accept:'image/*', onchange: function(e){
+      var f = e.target.files && e.target.files[0]; if (!f) return;
+      status = 'Foto wird gespeichert …'; render();
+      prepare(f).then(function(blob){
+        if (blob.size > MAX_FILE) throw {code: 'größer als 5 MB'};
+        var a = {id: randomId(24), kind: 'file', name: 'Foto ' + i.n, type: blob.type || 'image/jpeg', size: blob.size};
+        return idbPut(a.id, blob).then(function(){ return l.shared ? uploadFile(a) : null; }).then(function(){
+          if (i.ph) dropFile(i.ph);
+          i.ph = a; pushItem(l, i); changed('Foto gespeichert');
+        });
+      }).catch(function(err){ status = 'Foto nicht gespeichert (' + (err && (err.code || err.message) || 'Fehler') + ').'; render(); });
+    }});
+    return h('div', {class:'row'}, [h('label', {class:'filepick small', for: file.id, text: i.ph ? 'Foto ersetzen' : 'Foto hinzufügen'}), file,
+      i.ph ? h('button', {type:'button', class:'ghost', text:'Foto entfernen', onclick: function(){ dropFile(i.ph); i.ph = null; pushItem(l, i); changed('Foto entfernt'); }}) : null]);
+  }
+  // Drag to sort (Bearbeiten → Einträge): the handle moves the row inside its group; o is renumbered for that group.
+  function dragHandle(l, i){
+    var hd = h('span', {class:'drag', 'aria-label':'Ziehen zum Sortieren', role:'button', text:'⋮⋮'});
+    hd.addEventListener('click', function(e){ e.preventDefault(); });
+    hd.addEventListener('pointerdown', function(e){
+      e.preventDefault();
+      var row = hd.closest('.item'), list = row && row.parentNode;
+      if (!list) return;
+      try { hd.setPointerCapture(e.pointerId); } catch(err){}
+      row.classList.add('dragrow');
+      var move = function(ev){
+        var others = [].filter.call(list.children, function(c){ return c !== row && c.classList.contains('item'); });
+        var before = others.filter(function(c){ var r = c.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; })[0];
+        if (before){ if (row.nextSibling !== before) list.insertBefore(row, before); }
+        else if (others.length && others[others.length - 1].nextSibling !== row) list.insertBefore(row, others[others.length - 1].nextSibling);
+      };
+      var up = function(){
+        hd.removeEventListener('pointermove', move); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up);
+        row.classList.remove('dragrow');
+        var ids = [].map.call(list.querySelectorAll('.item input[type="checkbox"]:not(.subcb)'), function(c){ return c.id.slice(2); });
+        var group = ids.map(function(id){ return l.items.filter(function(x){ return x.id === id; })[0]; }).filter(Boolean);
+        var slots = group.map(function(x, ix){ return typeof x.o === 'number' ? x.o : ix; }).sort(function(a, b){ return a - b; });
+        var p = {};
+        group.forEach(function(x, ix){ var o = slots[ix] + (ix && slots[ix] <= slots[ix - 1] ? ix * 0.001 : 0); if (x.o !== o){ x.o = o; p['items.' + x.id + '.o'] = o; } });
+        l.items.sort(function(a, b){ return (a.o || 0) - (b.o || 0); });
+        push(l, p); changed();
+      };
+      hd.addEventListener('pointermove', move); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up);
+    });
+    return hd;
+  }
   function fixRep(v){ if (v.rep && !v.due) v.due = today(); return v; }
   function editForm(l, i){
     var f = fields(l, i, 'e');
     return h('form', {class:'add' + (editId ? ' insheet' : ' edit'), onsubmit: function(e){
       e.preventDefault();
       var v = read(l, f); if (!v) return; fixRep(v);
-      i.n = v.n; i.note = v.note; i.p = v.p; i.g = v.g; i.a = v.a; i.q = v.q; i.due = v.due; i.dueT = v.dueT; i.zs = v.zs; i.sel = v.sel; i.rep = v.rep; i.sub = mergeSubs(i.sub, v.sub); i.m = v.m; i.u = v.u;
+      i.n = v.n; i.note = v.note; i.p = v.p; i.g = v.g; i.a = v.a; i.q = v.q; i.due = v.due; i.dueT = v.dueT; i.zs = v.zs; i.sel = v.sel; i.rep = v.rep; i.sub = mergeSubs(i.sub, v.sub); i.m = v.m; i.u = v.u; i.sh = v.sh; i.wish = v.wish;
       pushItem(l, i); remember(l, v, true); openId = null; editId = null; changed();
     }}, formBody(f, l).concat([
       h('div', {class:'row'}, [
         h('button', {type:'button', class:'ghost', text:'Abbrechen', onclick: function(){ openId = null; editId = null; render(); }}),
         h('button', {type:'submit', text:'Übernehmen'})]),
+      photoBox(l, i),
       kind(l).due && i.due ? h('button', {type:'button', class:'ghost', text:'In Kalender eintragen', onclick: function(){
         icsFile(l, {n: f.name.value.trim() || i.n, note: f.note.value.trim(), due: f.due.value || i.due, dueT: f.due.value ? f.dueT.value : i.dueT});
         toast('Kalenderdatei geladen – unten „Öffnen“ tippen');
@@ -1975,10 +2089,12 @@
         if (v.sel) ex.sel = v.sel;
         if (v.rep) ex.rep = v.rep;
         addAmount(ex, v.m, v.u);
+        if (v.sh) ex.sh = v.sh;
+        if (v.wish) ex.wish = true;
         if (v.sub.length) ex.sub = mergeSubs(ex.sub, (ex.sub || []).map(function(x){ return x.t; }).concat(v.sub.filter(function(t){ return !(ex.sub || []).some(function(x){ return x.t === t; }); })));
         pushItem(l, ex); v.g = ex.g; msg = '„' + ex.n + '“: jetzt ' + ex.q + ' Stück';
       } else {
-        var ni = {id: uid('i'), g:v.g, n:v.n, note:v.note, p:v.p, d:false, o: Date.now(), a: v.a, q: v.q, due: v.due, dueT: v.dueT, zs: v.zs, sel: v.sel, rep: v.rep, sub: mergeSubs([], v.sub), m: v.m, u: v.u};
+        var ni = {id: uid('i'), g:v.g, n:v.n, note:v.note, p:v.p, d:false, o: Date.now(), a: v.a, q: v.q, due: v.due, dueT: v.dueT, zs: v.zs, sel: v.sel, rep: v.rep, sub: mergeSubs([], v.sub), m: v.m, u: v.u, sh: v.sh, wish: v.wish};
         l.items.push(ni); pushItem(l, ni); msg = '„' + v.n + '“ hinzugefügt';
       }
       remember(l, v);

@@ -6,8 +6,8 @@
 - [x] Wiederkehrende To-dos (z. B. jeden Dienstag) (v39)
 - [x] Einkaufsliste per KI aus Rezept (Text oder Foto) (v43)
 - [x] Spracheingabe im +-Fenster (mehrere Einträge per KI) (v43)
-- [ ] Geschäft pro Eintrag/Gruppe, Filter im Laden
-- [ ] Ausgaben-Auswertung pro Monat aus abgeschlossenen Belegen
+- [x] Geschäft pro Eintrag/Gruppe, Filter im Laden (v46)
+- [x] Ausgaben-Auswertung pro Monat aus abgeschlossenen Belegen (v46)
 - [x] Preisverlauf pro Artikel (teurer/billiger als zuletzt) (v43)
   - [x] Paket 3 (v43–v45) am Handy testen
   - [x] Menge + Einheit pro Eintrag, KI-Vorschau änderbar, Packungen nur wenn genannt (v44)
@@ -17,9 +17,10 @@
   - [x] Datum leerbar, „Nächstes Mal“ bei Wiederholung, Person in Unteraufgaben farbig (v40)
   - [x] Fix: Tipp auf Unteraufgabe hakt nicht mehr das To-do ab; wiederkehrende bleiben bis zum nächsten Termin erledigt (v41)
   - [x] Kein Rückgängig-Hinweis beim Abhaken wiederkehrender To-dos, nur bei gelöschten Einträgen (v42)
-- [ ] Sammelliste: Status „gewünscht“, Wunschliste teilen
-- [ ] Foto pro Eintrag
-- [ ] Einträge per Ziehen sortieren (Griff am Rand)
+- [x] Sammelliste: Status „gewünscht“, Wunschliste teilen (v46)
+- [x] Foto pro Eintrag (v46)
+- [x] Einträge per Ziehen sortieren (Griff am Rand) (v46)
+  - [ ] Paket 4 (v46) am Handy testen
 
 ## Done
 

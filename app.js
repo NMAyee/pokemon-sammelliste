@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 36;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 37;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -1332,8 +1332,7 @@
       var nl = blankList(t);
       setKind(nl, newKind);
       data.lists.push(nl); data.current = nl.id; showLists = false; mode = '';
-      if (kind(nl).tiles){ picker = true; pickQ = ''; } else adding = '';
-      changed('Liste angelegt – jetzt Einträge hinzufügen');
+      changed('Liste angelegt');
     }}, [name, nk, h('button', {type:'submit', text:'Anlegen'})]), spaceBox()]));
   }
 

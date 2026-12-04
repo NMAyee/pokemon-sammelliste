@@ -69,6 +69,8 @@
 - [x] Wischen zum Löschen, lange drücken zum Ändern, +-Fenster schließt nach Hinzufügen (v35)
 - [x] Wischen erst ab 80 px, langes Drücken öffnet beim Loslassen, Schließen-Knopf gestaltet (v36)
   - [x] am Handy testen
+- [x] Neue Liste öffnet kein Fenster mehr automatisch (v37)
+  - [ ] am Handy testen
 
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

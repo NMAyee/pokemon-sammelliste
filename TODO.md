@@ -72,5 +72,20 @@
 - [x] Neue Liste öffnet kein Fenster mehr automatisch (v37)
   - [x] am Handy testen
 
+## Ideen (Brainstorming 2026-12-04)
+- [ ] Rückgängig nach dem Löschen (Wischen)
+- [ ] Wiederkehrende To-dos (z. B. jeden Dienstag)
+- [ ] Einkaufsliste per KI aus Rezept (Text oder Foto)
+- [ ] Spracheingabe im +-Fenster (mehrere Einträge per KI)
+- [ ] Geschäft pro Eintrag/Gruppe, Filter im Laden
+- [ ] Ausgaben-Auswertung pro Monat aus abgeschlossenen Belegen
+- [ ] Preisverlauf pro Artikel (teurer/billiger als zuletzt)
+- [ ] To-dos mit Unteraufgaben
+- [ ] Sammelliste: Zustand/Seltenheit pro Eintrag mit Filter
+- [ ] Sammelliste: Status „gewünscht“, Wunschliste teilen
+- [ ] Foto pro Eintrag
+- [ ] Einträge per Ziehen sortieren (Griff am Rand)
+- [ ] Hell/Dunkel-Schalter in den Einstellungen
+
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

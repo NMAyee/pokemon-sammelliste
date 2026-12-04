@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 28;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 29;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -782,19 +782,20 @@
       return new Promise(function(res){ c.toBlob(function(b){ res(b || file); }, 'image/jpeg', 0.85); });
     }).catch(function(){ return file; });
   }
-  function scanReceipt(l, file, gid){
+  function scanReceipt(l, file, gid, attached){
     if (!file) return;
+    var pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
     var names = l.items.map(function(i){ return i.n; }).filter(function(n, ix, a){ return a.indexOf(n) === ix; });
     scan = {busy: true, g: gid}; render();
-    Promise.all([initAI(), scanImage(file)]).then(function(r){
+    Promise.all([initAI(), pdf ? file : scanImage(file)]).then(function(r){
       var blob = r[1];
       return blobToB64(blob).then(function(b64){
         return r[0].generateContent([{text:
-          'Das Foto zeigt einen Kassenbon. Lies alle gekauften Artikel aus. Pro Artikel: name = gut lesbarer Name ohne Artikelnummern, ' +
+          'Das Foto bzw. PDF zeigt einen Kassenbon oder eine Rechnung. Lies alle gekauften Artikel aus. Pro Artikel: name = gut lesbarer Name ohne Artikelnummern, ' +
           'qty = Anzahl (bei Gewichtsware 1), unitPrice = Preis pro Stück in Euro nach Rabatten, die zu dieser Zeile gehören (Pfand dazurechnen). ' +
           'match = wenn der Artikel einem dieser Einträge der Einkaufsliste entspricht, genau dessen Text, sonst leer lassen: ' + JSON.stringify(names) + '. ' +
           'Summen, Zwischensummen, MwSt., Zahlungsart und Rückgeld sind keine Artikel. total = Endsumme des Bons, shop = Name des Geschäfts.'},
-          {inlineData: {mimeType: blob.type || 'image/jpeg', data: b64}}]);
+          {inlineData: {mimeType: pdf ? 'application/pdf' : blob.type || 'image/jpeg', data: b64}}]);
       });
     }).then(function(res){
       var out = JSON.parse(res.response.text()), lines = (out.items || []).filter(function(x){ return x && x.name; });
@@ -805,11 +806,25 @@
         return {n: String(x.name).slice(0, 120), q: x.qty >= 1 ? Math.round(x.qty) : 1, p: typeof x.unitPrice === 'number' ? Math.round(x.unitPrice * 100) / 100 : null, m: m ? m.id : null, on: true};
       })};
       var g = l.groups.filter(function(x){ return x.id === gid; })[0];
-      if (g) addFile(l, g, new File([file], 'Rechnung ' + new Date().toLocaleDateString('de-AT') + (scan.shop ? ' ' + scan.shop : '') + '.jpg', {type: file.type || 'image/jpeg'}));
+      if (g && !attached) addFile(l, g, new File([file], 'Rechnung ' + new Date().toLocaleDateString('de-AT') + (scan.shop ? ' ' + scan.shop : '') + (pdf ? '.pdf' : '.jpg'), {type: pdf ? 'application/pdf' : file.type || 'image/jpeg'}));
       else render();
     }).catch(function(e){
       scan = {g: gid, err: 'Rechnung nicht gelesen (' + (e && (e.code || e.message) || 'Fehler') + ').'}; render();
     });
+  }
+  // Photos and PDFs already attached to a group can be read without attaching them again.
+  function scanAtts(l){
+    var list = [];
+    l.groups.forEach(function(g){ (g.att || []).forEach(function(a){ if (a.kind === 'file' && (isPdf(a) || /^image\//.test(a.type))) list.push({a: a, g: g}); }); });
+    if (!list.length) return null;
+    return h('div', {class:'scanatts'}, [h('p', {class:'hint', text:'oder einen Anhang lesen:'}), h('div', {class:'atts'}, list.map(function(x){
+      return h('button', {type:'button', class:'att', onclick: function(){
+        scan = {busy: true, g: x.g.id}; render();
+        fetchFile(x.a).then(function(blob){
+          scanReceipt(l, new File([blob], x.a.name, {type: x.a.type || blob.type}), x.g.id, true);
+        }, function(e){ scan = {g: x.g.id, err: 'Anhang nicht verfügbar (' + (e && e.code || 'Fehler') + ').'}; render(); });
+      }}, [h('span', {class:'ic', 'aria-hidden':'true', text: isPdf(x.a) ? '▤' : '▣'}), h('span', {class:'nm', text: x.a.name}), h('span', {class:'sz', text: x.g.t})]);
+    }))]);
   }
   // Typed values survive re-renders (snapshots, scan results) while the sheet is open.
   function bv(id, def){ return billVals[id] !== undefined ? billVals[id] : def; }
@@ -858,10 +873,11 @@
     upd();
     var groupSel = h('select', {id:'scan-group', 'aria-label':'Rechnung anheften an'}, [h('option', {value:'', text:'nicht anheften'})].concat(
       l.groups.map(function(g, ix){ return h('option', {value: g.id, text: 'an „' + g.t + '“ anheften', selected: scan ? g.id === scan.g : ix === 0}); })));
-    var file = h('input', {type:'file', id:'scan-file', class:'visually-hidden', accept:'image/*', onchange: function(e){
+    var file = h('input', {type:'file', id:'scan-file', class:'visually-hidden', accept:'image/*,application/pdf,.pdf', onchange: function(e){
       scanReceipt(l, e.target.files && e.target.files[0], groupSel.value); }});
     var scanBox = !RECAPTCHA_KEY ? null : h('div', {class:'scanbox'}, scan && scan.busy ? [h('p', {class:'hint', text:'Rechnung wird gelesen …'})] : [
-      h('label', {class:'filepick', for:'scan-file', text: scan && scan.lines ? 'Andere Rechnung fotografieren' : 'Rechnung fotografieren (KI)'}), file, groupSel,
+      h('label', {class:'filepick', for:'scan-file', text: scan && scan.lines ? 'Andere Rechnung (Foto / PDF)' : 'Rechnung fotografieren oder PDF wählen (KI)'}), file, groupSel,
+      scanAtts(l),
       scan && scan.err ? h('p', {class:'hint', text: scan.err}) : null,
       scan && scan.lines ? h('p', {class:'hint', text: lines.length + ' Artikel erkannt' + (scan.shop ? ' (' + scan.shop + ')' : '') + ' – bitte kurz prüfen.'}) : null]);
     if (scanBox && !rows.length && !(scan && scan.busy)) scanBox.appendChild(h('p', {class:'hint', text:'Noch nichts abgehakt – fotografiere die Rechnung, dann ergänzt die KI die Einträge.'}));

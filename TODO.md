@@ -11,6 +11,7 @@
 - [ ] Preisverlauf pro Artikel (teurer/billiger als zuletzt)
 - [x] To-dos mit Unteraufgaben (v39)
   - [ ] Paket 2 (v39) am Handy testen
+  - [x] Datum leerbar, „Nächstes Mal“ bei Wiederholung, Person in Unteraufgaben farbig (v40)
 - [ ] Sammelliste: Status „gewünscht“, Wunschliste teilen
 - [ ] Foto pro Eintrag
 - [ ] Einträge per Ziehen sortieren (Griff am Rand)

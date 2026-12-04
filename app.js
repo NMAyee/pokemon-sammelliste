@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 39;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 40;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -143,6 +143,12 @@
     toast('Erledigt – nächstes Mal ' + dueText(i.due, i.dueT), function(){ i.due = old.due; i.sub = old.sub; pushItem(l, i); changed(); });
   }
   // Subtasks i.sub = [{t, d}]; the form edits them as lines and keeps the ticks of unchanged lines.
+  // Same name = same colour on every phone (hue from a simple hash).
+  function personChip(n){
+    var hsh = 0; n = n.trim();
+    for (var c = 0; c < n.length; c++) hsh = (hsh * 31 + n.toLowerCase().charCodeAt(c)) % 360;
+    return h('span', {class:'pchip', style:'--h:' + hsh, text: n});
+  }
   function mergeSubs(old, lines){
     return lines.map(function(t){ var o = (old || []).filter(function(x){ return x.t === t; })[0]; return {t: t, d: !!(o && o.d)}; });
   }
@@ -1612,7 +1618,8 @@
       subs.length && !i.d ? h('div', {class:'subs'}, subs.map(function(x, ix){
         var sc = h('input', {type:'checkbox', class:'subcb', id:'s-' + i.id + '-' + ix, checked: x.d, 'aria-label': x.t, onchange: function(){
           x.d = sc.checked; pushItem(l, i); changed(); }});
-        return h('div', {class:'sub' + (x.d ? ' done' : '')}, [sc, h('span', {text: x.t})]);
+        var m = /^(.*?)\s*\(([^()]+)\)\s*$/.exec(x.t);
+        return h('div', {class:'sub' + (x.d ? ' done' : '')}, [sc, h('span', {text: m ? m[1] : x.t}), m ? personChip(m[2]) : null]);
       })) : null]);
     var kids = [cb, txt];
     if (k.price && typeof i.p === 'number') kids.push(h('span', {class:'price', text: euro(cost(i))}));
@@ -1709,7 +1716,7 @@
         return h('option', {value: o[0], text: o[0] === 'x' && custom ? repText(cur) : o[1], selected: o[0] === cur || (o[0] === 'x' && custom)}); })),
       every: h('input', {id: prefix + '-every', 'aria-label':'Alle wie viele Tage', type:'number', inputmode:'numeric', min:'2', step:'1', placeholder:'Tage',
         value: i && /^d\d+$/.test(i.rep || '') && i.rep !== 'd1' ? i.rep.slice(1) : null}),
-      sub: h('textarea', {id: prefix + '-sub', 'aria-label':'Unteraufgaben', rows:'3', placeholder:'Unteraufgaben (optional, eine pro Zeile)'}),
+      sub: h('textarea', {id: prefix + '-sub', 'aria-label':'Unteraufgaben', rows:'3', placeholder:'Unteraufgaben (optional, eine pro Zeile, Person in Klammern: Fenster putzen (Max))'}),
       zs: h('input', {id: prefix + '-zs', 'aria-label':'Zustand', placeholder:'Zustand (optional)', value: i ? i.zs || '' : null, maxlength:'30', list: prefix + '-zsl', autocomplete:'off'}),
       zsl: h('datalist', {id: prefix + '-zsl'}, condValues(l, 'zs', ZS).map(function(n){ return h('option', {value: n}); })),
       sel: h('input', {id: prefix + '-sel', 'aria-label':'Seltenheit', placeholder:'Seltenheit (optional)', value: i ? i.sel || '' : null, maxlength:'30', list: prefix + '-sell', autocomplete:'off'}),
@@ -1718,7 +1725,13 @@
     };
     f.price.addEventListener('input', function(){ delete f.price.dataset.auto; f.hint.textContent = ''; });
     f.sub.value = i ? (i.sub || []).map(function(x){ return x.t; }).join('\n') : '';
-    var showEvery = function(){ f.every.hidden = f.rep.value !== 'x'; };
+    f.dueLbl = h('span');
+    f.dueClr = h('button', {type:'button', class:'ghost dueclr', 'aria-label':'Datum und Uhrzeit leeren', text:'×', onclick: function(){ f.due.value = ''; f.dueT.value = ''; }});
+    var showEvery = function(){
+      f.every.hidden = f.rep.value !== 'x';
+      f.dueLbl.textContent = f.rep.value ? 'Nächstes Mal' : 'Fällig am';
+      f.due.title = f.rep.value ? 'Leer = ab heute' : '';
+    };
     f.rep.addEventListener('change', showEvery); showEvery();
     f.grp.addEventListener('change', function(){ f.grp.dataset.touched = '1'; });
     if (rem(l) && !i && catSorted(l).length){
@@ -1742,7 +1755,7 @@
   function formBody(f, l){
     var k = kind(l);
     return [f.name, f.known, f.quick, f.note, h('div', {class:'row'}, [f.grp, k.who ? f.who : null]), f.people,
-      k.due ? h('div', {class:'duerow'}, [h('label', {class:'duelabel', for: f.due.id}, [h('span', {text:'Fällig am'}), f.due]), f.dueT]) : null,
+      k.due ? h('div', {class:'duerow three'}, [h('label', {class:'duelabel', for: f.due.id}, [f.dueLbl, f.due]), f.dueT, f.dueClr]) : null,
       k.due ? h('div', {class:'duerow'}, [f.rep, f.every]) : null, k.due ? f.sub : null,
       k.cond ? h('div', {class:'row'}, [f.zs, f.sel]) : null, k.cond ? f.zsl : null, k.cond ? f.sell : null,
       k.qty || k.price ? h('div', {class:'row'}, [k.qty ? f.qty : null, k.price ? f.price : null]) : null, f.hint];

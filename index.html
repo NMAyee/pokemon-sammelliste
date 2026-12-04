@@ -279,7 +279,12 @@ form.add .qchip.in{border-color:var(--accent);background:var(--accent-soft);colo
 .item .note .subcount{font-weight:700}
 .subs{display:grid;gap:2px;margin-top:6px}
 .sub{display:flex;align-items:center;gap:8px;font-size:14px}
-.sub.done span{text-decoration:line-through;color:var(--muted)}
+.sub.done span:not(.pchip){text-decoration:line-through;color:var(--muted)}
+.pchip{flex:none;font-size:12px;font-weight:800;padding:1px 8px;border-radius:999px;color:hsl(var(--h),65%,32%);background:hsl(var(--h),70%,90%)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pchip{color:hsl(var(--h),75%,78%);background:hsl(var(--h),35%,22%)}}
+:root[data-theme="dark"] .pchip{color:hsl(var(--h),75%,78%);background:hsl(var(--h),35%,22%)}
+.duerow.three{grid-template-columns:1fr auto auto}
+form.add button.dueclr{padding:8px 12px}
 input[type="checkbox"].subcb{width:20px;height:20px;border-width:2px;border-radius:6px}
 input[type="checkbox"].subcb:checked{background:var(--ok);border-color:var(--ok)}
 form.add textarea#add-sub,form.add textarea#e-sub,form.add textarea#d-sub{font:inherit}

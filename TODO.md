@@ -56,7 +56,7 @@
   - [ ] am Handy testen (Erinnerungen einschalten, Jetzt prüfen, Kalender)
 - [x] Rechnung per KI scannen im Abrechnen-Fenster, Code fertig (v27)
   - [x] Firebase: AI Logic + App Check (reCAPTCHA Enterprise) einrichten, Site-Key in RECAPTCHA_KEY
-  - [ ] API-Schlüssel: Firebase AI Logic API + App Check API freigeben
+  - [x] API-Schlüssel: Firebase AI Logic API + App Check API freigeben
   - [ ] am Handy mit echter Rechnung testen
 
 ## Done

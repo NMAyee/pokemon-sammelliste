@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 33;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 34;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -115,19 +115,30 @@
     data.lists.forEach(function(l){ if (kind(l).due) l.items.forEach(function(i){ if (!i.d && i.due && i.due <= t) out.push({l: l, i: i}); }); });
     return out.sort(function(a, b){ return (a.i.due + (a.i.dueT || '')) < (b.i.due + (b.i.dueT || '')) ? -1 : 1; });
   }
-  // Google Calendar handles the reminder itself; without a time it is an all-day entry.
-  function calUrl(l, i){
-    var d = i.due.replace(/-/g, ''), dates, p = function(x){ return (x < 10 ? '0' : '') + x; };
+  // .ics file: Android hands it to the default calendar app (e.g. Samsung Kalender); the alarm fires at the due time,
+  // without a time at 9:00 on the day.
+  function icsFile(l, i){
+    var p = function(x){ return (x < 10 ? '0' : '') + x; }, d = i.due.replace(/-/g, ''), now = new Date();
+    var esc = function(t){ return String(t).replace(/\\/g, '\\\\').replace(/[,;]/g, function(c){ return '\\' + c; }).replace(/\n/g, '\\n'); };
+    var start, end;
     if (i.dueT){
       var e = new Date(i.due + 'T' + i.dueT + ':00'); e.setMinutes(e.getMinutes() + 30);
-      dates = d + 'T' + i.dueT.replace(':', '') + '00/' + e.getFullYear() + p(e.getMonth() + 1) + p(e.getDate()) + 'T' + p(e.getHours()) + p(e.getMinutes()) + '00';
+      start = 'DTSTART:' + d + 'T' + i.dueT.replace(':', '') + '00';
+      end = 'DTEND:' + e.getFullYear() + p(e.getMonth() + 1) + p(e.getDate()) + 'T' + p(e.getHours()) + p(e.getMinutes()) + '00';
     } else {
       var n = new Date(i.due + 'T12:00:00'); n.setDate(n.getDate() + 1);
-      dates = d + '/' + n.getFullYear() + p(n.getMonth() + 1) + p(n.getDate());
+      start = 'DTSTART;VALUE=DATE:' + d;
+      end = 'DTEND;VALUE=DATE:' + n.getFullYear() + p(n.getMonth() + 1) + p(n.getDate());
     }
-    return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(i.n) + '&dates=' + dates +
-      '&ctz=' + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Vienna') +
-      '&details=' + encodeURIComponent((i.note ? i.note + '\n' : '') + 'Nika-Liste: ' + l.t);
+    var stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+    var lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nika-Liste//DE', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
+      'UID:' + uid('t') + '@nika-liste', 'DTSTAMP:' + stamp, start, end, 'SUMMARY:' + esc(i.n),
+      'DESCRIPTION:' + esc((i.note ? i.note + '\n' : '') + 'Nika-Liste: ' + l.t),
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(i.n), 'TRIGGER:' + (i.dueT ? '-PT0M' : 'PT9H'), 'END:VALARM',
+      'END:VEVENT', 'END:VCALENDAR'];
+    var url = URL.createObjectURL(new Blob([lines.join('\r\n') + '\r\n'], {type: 'text/calendar'}));
+    download(url, (i.n.replace(/[^\wäöüÄÖÜß -]/g, '').trim().slice(0, 40) || 'To-do') + '.ics');
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 60000);
   }
   // The service worker cannot read localStorage, so the due to-dos are mirrored into the Cache API for its background check.
   var dueMirror = '';
@@ -1600,7 +1611,8 @@
         h('button', {type:'button', class:'ghost', text:'Abbrechen', onclick: function(){ openId = null; render(); }}),
         h('button', {type:'submit', text:'Übernehmen'})]),
       kind(l).due && i.due ? h('button', {type:'button', class:'ghost', text:'In Kalender eintragen', onclick: function(){
-        window.open(calUrl(l, {n: f.name.value.trim() || i.n, note: f.note.value.trim(), due: f.due.value || i.due, dueT: f.due.value ? f.dueT.value : i.dueT}), '_blank', 'noopener');
+        icsFile(l, {n: f.name.value.trim() || i.n, note: f.note.value.trim(), due: f.due.value || i.due, dueT: f.due.value ? f.dueT.value : i.dueT});
+        toast('Kalenderdatei geladen – unten „Öffnen“ tippen');
       }}) : null]));
   }
 

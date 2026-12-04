@@ -53,7 +53,7 @@
 - [x] Sammelliste: Fortschritt pro Gruppe (Balken, %, komplett) (v25)
   - [x] am Handy testen
 - [x] To-do-Erinnerungen: Uhrzeit, Kalender-Eintrag, Hinweis-Leiste, Hintergrund-Check (v26)
-  - [ ] am Handy testen (Erinnerungen einschalten, Jetzt prüfen, Kalender)
+  - [x] am Handy testen (Erinnerungen einschalten, Jetzt prüfen, Kalender)
 - [x] Rechnung per KI scannen im Abrechnen-Fenster, Code fertig (v27)
   - [x] Firebase: AI Logic + App Check (reCAPTCHA Enterprise) einrichten, Site-Key in RECAPTCHA_KEY
   - [x] API-Schlüssel: Firebase AI Logic API + App Check API freigeben
@@ -64,6 +64,8 @@
   - [x] am Handy testen
 - [x] Zurück-Taste schließt nur das oberste Fenster/den Bearbeiten-Modus statt der App (v33)
   - [x] am Handy testen
+- [x] Kalender: .ics für den Android-Standard-Kalender statt Google Kalender (v34)
+  - [ ] am Handy testen
 
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

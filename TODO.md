@@ -68,7 +68,7 @@
   - [ ] am Handy testen
 - [x] Wischen zum Löschen, lange drücken zum Ändern, +-Fenster schließt nach Hinzufügen (v35)
 - [x] Wischen erst ab 80 px, langes Drücken öffnet beim Loslassen, Schließen-Knopf gestaltet (v36)
-  - [ ] am Handy testen
+  - [x] am Handy testen
 
 ## Done
 - [x] KWGT-Widget – funktionierte nicht, verworfen (2026-12-01)

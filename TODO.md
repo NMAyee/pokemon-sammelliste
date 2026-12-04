@@ -12,6 +12,7 @@
 - [x] To-dos mit Unteraufgaben (v39)
   - [ ] Paket 2 (v39) am Handy testen
   - [x] Datum leerbar, „Nächstes Mal“ bei Wiederholung, Person in Unteraufgaben farbig (v40)
+  - [x] Fix: Tipp auf Unteraufgabe hakt nicht mehr das To-do ab; wiederkehrende bleiben bis zum nächsten Termin erledigt (v41)
 - [ ] Sammelliste: Status „gewünscht“, Wunschliste teilen
 - [ ] Foto pro Eintrag
 - [ ] Einträge per Ziehen sortieren (Griff am Rand)

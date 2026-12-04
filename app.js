@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 40;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 41;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -111,7 +111,7 @@
   function shareLink(sid){ return location.origin + location.pathname + '#join-' + sid; }
   function spaceLink(id){ return location.origin + location.pathname + '#space-' + id; }
   function hide(sid){ data.hidden = (data.hidden || []).concat([sid]); }
-  function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0, a: i.a || '', q: qty(i), due: i.due || '', dueT: i.dueT || '', zs: i.zs || '', sel: i.sel || '', rep: i.rep || '', sub: (i.sub || []).map(function(x){ return {t: x.t, d: !!x.d}; })}; }
+  function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0, a: i.a || '', q: qty(i), due: i.due || '', dueT: i.dueT || '', zs: i.zs || '', sel: i.sel || '', rep: i.rep || '', nx: i.nx || '', sub: (i.sub || []).map(function(x){ return {t: x.t, d: !!x.d}; })}; }
   function dueText(s, tm){
     var d = new Date(s + 'T00:00:00'), t = new Date(); t.setHours(0, 0, 0, 0);
     var n = Math.round((d - t) / 86400000);
@@ -135,20 +135,29 @@
     var p = function(x){ return (x < 10 ? '0' : '') + x; };
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
   }
+  // A ticked repeating to-do stays done until its next date i.nx; reopenDue() then brings it back with fresh subtasks.
   function advance(l, i){
-    var old = {due: i.due, sub: (i.sub || []).map(function(x){ return {t: x.t, d: x.d}; })};
-    i.due = nextDue(i.due, i.rep); i.d = false;
-    (i.sub || []).forEach(function(x){ x.d = false; });
+    i.d = true; i.nx = nextDue(i.due, i.rep);
     pushItem(l, i); changed();
-    toast('Erledigt – nächstes Mal ' + dueText(i.due, i.dueT), function(){ i.due = old.due; i.sub = old.sub; pushItem(l, i); changed(); });
+    toast('Erledigt – kommt wieder ' + dueText(i.nx, i.dueT), function(){ i.d = false; i.nx = ''; pushItem(l, i); changed(); });
   }
-  // Subtasks i.sub = [{t, d}]; the form edits them as lines and keeps the ticks of unchanged lines.
+  function reopenDue(){
+    var t = today(), any = false;
+    data.lists.forEach(function(l){ if (kind(l).due) l.items.forEach(function(i){
+      if (i.d && i.rep && i.nx && i.nx <= t){
+        i.d = false; i.due = i.nx; i.nx = ''; (i.sub || []).forEach(function(x){ x.d = false; });
+        pushItem(l, i); any = true;
+      }
+    }); });
+    if (any){ save(); render(); }
+  }
   // Same name = same colour on every phone (hue from a simple hash).
   function personChip(n){
     var hsh = 0; n = n.trim();
     for (var c = 0; c < n.length; c++) hsh = (hsh * 31 + n.toLowerCase().charCodeAt(c)) % 360;
     return h('span', {class:'pchip', style:'--h:' + hsh, text: n});
   }
+  // Subtasks i.sub = [{t, d}]; the form edits them as lines and keeps the ticks of unchanged lines.
   function mergeSubs(old, lines){
     return lines.map(function(t){ var o = (old || []).filter(function(x){ return x.t === t; })[0]; return {t: t, d: !!(o && o.d)}; });
   }
@@ -1219,7 +1228,7 @@
       !k.bill || !(done || RECAPTCHA_KEY) ? null : h('button', {type:'button', class:'billbtn', text: done ? 'Einkauf abrechnen (' + done + ')' : 'Rechnung abrechnen', onclick: function(){ billing = true; status = ''; render(); }}),
       !k.clear || !done ? null : confirmBtn('clear', 'Erledigte entfernen (' + done + ')',
       done + (done === 1 ? ' Eintrag' : ' Einträge') + ' wirklich entfernen?', 'clearbtn', function(){
-        dropItems(l, l.items.filter(function(i){ return i.d; }), 'Erledigte entfernt');
+        dropItems(l, l.items.filter(function(i){ return i.d && !(k.due && i.rep); }), 'Erledigte entfernt');
       })]));
     if (!mode && !viewer && !picker) root.appendChild(h('button', {type:'button', class:'fab', 'aria-label':'Eintrag hinzufügen', text:'+',
       onclick: k.tiles ? openPicker : function(){ openAdd(''); }}));
@@ -1607,15 +1616,21 @@
     var cb = h('input', {type:'checkbox', id:'c-' + i.id, checked: i.d,
       'aria-label': i.n, onchange: function(){
         if (cb.checked && kind(l).due && i.rep && i.due) return advance(l, i);
+        if (!cb.checked) i.nx = '';
         i.d = cb.checked; var p = {}; p['items.' + i.id + '.d'] = i.d; push(l, p); changed(); }});
-    var k = kind(l), q = k.qty ? qty(i) : 1, each = q > 1 && k.price && typeof i.p === 'number' ? q + ' × ' + euro(i.p) : '', who = k.who ? i.a : '', due = k.due && i.due ? i.due : '', cond = k.cond ? [i.zs, i.sel].filter(Boolean).join(' · ') : '', subs = k.due ? i.sub || [] : [], rp = k.due && i.rep ? repText(i.rep) : '';
+    var k = kind(l), q = k.qty ? qty(i) : 1, each = q > 1 && k.price && typeof i.p === 'number' ? q + ' × ' + euro(i.p) : '', who = k.who ? i.a : '', due = k.due && i.due && !(i.d && i.rep) ? i.due : '', cond = k.cond ? [i.zs, i.sel].filter(Boolean).join(' · ') : '', subs = k.due ? i.sub || [] : [], rp = k.due && i.rep ? repText(i.rep) + (i.d && i.nx ? ' · wieder ' + dueText(i.nx) : '') : '';
     var txt = h('div', {class:'txt'}, [h('div', {class:'name'}, [q > 1 ? h('span', {class:'qty', text: q + '×'}) : null, document.createTextNode(i.n)]),
       i.note || who || each || due || cond || rp || subs.length ? h('div', {class:'note'}, [cond ? h('span', {class:'cond', text: cond}) : null,
         rp ? h('span', {class:'rep', text: '↻ ' + rp}) : null,
         subs.length ? h('span', {class:'subcount', text: subs.filter(function(x){ return x.d; }).length + '/' + subs.length}) : null, due ? h('span', {class:'due' + (overdue(i) ? ' late' : ''), text: 'fällig ' + dueText(due, i.dueT)}) : null,
         who ? h('span', {class:'who', text: who}) : null, each ? h('span', {text: each}) : null,
         i.note ? h('span', {text: i.note}) : null]) : null,
-      subs.length && !i.d ? h('div', {class:'subs'}, subs.map(function(x, ix){
+      subs.length && !i.d ? h('div', {class:'subs', onclick: function(e){
+        if (e.target.tagName === 'INPUT') return;
+        e.preventDefault();
+        var line = e.target.closest('.sub'), sb = line && line.querySelector('input');
+        if (sb){ sb.checked = !sb.checked; sb.dispatchEvent(new Event('change')); }
+      }}, subs.map(function(x, ix){
         var sc = h('input', {type:'checkbox', class:'subcb', id:'s-' + i.id + '-' + ix, checked: x.d, 'aria-label': x.t, onchange: function(){
           x.d = sc.checked; pushItem(l, i); changed(); }});
         var m = /^(.*?)\s*\(([^()]+)\)\s*$/.exec(x.t);
@@ -1860,6 +1875,8 @@
   if ('serviceWorker' in navigator) window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
   window.addEventListener('hashchange', joinFromHash);
   syncDue();
+  reopenDue();
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) reopenDue(); });
   render();
   joinFromHash();
   if (data.space || data.lists.some(function(x){ return x.shared; })) initFirebase();

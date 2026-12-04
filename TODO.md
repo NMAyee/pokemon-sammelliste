@@ -5,7 +5,7 @@
 ## Ideen (Brainstorming 2026-12-04)
 
 - [x] Sync: gemerkte Artikel feldweise (kein Überschreiben von Vorrat/Kategorie), Anhang-Uploads wiederholen, Sync-Status mit Offline/wartend/zuletzt (v73)
-  - [ ] am Handy testen
+  - [x] am Handy testen
 - [ ] Sync später: Gruppen einzeln speichern (2), alle Listen über verbundene Handys + Cloud-Sicherung (3), Link erneuern (4), alte Belege auslagern (5), Persönliches syncen (7)
 
 ## Ideen 2 (Brainstorming 2026-12-04)

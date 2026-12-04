@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 52;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 53;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
@@ -1427,7 +1427,7 @@
       mode ? h('div', {class:'tabs', role:'tablist', 'aria-label':'Bearbeiten'}, Object.keys(MODES).map(function(m){
         return h('button', {type:'button', class:'tab', role:'tab', 'aria-selected': String(m === mode), text: MODES[m], onclick: function(){ setMode(m); }});
       })) : null,
-      cnt, bar, h('div', {class:'meta'}, [chips, budget]),
+      cnt, bar, !mode || mode === 'items' ? h('div', {class:'meta'}, [chips, budget]) : null,
       l.shared ? h('div', {class:'sync'}, [
         h('span', {text: (syncInfo[l.shared] || (fb ? 'Geteilt' : 'Geteilt · verbindet …')) +
           (others(l).length ? ' · mit ' + others(l).join(', ') : ' · noch niemand sonst')}),

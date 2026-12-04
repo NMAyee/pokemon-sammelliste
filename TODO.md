@@ -28,7 +28,8 @@
   - [x] Ein Knopf mit Auswahl Kamera/Galerie statt zwei Knöpfen (v50)
   - [x] Foto als kleine Vorschau in der Zeile (v51)
 - [x] Design-Seite: Akzentfarbe, Schrift, Größe, Abhak-Symbol, Durchstreichen, kompakt (v52)
-  - [ ] am Handy testen
+  - [x] am Handy testen
+- [x] Filter nur in der Liste und unter Bearbeiten → Einträge (v53)
 
 ## Done
 

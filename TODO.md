@@ -65,7 +65,7 @@
 - [x] Zurück-Taste schließt nur das oberste Fenster/den Bearbeiten-Modus statt der App (v33)
   - [x] am Handy testen
 - [x] Kalender: .ics für den Android-Standard-Kalender statt Google Kalender (v34)
-  - [ ] am Handy testen
+  - [x] am Handy testen
 - [x] Wischen zum Löschen, lange drücken zum Ändern, +-Fenster schließt nach Hinzufügen (v35)
 - [x] Wischen erst ab 80 px, langes Drücken öffnet beim Loslassen, Schließen-Knopf gestaltet (v36)
   - [x] am Handy testen

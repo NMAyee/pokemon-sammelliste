@@ -38,6 +38,9 @@
 - [x] Untere Android-Leiste neutral statt rot (Manifest, v58)
   - [ ] nach dem Chrome-Update der App am Handy prüfen
 
+- [x] Kategorien für gemerkte Artikel (KI sortiert ein, eigene möglich), Zuhause nach Kategorie, Liste optional; „Später kaufen“ per Wischen nach rechts (v63)
+  - [ ] am Handy testen
+
 ## Ideen 2 (Brainstorming 2026-12-04)
 - [x] Paket A (braucht Chrome-Update der App): In die App teilen (Text/Link → KI-Einträge) (v59)
 - [x] Paket A: App-Verknüpfungen (lange auf Symbol: Neuer Eintrag, Diktieren, Rechnung scannen) (v59)

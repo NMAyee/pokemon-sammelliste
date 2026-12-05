@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 74;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 75;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1302,12 +1302,18 @@
     adding = null; aiAdd = {}; aiText = ''; status = ''; render();
     if (dictateNow) dictate(function(t){ aiText = t; aiRead(cur(), null); });
   }
+  // A receipt read via "Foto erkennen" or "Foto / PDF" goes to "Abrechnen", so ticked items get their price instead of new entries.
+  function toBill(l, file){
+    aiAdd = null; aiText = ''; adding = null; picker = false; billing = true;
+    scanReceipt(l, file, l.groups[0] && l.groups[0].id);
+  }
   function aiRead(l, file){
     var text = aiText.trim();
     if (!text && !file) return;
     var k = kind(l), cat = l.catalog || {};
     aiAdd = {busy: true}; render();
-    var prompt = 'Mache aus ' + (file ? 'dem Bild' : 'dem Text') + ' Einträge für die Liste „' + l.t + '“ (' + k.t + '). ' +
+    var prompt = (file && k.bill ? 'Ist es ein Kassenbon oder eine Rechnung über einen erledigten Einkauf, setze nur isReceipt = true und items leer. ' : '') +
+      'Mache aus ' + (file ? 'dem Bild' : 'dem Text') + ' Einträge für die Liste „' + l.t + '“ (' + k.t + '). ' +
       'Ist es ein Rezept, liste die Zutaten als Einkaufsartikel (gleiche Zutaten zusammenfassen; Grundzutaten wie Salz, Pfeffer, Wasser und Öl weglassen). ' +
       'Zutaten, die im Rezept mehrmals vorkommen, zusammenzählen. Pro Eintrag: name = kurzer Artikelname ohne Mengenangabe, ' +
       'amount + unit = benötigte Menge (unit genau eine von: Stk., g, kg, ml, l, Pkg.; z. B. 3 Eier = amount 3, unit Stk.; 500 g Mehl = amount 500, unit g), ' +
@@ -1315,7 +1321,7 @@
       'group = die passendste dieser Gruppen oder leer: ' + JSON.stringify(l.groups.map(function(g){ return g.t; })) + '. ' +
       'Bekannte Einträge, deren Schreibweise du übernimmst: ' + JSON.stringify(Object.keys(cat).map(function(c){ return cat[c].n; }).slice(0, 150)) + '.' +
       (text ? ' Text: ' + text : '');
-    var model = aiModel(function(S){ return S.object({properties: {items: S.array({items: S.object({properties: {
+    var model = aiModel(function(S){ return S.object({optionalProperties: ['isReceipt'], properties: {isReceipt: S.boolean(), items: S.array({items: S.object({properties: {
       name: S.string(), qty: S.number(), amount: S.number(), unit: S.string(), note: S.string(), group: S.string()}, optionalProperties: ['amount', 'unit', 'note', 'group']})})}}); });
     Promise.all([model, file ? (/pdf/.test(file.type) ? file : scanImage(file)) : null]).then(function(r){
       var parts = [{text: prompt}];
@@ -1323,6 +1329,7 @@
       return blobToB64(r[1]).then(function(b64){ parts.push({inlineData: {mimeType: r[1].type || 'image/jpeg', data: b64}}); return r[0].generateContent(parts); });
     }).then(function(res){
       var out = JSON.parse(res.response.text()), items = (out.items || []).filter(function(x){ return x && x.name; });
+      if (out.isReceipt && file && k.bill) return toBill(l, file);
       if (!items.length) throw {message: 'nichts erkannt'};
       aiAdd = {items: items.map(function(x){
         var g = l.groups.filter(function(gr){ return x.group && gr.t.toLowerCase() === String(x.group).toLowerCase(); })[0];
@@ -1360,7 +1367,8 @@
     if (!file) return;
     var k = kind(l);
     adding = null; aiAdd = {busy: true}; render();
-    var prompt = 'Zeigt das Bild ein Rezept, eine Zutatenliste oder eine Einkaufsliste (also mehrere Artikel), setze nur isList = true und name = „Liste“. ' +
+    var prompt = (k.bill ? 'Zeigt das Bild einen Kassenbon oder eine Rechnung über einen erledigten Einkauf, setze nur isReceipt = true und name = „Rechnung“. ' : '') +
+      'Zeigt das Bild ein Rezept, eine Zutatenliste oder eine Einkaufsliste (also mehrere Artikel), setze nur isList = true und name = „Liste“. ' +
       'Sonst erkenne den Gegenstand auf dem Foto für die Liste „' + l.t + '“ (' + k.t + '). ' +
       'name = kurzer, eindeutiger Name (bei Spielen, Karten oder Sammelobjekten der genaue Titel mit Plattform oder Edition; bei Lebensmitteln Produkt und Marke), ' +
       'group = die passendste dieser Gruppen oder leer: ' + JSON.stringify(l.groups.map(function(g){ return g.t; })) + ', ' +
@@ -1368,11 +1376,12 @@
       (k.cond ? ', condition = Zustand, falls erkennbar (neu, wie neu, gebraucht, OVP, beschädigt), rarity = Seltenheit nur wenn sicher bekannt' : '') +
       (k.qty ? ', amount + unit = Packungsgröße, falls aufgedruckt (unit eine von Stk., g, kg, ml, l, Pkg.)' : '') + '.';
     var pdf = /pdf/.test(file.type) || /\.pdf$/i.test(file.name || '');
-    Promise.all([aiModel(function(S){ return S.object({properties: {isList: S.boolean(), name: S.string(), group: S.string(), note: S.string(), condition: S.string(), rarity: S.string(),
-      amount: S.number(), unit: S.string()}, optionalProperties: ['isList', 'group', 'note', 'condition', 'rarity', 'amount', 'unit']}); }), pdf ? file : scanImage(file)]).then(function(r){
+    Promise.all([aiModel(function(S){ return S.object({properties: {isList: S.boolean(), isReceipt: S.boolean(), name: S.string(), group: S.string(), note: S.string(), condition: S.string(), rarity: S.string(),
+      amount: S.number(), unit: S.string()}, optionalProperties: ['isList', 'isReceipt', 'group', 'note', 'condition', 'rarity', 'amount', 'unit']}); }), pdf ? file : scanImage(file)]).then(function(r){
       return blobToB64(r[1]).then(function(b64){ return r[0].generateContent([{text: prompt}, {inlineData: {mimeType: pdf ? 'application/pdf' : r[1].type || 'image/jpeg', data: b64}}]); });
     }).then(function(res){
       var x = JSON.parse(res.response.text());
+      if (x && x.isReceipt && k.bill) return toBill(l, file);
       if (x && x.isList){ aiAdd = {}; aiText = ''; return aiRead(l, file); }
       if (!x || !x.name) throw {message: 'nichts erkannt'};
       var g = l.groups.filter(function(gr){ return x.group && gr.t.toLowerCase() === String(x.group).toLowerCase(); })[0];

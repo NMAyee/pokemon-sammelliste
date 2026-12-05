@@ -20,6 +20,9 @@
 - [x] Alle Fenster auf Bildschirmbreite: Raster schrumpfen, Felder mit langen Optionen, Datum/Uhrzeit umgebrochen, Filter-Chips umbrechen (v72)
   - [x] am Handy prüfen (Spieleliste, To-do, Abrechnen, KI-Vorschau)
 
+- [x] Fix: Rechnung über Foto erkennen / Foto-PDF geht ins Abrechnen statt neue Einträge ohne Preis (v75)
+  - [ ] am Handy testen
+
 ## Done
 
 - 2026-12-04 Wiederkehrende To-dos (z. B. jeden Dienstag) (v39)

@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 77;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 78;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -166,7 +166,7 @@
   function shareLink(sid){ return location.origin + location.pathname + '#join-' + sid; }
   function spaceLink(id){ return location.origin + location.pathname + '#space-' + id; }
   function hide(sid){ data.hidden = (data.hidden || []).concat([sid]); }
-  function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0, a: i.a || '', q: qty(i), due: i.due || '', dueT: i.dueT || '', zs: i.zs || '', sel: i.sel || '', rep: i.rep || '', nx: i.nx || '', m: typeof i.m === 'number' ? i.m : null, u: i.u || '', sh: i.sh || '', wish: !!i.wish, later: !!i.later, gen: !!i.gen, pri: i.pri || 0, rot: (i.rot || []).slice(0, 8), vr: i.vr || '', ph: i.ph ? attDoc(i.ph) : null, sub: (i.sub || []).map(function(x){ return {t: x.t, d: !!x.d}; })}; }
+  function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0, a: i.a || '', q: qty(i), due: i.due || '', dueT: i.dueT || '', zs: i.zs || '', sel: i.sel || '', rep: i.rep || '', nx: i.nx || '', m: typeof i.m === 'number' ? i.m : null, u: i.u || '', sh: i.sh || '', wish: !!i.wish, later: !!i.later, gen: !!i.gen, pri: i.pri || 0, rot: (i.rot || []).slice(0, 8), vr: i.vr || '', bid: i.bid || '', ph: i.ph ? attDoc(i.ph) : null, sub: (i.sub || []).map(function(x){ return {t: x.t, d: !!x.d}; })}; }
   function dueText(s, tm){
     var d = new Date(s + 'T00:00:00'), t = new Date(); t.setHours(0, 0, 0, 0);
     var n = Math.round((d - t) / 86400000);
@@ -1710,7 +1710,7 @@
   function scanReceipt(l, file, gid, attached){
     if (!file) return;
     var pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
-    var names = l.items.map(function(i){ return i.n; }).filter(function(n, ix, a){ return a.indexOf(n) === ix; });
+    var names = l.items.filter(function(i){ return !i.bid; }).map(function(i){ return i.n; }).filter(function(n, ix, a){ return a.indexOf(n) === ix; });
     // Closing, saving or a newer scan replaces scan, so a late result is dropped.
     var mine = scan = {busy: true, g: gid}; render();
     Promise.all([initAI(), pdf ? file : scanImage(file)]).then(function(r){
@@ -1731,7 +1731,7 @@
       var out = JSON.parse(res.response.text()), lines = (out.items || []).filter(function(x){ return x && x.name; });
       if (!lines.length) throw {message: 'keine Artikel erkannt'};
       scan = {g: gid, total: typeof out.total === 'number' ? out.total : null, shop: out.shop || '', lines: lines.map(function(x){
-        var m = x.match ? l.items.filter(function(i){ return i.n.toLowerCase() === String(x.match).toLowerCase(); })
+        var m = x.match ? l.items.filter(function(i){ return !i.bid && i.n.toLowerCase() === String(x.match).toLowerCase(); })
           .sort(function(a, b){ return (b.d ? 1 : 0) - (a.d ? 1 : 0); })[0] : null;
         // The line amount corrects a missed quantity, e.g. 2.98 at 1.49 per piece = 2.
         var q = x.qty >= 1 ? Math.round(x.qty) : 1, up = x.unitPrice, f = up > 0 && x.lineTotal > 0 ? Math.round(x.lineTotal / up) : 0;
@@ -1741,8 +1741,10 @@
         return {n: String(d.name || 'Rabatt').slice(0, 120), q: 1, p: -Math.round(d.amount * 100) / 100, m: null, on: true, disc: true};
       }))};
       var g = l.groups.filter(function(x){ return x.id === gid; })[0];
-      if (g && !attached) addFile(l, g, new File([file], 'Rechnung ' + new Date().toLocaleDateString('de-AT') + (scan.shop ? ' ' + scan.shop : '') + (pdf ? '.pdf' : '.jpg'), {type: pdf ? 'application/pdf' : file.type || 'image/jpeg'}));
-      else render();
+      var rf = attached ? null : new File([file], 'Rechnung ' + new Date().toLocaleDateString('de-AT') + (scan.shop ? ' ' + scan.shop : '') + (pdf ? '.pdf' : '.jpg'), {type: pdf ? 'application/pdf' : file.type || 'image/jpeg'});
+      // "Als neue Gruppe" attaches the receipt on save, when the group exists.
+      if (g && rf) addFile(l, g, rf);
+      else { scan.file = rf; render(); }
     }).catch(function(e){
       if (scan !== mine) return;
       scan = {g: gid, err: 'Rechnung nicht gelesen (' + aiErr(e) + ').'}; render();
@@ -1766,10 +1768,11 @@
   // Typed values survive re-renders (snapshots, scan results) while the sheet is open.
   function bv(id, def){ return billVals[id] !== undefined ? billVals[id] : def; }
   function keep(el){ el.addEventListener('input', function(){ billVals[el.id] = el.type === 'checkbox' ? el.checked : el.value; }); return el; }
+  var NEWG = '+new';
   function billSheet(l){
     var lines = scan && scan.lines || [], hit = {};
     lines.forEach(function(x){ if (x.m) hit[x.m] = x; });
-    var items = l.items.filter(function(i){ return i.d || hit[i.id]; });
+    var items = l.items.filter(function(i){ return !i.bid && (i.d || hit[i.id]); });
     var extra = lines.filter(function(x){ return !x.m || !l.items.some(function(i){ return i.id === x.m; }); });
     if (!items.length && !extra.length && !scan && !RECAPTCHA_KEY){ billing = false; return null; }
     var close = function(){ billing = false; scan = null; billVals = {}; render(); };
@@ -1811,8 +1814,10 @@
     var trend = function(r){ r.tr.textContent = ''; var p = parseFloat(r.p.value); if (!r.last || isNaN(p)) return; var c = trendChip(p - r.last.p, r.last.t); if (c) r.tr.appendChild(c); };
     rows.forEach(function(r){ r.p.addEventListener('input', upd); r.q.addEventListener('input', upd); r.p.addEventListener('input', function(){ trend(r); }); trend(r); });
     upd();
-    var groupSel = h('select', {id:'scan-group', 'aria-label':'Rechnung anheften an'}, [h('option', {value:'', text:'nicht anheften'})].concat(
-      l.groups.map(function(g, ix){ return h('option', {value: g.id, text: 'an „' + g.t + '“ anheften', selected: scan ? g.id === scan.g : ix === 0}); })));
+    var gs = bv('scan-group', scan ? scan.g : data.billNew ? NEWG : l.groups[0] && l.groups[0].id);
+    var groupSel = keep(h('select', {id:'scan-group', 'aria-label':'Rechnung anheften an'}, [h('option', {value: NEWG, text:'als neue Gruppe ablegen (mit Rechnung)', selected: gs === NEWG}),
+      h('option', {value:'', text:'nicht anheften', selected: gs === ''})].concat(
+      l.groups.map(function(g){ return h('option', {value: g.id, text: 'an „' + g.t + '“ anheften', selected: g.id === gs}); }))));
     var file = h('input', {type:'file', id:'scan-file', class:'visually-hidden', accept:'image/*,application/pdf,.pdf', onchange: function(e){
       scanReceipt(l, e.target.files && e.target.files[0], groupSel.value); }});
     var scanBox = !RECAPTCHA_KEY ? null : h('div', {class:'scanbox'}, scan && scan.busy ? [h('p', {class:'hint', text:'Rechnung wird gelesen …'})] : [
@@ -1833,20 +1838,36 @@
           if (!who){ hint.textContent = 'Bitte eintragen, wer bezahlt hat.'; payer.focus(); return; }
           var p = {}, now = Date.now(), total = upd(), gone = {}, bid = uid('b');
           var bill = {t: now, a: who, shop: scan && scan.shop || shopFilter(l).replace(/^~$/, ''), open: true, items: []};
-          use.forEach(function(r){
-            var pr = parseFloat(r.p.value), n = r.i ? r.i.vr || r.i.n : r.x.n;
-            bill.items.push({n: n, q: parseInt(r.q.value, 10) > 1 ? parseInt(r.q.value, 10) : 1, p: isNaN(pr) ? null : pr, w: normName(l, r.who.value)});
-            if (r.i){ p['items.' + r.i.id] = DEL; gone[r.i.id] = true; }
+          var file = groupSel.value === NEWG, ng = null, tg = l.groups.filter(function(g){ return g.id === groupSel.value; })[0];
+          if (file){
+            ng = {id: uid('g'), t: 'Einkauf ' + new Date(now).toLocaleDateString('de-AT') + (bill.shop ? ' · ' + bill.shop : '')};
+            l.groups.push(ng); p.groups = groupsDoc(l);
+            collapsed[l.id + '/' + ng.id] = true; lsSet(KEY + ':collapsed', JSON.stringify(collapsed));
+          }
+          use.forEach(function(r, ix){
+            var pr = parseFloat(r.p.value), n = r.i ? r.i.vr || r.i.n : r.x.n, q = parseInt(r.q.value, 10) > 1 ? parseInt(r.q.value, 10) : 1, w = normName(l, r.who.value);
+            var og = r.i ? r.i.g : scan && scan.g && scan.g !== NEWG ? scan.g : l.groups[0] && l.groups[0].id;
+            bill.items.push({n: n, q: q, p: isNaN(pr) ? null : pr, w: w});
+            if (ng && !(r.x && r.x.disc)){
+              // Filed purchases stay as ticked entries of the new group, marked with the bill so they are not billed again.
+              var it = r.i || {id: uid('i'), n: n, note: '', o: now + ix, sh: ''};
+              it.g = ng.id; it.d = true; it.bid = bid; it.p = isNaN(pr) ? null : pr; it.q = q; it.a = w; it.later = false;
+              if (!r.i) l.items.push(it);
+              p['items.' + it.id] = itemDoc(it);
+            }
+            else if (r.i){ p['items.' + r.i.id] = DEL; gone[r.i.id] = true; }
             if (r.x && r.x.disc) return;
             if (rem(l)) homeBought(l, n);
-            if (!isNaN(pr)) remember(l, {n: n, p: pr, g: r.i ? r.i.g : scan && scan.g || (l.groups[0] && l.groups[0].id)}, !!r.i);
+            if (!isNaN(pr)) remember(l, {n: n, p: pr, g: og}, !!r.i);
           });
           l.bills = l.bills || {}; l.bills[bid] = bill; p['bills.' + bid] = bill;
           logAct(l, 'bill', bill.items.map(function(x){ return x.n; }));
           l.items = l.items.filter(function(i){ return !gone[i.id]; });
           push(l, p);
           billsOpen = true; lsSet(KEY + ':bills', '1');
-          data.lastPayer = who; billing = false; scan = null; billVals = {};
+          var rf = scan && scan.file, at = ng || tg;
+          data.lastPayer = who; data.billNew = file; billing = false; scan = null; billVals = {};
+          if (rf && at) addFile(l, at, rf);
           changed(); toast('Beleg gespeichert – ' + money(total) + ', offen bis bezahlt');
         }}, [
           h('div', {class:'sheethead'}, [h('h3', {text:'Einkauf abrechnen'}), h('button', {type:'button', class:'ghost', text:'Schließen', onclick: close})]),
@@ -1862,7 +1883,7 @@
   function costCard(l){
     var per = {}, any = false;
     l.items.forEach(function(i){
-      if (typeof i.p !== 'number') return;
+      if (typeof i.p !== 'number' || i.bid) return;
       if (i.a) any = true;
       var k = (i.a || '').toLowerCase(), x = per[k] || (per[k] = {o: 0, d: 0, n: i.a || ''});
       if (i.d) x.d += cost(i); else x.o += cost(i);
@@ -1899,7 +1920,7 @@
     applyLook();
     var root = $('root'), l = cur(), k = kind(l), f = (filter === 'wish' && !k.wish) || (filter === 'today' && !k.due) ? 'all' : filter, td = today();
     // "Später kaufen" entries are kept out of the list, the count and the budget (shown in their own section).
-    var items = !mode && k.shop ? l.items.filter(function(i){ return !i.later; }) : l.items, done = items.filter(function(i){ return i.d; }).length;
+    var items = !mode && k.shop ? l.items.filter(function(i){ return !i.later; }) : l.items, cnt = items.filter(function(i){ return !i.bid; }), done = cnt.filter(function(i){ return i.d; }).length;
     var byCat = k.shop && rem(l) && lsGet(KEY + ':bycat:' + l.id) === '1';
     var open = items.filter(function(i){ return !i.d && typeof i.p === 'number'; })
                     .reduce(function(s, i){ return s + cost(i); }, 0);
@@ -1914,10 +1935,10 @@
       ? h('button', {class:'editbtn on', type:'button', 'aria-pressed':'true', text:'✓ Fertig', onclick: function(){ setMode(''); }})
       : h('button', {class:'editbtn', type:'button', 'aria-pressed':'false', text:'Bearbeiten', onclick: function(){ setMode('items'); }});
     var bar = h('div', {class:'bar'}, [h('i')]);
-    bar.firstChild.style.width = (items.length ? done / items.length * 100 : 0) + '%';
+    bar.firstChild.style.width = (cnt.length ? done / cnt.length * 100 : 0) + '%';
     var cnt = h('div', {class:'count'});
     cnt.appendChild(h('b', {text: String(done)}));
-    cnt.appendChild(document.createTextNode(' von ' + items.length + ' ' + k.done));
+    cnt.appendChild(document.createTextNode(' von ' + cnt.length + ' ' + k.done));
 
     var chips = h('div', {class:'chips', role:'group', 'aria-label':'Filter'},
       [['all','Alle'],['open','Offen'],['done','Erledigt']].concat(k.due ? [['today','Heute fällig']] : [], k.wish ? [['wish','Gewünscht']] : []).map(function(fl){
@@ -1992,7 +2013,7 @@
       !k.bill || !(done || RECAPTCHA_KEY) ? null : h('button', {type:'button', class:'billbtn', text: done ? 'Einkauf abrechnen (' + done + ')' : 'Rechnung abrechnen', onclick: function(){ billing = true; scan = null; billVals = {}; status = ''; render(); }}),
       !k.clear || !done ? null : confirmBtn('clear', 'Erledigte entfernen (' + done + ')',
       done + (done === 1 ? ' Eintrag' : ' Einträge') + ' wirklich entfernen?', 'clearbtn', function(){
-        dropItems(l, l.items.filter(function(i){ return i.d && !(k.due && i.rep); }), 'Erledigte entfernt');
+        dropItems(l, l.items.filter(function(i){ return i.d && !i.bid && !(k.due && i.rep); }), 'Erledigte entfernt');
       })]));
     if (!mode && !viewer && !picker) root.appendChild(h('button', {type:'button', class:'fab', 'aria-label':'Eintrag hinzufügen', text:'+',
       onclick: k.tiles ? openPicker : function(){ openAdd(''); }}));

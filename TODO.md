@@ -32,6 +32,9 @@
 - [x] Abrechnen: als neue Gruppe ablegen (Einträge abgehakt mit Preis, Rechnung angeheftet, zugeklappt) (v78)
   - [ ] am Handy testen
 
+- [x] Abrechnen: falsch zugeordnete, nicht abgehakte Einträge per Häkchen lösen (bleiben offen, Bon-Zeile wird „neu vom Bon“) (v79)
+  - [ ] am Handy testen
+
 ## Done
 
 - 2026-12-04 Wiederkehrende To-dos (z. B. jeden Dienstag) (v39)

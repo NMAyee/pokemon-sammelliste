@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 78;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 79;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1793,11 +1793,17 @@
       var r = mk(i.id, nm, x ? x.q : qty(i), pre, i.a);
       r.i = i;
       r.tr = h('span', {class:'trendslot'}); r.last = priceTrend(l, nm)[0];
-      r.el = h('li', null, [h('div', {class:'bn'}, [document.createTextNode(nm), r.tr, x ? h('small', {class:'bscan', text: (i.d ? '' : 'nicht abgehakt · ') + 'Bon: ' + x.n}) : null]),
+      var scanNote = x ? h('small', {class:'bscan', text: (i.d ? '' : 'nicht abgehakt · ') + 'Bon: ' + x.n}) : null;
+      if (x && !i.d){
+        // Unticking a wrongly matched entry keeps it open on the list; the receipt line becomes "neu vom Bon".
+        var cb = h('input', {type:'checkbox', id:'bm-' + i.id, checked: true, 'aria-label': nm + ' übernehmen', onchange: function(){ x.m = null; render(); }});
+        r.el = h('li', null, [h('label', {class:'bn', for: cb.id}, [cb, h('span', {text: nm}), r.tr, scanNote]), h('div', {class:'brow'}, [r.q, r.p, r.who])]);
+      }
+      else r.el = h('li', null, [h('div', {class:'bn'}, [document.createTextNode(nm), r.tr, scanNote]),
         h('div', {class:'brow'}, [r.q, r.p, r.who])]);
       return r;
-    }).concat(extra.map(function(x, ix){
-      var key = 'x' + ix, r = mk(key, x.n, x.q, x.p);
+    }).concat(extra.map(function(x){
+      var key = 'x' + lines.indexOf(x), r = mk(key, x.n, x.q, x.p);
       r.x = x;
       r.on = keep(h('input', {type:'checkbox', id:'bo-' + key, checked: bv('bo-' + key, x.on), 'aria-label': x.n + ' übernehmen'}));
       r.on.addEventListener('change', function(){ billVals[r.on.id] = r.on.checked; upd(); });

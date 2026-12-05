@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 75;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 76;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -934,7 +934,7 @@
       var r = {
         n: inp('n' + ix, {'aria-label':'Artikel', placeholder:'Artikel', value: x.n || '', maxlength:'120'}),
         q: inp('q' + ix, {class:'bq', type:'number', inputmode:'numeric', min:'1', step:'1', value: String(x.q || 1), 'aria-label':'Anzahl'}),
-        p: inp('p' + ix, {class:'bp', type:'number', inputmode:'decimal', min:'0', step:'0.01', value: typeof x.p === 'number' ? String(x.p) : '', placeholder:'€/Stück', 'aria-label':'Preis pro Stück'}),
+        p: inp('p' + ix, {class:'bp', type:'number', inputmode:'decimal', step:'0.01', value: typeof x.p === 'number' ? String(x.p) : '', placeholder:'€/Stück', 'aria-label':'Preis pro Stück'}),
         w: inp('w' + ix, {class:'bw', placeholder:'alle', value: x.w || '', list:'bill-people', autocomplete:'off', maxlength:'30', 'aria-label':'Für wen'})};
       r.el = h('li', null, [h('div', {class:'brow2'}, [r.n, h('button', {type:'button', class:'del', 'aria-label':'Zeile entfernen', text:'×', onclick: function(){
         readBack(); lines.splice(ix, 1); billVals = {}; render(); }})]), h('div', {class:'brow'}, [r.q, r.p, r.w])]);
@@ -1247,8 +1247,9 @@
   }
   function initAI(){
     return aiModel(function(S){ return S.object({properties: {
-      items: S.array({items: S.object({properties: {name: S.string(), qty: S.number(), unitPrice: S.number(), match: S.string()}, optionalProperties: ['match']})}),
-      total: S.number(), shop: S.string()}, optionalProperties: ['total', 'shop']}); });
+      items: S.array({items: S.object({properties: {name: S.string(), qty: S.number(), unitPrice: S.number(), lineTotal: S.number(), match: S.string()}, optionalProperties: ['lineTotal', 'match']})}),
+      discounts: S.array({items: S.object({properties: {name: S.string(), amount: S.number()}})}),
+      total: S.number(), shop: S.string()}, optionalProperties: ['discounts', 'total', 'shop']}); });
   }
 
   // "Mit KI hinzufügen": recipe or list as text, photo or dictation -> preview with ticks -> entries.
@@ -1716,9 +1717,12 @@
       return blobToB64(blob).then(function(b64){
         return r[0].generateContent([{text:
           'Das Foto bzw. PDF zeigt einen Kassenbon oder eine Rechnung. Lies alle gekauften Artikel aus. Pro Artikel: name = gut lesbarer Name ohne Artikelnummern, ' +
-          'qty = Anzahl (bei Gewichtsware 1), unitPrice = Preis pro Stück in Euro nach Rabatten, die zu dieser Zeile gehören (Pfand dazurechnen). ' +
+          'qty = gekaufte Stückzahl (bei Gewichtsware 1); steht in der Zeile oder in einer Zeile darüber oder darunter z. B. „2 x 1,49“ oder „2 Stk“, ist qty 2; ' +
+          'derselbe Artikel in mehreren Zeilen wird zu einer Zeile zusammengezählt. unitPrice = Preis pro Stück in Euro nach Rabatten, die zu dieser Zeile gehören (Pfand dazurechnen), ' +
+          'lineTotal = Betrag der ganzen Zeile nach diesen Rabatten. ' +
           'match = wenn der Artikel einem dieser Einträge der Einkaufsliste entspricht, genau dessen Text, sonst leer lassen: ' + JSON.stringify(names) + '. ' +
-          'Summen, Zwischensummen, MwSt., Zahlungsart und Rückgeld sind keine Artikel. total = Endsumme des Bons, shop = Name des Geschäfts.'},
+          'Summen, Zwischensummen, MwSt., Zahlungsart und Rückgeld sind keine Artikel. discounts = Rabatte, Gutscheine oder Bonus auf den ganzen Einkauf, die keiner Artikelzeile gehören ' +
+          '(z. B. „Rabatt -2,00“ am Ende), name = Text vom Bon, amount = Betrag positiv. total = Endsumme des Bons, shop = Name des Geschäfts.'},
           {inlineData: {mimeType: pdf ? 'application/pdf' : blob.type || 'image/jpeg', data: b64}}]);
       });
     }).then(function(res){
@@ -1727,8 +1731,13 @@
       scan = {g: gid, total: typeof out.total === 'number' ? out.total : null, shop: out.shop || '', lines: lines.map(function(x){
         var m = x.match ? l.items.filter(function(i){ return i.n.toLowerCase() === String(x.match).toLowerCase(); })
           .sort(function(a, b){ return (b.d ? 1 : 0) - (a.d ? 1 : 0); })[0] : null;
-        return {n: String(x.name).slice(0, 120), q: x.qty >= 1 ? Math.round(x.qty) : 1, p: typeof x.unitPrice === 'number' ? Math.round(x.unitPrice * 100) / 100 : null, m: m ? m.id : null, on: true};
-      })};
+        // The line amount corrects a missed quantity, e.g. 2.98 at 1.49 per piece = 2.
+        var q = x.qty >= 1 ? Math.round(x.qty) : 1, up = x.unitPrice, f = up > 0 && x.lineTotal > 0 ? Math.round(x.lineTotal / up) : 0;
+        if (f > q && Math.abs(f * up - x.lineTotal) < 0.02) q = f;
+        return {n: String(x.name).slice(0, 120), q: q, p: typeof up === 'number' ? Math.round(up * 100) / 100 : null, m: m ? m.id : null, on: true};
+      }).concat((out.discounts || []).filter(function(d){ return d && d.amount > 0; }).map(function(d){
+        return {n: String(d.name || 'Rabatt').slice(0, 120), q: 1, p: -Math.round(d.amount * 100) / 100, m: null, on: true, disc: true};
+      }))};
       var g = l.groups.filter(function(x){ return x.id === gid; })[0];
       if (g && !attached) addFile(l, g, new File([file], 'Rechnung ' + new Date().toLocaleDateString('de-AT') + (scan.shop ? ' ' + scan.shop : '') + (pdf ? '.pdf' : '.jpg'), {type: pdf ? 'application/pdf' : file.type || 'image/jpeg'}));
       else render();
@@ -1767,7 +1776,7 @@
     var mk = function(key, label, q, pre, w){
       return {
         q: keep(h('input', {id:'bq-' + key, class:'bq', type:'number', inputmode:'numeric', min:'1', step:'1', value: bv('bq-' + key, String(q)), 'aria-label':'Anzahl ' + label})),
-        p: keep(h('input', {id:'bp-' + key, class:'bp', type:'number', inputmode:'decimal', min:'0', step:'0.01', value: bv('bp-' + key, pre !== null ? String(pre) : ''),
+        p: keep(h('input', {id:'bp-' + key, class:'bp', type:'number', inputmode:'decimal', step:'0.01', value: bv('bp-' + key, pre !== null ? String(pre) : ''),
           placeholder:'€/Stück', 'aria-label':'Preis pro Stück ' + label})),
         who: keep(h('input', {id:'bw-' + key, class:'bw', placeholder:'alle', value: bv('bw-' + key, w || ''), list:'bill-people', autocomplete:'off', maxlength:'30', 'aria-label':'Für wen: ' + label}))};
     };
@@ -1786,7 +1795,7 @@
       r.on = keep(h('input', {type:'checkbox', id:'bo-' + key, checked: bv('bo-' + key, x.on), 'aria-label': x.n + ' übernehmen'}));
       r.on.addEventListener('change', function(){ billVals[r.on.id] = r.on.checked; upd(); });
       r.tr = h('span', {class:'trendslot'}); r.last = priceTrend(l, x.n)[0];
-      r.el = h('li', {class:'bextra'}, [h('label', {class:'bn', for: r.on.id}, [r.on, h('span', {text: x.n}), r.tr, h('small', {class:'bscan', text:'neu vom Bon'})]),
+      r.el = h('li', {class:'bextra'}, [h('label', {class:'bn', for: r.on.id}, [r.on, h('span', {text: x.n}), r.tr, h('small', {class:'bscan', text: x.disc ? 'Rabatt vom Bon' : 'neu vom Bon'})]),
         h('div', {class:'brow'}, [r.q, r.p, r.who])]);
       return r;
     }));
@@ -1823,6 +1832,7 @@
             var pr = parseFloat(r.p.value), n = r.i ? r.i.vr || r.i.n : r.x.n;
             bill.items.push({n: n, q: parseInt(r.q.value, 10) > 1 ? parseInt(r.q.value, 10) : 1, p: isNaN(pr) ? null : pr, w: normName(l, r.who.value)});
             if (r.i){ p['items.' + r.i.id] = DEL; gone[r.i.id] = true; }
+            if (r.x && r.x.disc) return;
             if (rem(l)) homeBought(l, n);
             if (!isNaN(pr)) remember(l, {n: n, p: pr, g: r.i ? r.i.g : scan && scan.g || (l.groups[0] && l.groups[0].id)}, !!r.i);
           });

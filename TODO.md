@@ -23,6 +23,9 @@
 - [x] Fix: Rechnung über Foto erkennen / Foto-PDF geht ins Abrechnen statt neue Einträge ohne Preis (v75)
   - [ ] am Handy testen
 
+- [x] Rechnung: Anzahl aus dem Zeilenbetrag korrigiert, Rabatt auf den ganzen Bon als eigene Zeile (v76)
+  - [ ] am Handy testen
+
 ## Done
 
 - 2026-12-04 Wiederkehrende To-dos (z. B. jeden Dienstag) (v39)

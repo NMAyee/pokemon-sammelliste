@@ -26,6 +26,9 @@
 - [x] Rechnung: Anzahl aus dem Zeilenbetrag korrigiert, Rabatt auf den ganzen Bon als eigene Zeile (v76)
   - [ ] am Handy testen
 
+- [x] Abrechnen: Speichern gesperrt während die Rechnung gelesen wird, spätes Ergebnis verworfen, jedes Öffnen ohne alte Bon-Daten (v77)
+  - [ ] am Handy testen
+
 ## Done
 
 - 2026-12-04 Wiederkehrende To-dos (z. B. jeden Dienstag) (v39)

@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 76;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 77;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1296,7 +1296,7 @@
     else if (d === 'dictate') openAiAdd(!!SR);
     else if (d === 'scan'){
       if (!k.bill){ var sl = data.lists.filter(function(x){ return kind(x).bill; })[0]; if (sl){ data.current = sl.id; save(); } }
-      billing = true; render();
+      billing = true; scan = null; billVals = {}; render();
     }
   }
   function openAiAdd(dictateNow){
@@ -1711,7 +1711,8 @@
     if (!file) return;
     var pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
     var names = l.items.map(function(i){ return i.n; }).filter(function(n, ix, a){ return a.indexOf(n) === ix; });
-    scan = {busy: true, g: gid}; render();
+    // Closing, saving or a newer scan replaces scan, so a late result is dropped.
+    var mine = scan = {busy: true, g: gid}; render();
     Promise.all([initAI(), pdf ? file : scanImage(file)]).then(function(r){
       var blob = r[1];
       return blobToB64(blob).then(function(b64){
@@ -1726,6 +1727,7 @@
           {inlineData: {mimeType: pdf ? 'application/pdf' : blob.type || 'image/jpeg', data: b64}}]);
       });
     }).then(function(res){
+      if (scan !== mine) return;
       var out = JSON.parse(res.response.text()), lines = (out.items || []).filter(function(x){ return x && x.name; });
       if (!lines.length) throw {message: 'keine Artikel erkannt'};
       scan = {g: gid, total: typeof out.total === 'number' ? out.total : null, shop: out.shop || '', lines: lines.map(function(x){
@@ -1742,6 +1744,7 @@
       if (g && !attached) addFile(l, g, new File([file], 'Rechnung ' + new Date().toLocaleDateString('de-AT') + (scan.shop ? ' ' + scan.shop : '') + (pdf ? '.pdf' : '.jpg'), {type: pdf ? 'application/pdf' : file.type || 'image/jpeg'}));
       else render();
     }).catch(function(e){
+      if (scan !== mine) return;
       scan = {g: gid, err: 'Rechnung nicht gelesen (' + aiErr(e) + ').'}; render();
     });
   }
@@ -1752,10 +1755,11 @@
     if (!list.length) return null;
     return h('div', {class:'scanatts'}, [h('p', {class:'hint', text:'oder einen Anhang lesen:'}), h('div', {class:'atts'}, list.map(function(x){
       return h('button', {type:'button', class:'att', onclick: function(){
-        scan = {busy: true, g: x.g.id}; render();
+        var mine = scan = {busy: true, g: x.g.id}; render();
         fetchFile(x.a).then(function(blob){
+          if (scan !== mine) return;
           scanReceipt(l, new File([blob], x.a.name, {type: x.a.type || blob.type}), x.g.id, true);
-        }, function(e){ scan = {g: x.g.id, err: 'Anhang nicht verfügbar (' + (e && e.code || 'Fehler') + ').'}; render(); });
+        }, function(e){ if (scan !== mine) return; scan = {g: x.g.id, err: 'Anhang nicht verfügbar (' + (e && e.code || 'Fehler') + ').'}; render(); });
       }}, [h('span', {class:'ic', 'aria-hidden':'true', text: isPdf(x.a) ? '▤' : '▣'}), h('span', {class:'nm', text: x.a.name}), h('span', {class:'sz', text: x.g.t})]);
     }))]);
   }
@@ -1822,6 +1826,7 @@
       h('div', {class:'addsheet', role:'dialog', 'aria-label':'Einkauf abrechnen'}, [
         h('form', {class:'add bill', onsubmit: function(e){
           e.preventDefault();
+          if (scan && scan.busy) return;
           var use = rows.filter(function(r){ return !r.on || r.on.checked; });
           if (!use.length){ hint.textContent = 'Nichts zum Speichern.'; return; }
           var who = normName(l, payer.value);
@@ -1851,7 +1856,7 @@
           h('ul', {class:'blist'}, rows.map(function(r){ return r.el; })),
           sum,
           h('p', {class:'hint', text:'„Bezahlt von“ = wer an der Kassa bezahlt hat. „Für“ = wer den Artikel übernimmt, leer = alle teilen. Der Beleg bleibt offen, bis die Bezahlung bestätigt ist.'}),
-          h('button', {type:'submit', text:'Speichern'})])])]);
+          h('button', {type:'submit', disabled: !!(scan && scan.busy), text: scan && scan.busy ? 'Warte auf die Rechnung …' : 'Speichern'})])])]);
   }
 
   function costCard(l){
@@ -1984,7 +1989,7 @@
     }
     if (!mode && !homeOn(l)){ var often = oftenSection(l); if (often) root.appendChild(often); }
     if (!mode && ((done && k.clear) || (k.bill && (done || RECAPTCHA_KEY)))) root.appendChild(h('div', {class:'clearrow'}, [
-      !k.bill || !(done || RECAPTCHA_KEY) ? null : h('button', {type:'button', class:'billbtn', text: done ? 'Einkauf abrechnen (' + done + ')' : 'Rechnung abrechnen', onclick: function(){ billing = true; status = ''; render(); }}),
+      !k.bill || !(done || RECAPTCHA_KEY) ? null : h('button', {type:'button', class:'billbtn', text: done ? 'Einkauf abrechnen (' + done + ')' : 'Rechnung abrechnen', onclick: function(){ billing = true; scan = null; billVals = {}; status = ''; render(); }}),
       !k.clear || !done ? null : confirmBtn('clear', 'Erledigte entfernen (' + done + ')',
       done + (done === 1 ? ' Eintrag' : ' Einträge') + ' wirklich entfernen?', 'clearbtn', function(){
         dropItems(l, l.items.filter(function(i){ return i.d && !(k.due && i.rep); }), 'Erledigte entfernt');

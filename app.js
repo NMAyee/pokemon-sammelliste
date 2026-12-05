@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 81;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 82;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1947,7 +1947,7 @@
     applyLook();
     var root = $('root'), l = cur(), k = kind(l), f = (filter === 'wish' && !k.wish) || (filter === 'today' && !k.due) ? 'all' : filter, td = today();
     // "Später kaufen" entries are kept out of the list, the count and the budget (shown in their own section).
-    var items = !mode && k.shop ? l.items.filter(function(i){ return !i.later; }) : l.items, cnt = items.filter(function(i){ return !i.bid; }), done = cnt.filter(function(i){ return i.d; }).length;
+    var items = !mode && k.shop ? l.items.filter(function(i){ return !i.later; }) : l.items, open1 = items.filter(function(i){ return !i.bid; }), done = open1.filter(function(i){ return i.d; }).length;
     var byCat = k.shop && rem(l) && lsGet(KEY + ':bycat:' + l.id) === '1';
     var open = items.filter(function(i){ return !i.d && typeof i.p === 'number'; })
                     .reduce(function(s, i){ return s + cost(i); }, 0);
@@ -1962,10 +1962,10 @@
       ? h('button', {class:'editbtn on', type:'button', 'aria-pressed':'true', text:'✓ Fertig', onclick: function(){ setMode(''); }})
       : h('button', {class:'editbtn', type:'button', 'aria-pressed':'false', text:'Bearbeiten', onclick: function(){ setMode('items'); }});
     var bar = h('div', {class:'bar'}, [h('i')]);
-    bar.firstChild.style.width = (cnt.length ? done / cnt.length * 100 : 0) + '%';
+    bar.firstChild.style.width = (open1.length ? done / open1.length * 100 : 0) + '%';
     var cnt = h('div', {class:'count'});
     cnt.appendChild(h('b', {text: String(done)}));
-    cnt.appendChild(document.createTextNode(' von ' + cnt.length + ' ' + k.done));
+    cnt.appendChild(document.createTextNode(' von ' + open1.length + ' ' + k.done));
 
     var chips = h('div', {class:'chips', role:'group', 'aria-label':'Filter'},
       [['all','Alle'],['open','Offen'],['done','Erledigt']].concat(k.due ? [['today','Heute fällig']] : [], k.wish ? [['wish','Gewünscht']] : []).map(function(fl){
@@ -1984,7 +1984,8 @@
       !mode && rem(l) ? h('div', {class:'tabs scope', role:'tablist', 'aria-label':'Ansicht'}, [[false, 'Einkaufsliste'], [true, 'Zuhause']].map(function(x){
         return h('button', {type:'button', class:'tab', role:'tab', 'aria-selected': String(!!homeView[l.id] === x[0]), text: x[1], onclick: function(){ homeView[l.id] = x[0]; render(); }});
       })) : null,
-      cnt, bar, (!mode && !homeOn(l)) || mode === 'items' ? h('div', {class:'meta'}, [chips, budget]) : null,
+      // Zuhause shows neither the progress nor the receipts.
+      !mode && homeOn(l) ? null : cnt, !mode && homeOn(l) ? null : bar, (!mode && !homeOn(l)) || mode === 'items' ? h('div', {class:'meta'}, [chips, budget]) : null,
       l.shared ? h('div', {class:'sync'}, [
         h('span', {class: navigator.onLine ? null : 'offline', text: syncText(l) +
           (others(l).length ? ' · mit ' + others(l).join(', ') : ' · noch niemand sonst')}),
@@ -1998,7 +1999,7 @@
       document.createTextNode(dues.slice(0, 4).map(function(x){ return x.i.n + (x.l !== l ? ' (' + x.l.t + ')' : ''); }).join(', ') + (dues.length > 4 ? ' …' : ''))]));
     if (!mode){ var ab = actBanner(l); if (ab) root.appendChild(ab); }
     if (showLists) root.appendChild(listSheet(l));
-    if (!mode){
+    if (!mode && !homeOn(l)){
       var bc = k.bill ? billsCard(l) : null, old = k.bill && logOpen(l).length ? expenseCard(l) : null;
       var cc = bc || old ? null : k.price && k.who && !hasLog(l) ? costCard(l) : null;
       [bc, old, cc].forEach(function(x){ if (x) root.appendChild(x); });
@@ -2036,7 +2037,7 @@
       }
     }
     if (!mode && !homeOn(l)){ var often = oftenSection(l); if (often) root.appendChild(often); }
-    if (!mode && ((done && k.clear) || (k.bill && (done || RECAPTCHA_KEY)))) root.appendChild(h('div', {class:'clearrow'}, [
+    if (!mode && !homeOn(l) && ((done && k.clear) || (k.bill && (done || RECAPTCHA_KEY)))) root.appendChild(h('div', {class:'clearrow'}, [
       !k.bill || !(done || RECAPTCHA_KEY) ? null : h('button', {type:'button', class:'billbtn', text: done ? 'Einkauf abrechnen (' + done + ')' : 'Rechnung abrechnen', onclick: function(){ billing = true; scan = null; billVals = {}; status = ''; render(); }}),
       !k.clear || !done ? null : confirmBtn('clear', 'Erledigte entfernen (' + done + ')',
       done + (done === 1 ? ' Eintrag' : ' Einträge') + ' wirklich entfernen?', 'clearbtn', function(){

@@ -40,6 +40,8 @@
   - [ ] am Handy testen
 - [x] Zuhause: Filter-Chips (Leer, Wenig, Da, Auf der Liste), Kategorie-Filter, Sortierung als Chip (v81)
   - [ ] am Handy testen
+- [x] Zuhause ohne Fortschritt, Belege und Abrechnen-Knopf; Fix „0 von undefined erledigt“ (v82)
+  - [ ] am Handy testen
 - [ ] Offen: Menge zuhause beim Einkauf automatisch erhöhen? (Abhaken + Abrechnen dürfen nicht doppelt zählen)
 
 ## Done

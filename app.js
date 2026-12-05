@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 79;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 80;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1247,7 +1247,7 @@
   }
   function initAI(){
     return aiModel(function(S){ return S.object({properties: {
-      items: S.array({items: S.object({properties: {name: S.string(), qty: S.number(), unitPrice: S.number(), lineTotal: S.number(), match: S.string()}, optionalProperties: ['lineTotal', 'match']})}),
+      items: S.array({items: S.object({properties: {name: S.string(), text: S.string(), qty: S.number(), unitPrice: S.number(), lineTotal: S.number(), match: S.string()}, optionalProperties: ['text', 'lineTotal', 'match']})}),
       discounts: S.array({items: S.object({properties: {name: S.string(), amount: S.number()}})}),
       total: S.number(), shop: S.string()}, optionalProperties: ['discounts', 'total', 'shop']}); });
   }
@@ -1527,7 +1527,15 @@
       autoCat(l, none).then(function(n){ toast(n + ' Artikel einsortiert'); }, function(err){ toast('Nicht einsortiert (' + aiErr(err) + ')'); render(); });
     }})] : [];
     var prods = products(l), prodNames = Object.keys(prods).map(function(x){ return prods[x].n; });
-    var stRank = function(a, b){ var sa = cat[a].st || '', sb = cat[b].st || '', r = {out: 0, low: 1, '': 2}; return r[sa] - r[sb] || cat[a].n.localeCompare(cat[b].n, 'de'); };
+    // Sort order per phone: status (default), name, amount at home, last bought, most often bought.
+    var hs = lsGet(KEY + ':homesort') || 'st', byName = function(a, b){ return cat[a].n.localeCompare(cat[b].n, 'de'); };
+    var hmOf = function(k){ return typeof cat[k].hm === 'number' ? cat[k].hm : cat[k].st === 'out' ? 0 : Infinity; };
+    var stRank = function(a, b){ var sa = cat[a].st || '', sb = cat[b].st || '', r = {out: 0, low: 1, '': 2};
+      return hs === 'name' ? byName(a, b) : hs === 'hm' ? hmOf(a) - hmOf(b) || byName(a, b) : hs === 'new' ? (cat[b].t || 0) - (cat[a].t || 0) || byName(a, b)
+        : hs === 'often' ? (cat[b].c || 0) - (cat[a].c || 0) || byName(a, b) : r[sa] - r[sb] || byName(a, b); };
+    top.push(h('label', {class:'homesort'}, [document.createTextNode('Sortieren: '), h('select', {'aria-label':'Zuhause sortieren', onchange: function(e){ lsSet(KEY + ':homesort', e.target.value); render(); }},
+      [['st', 'Leer zuerst'], ['name', 'Name A–Z'], ['hm', 'Menge (wenig zuerst)'], ['new', 'Zuletzt gekauft'], ['often', 'Am häufigsten gekauft']].map(function(o){
+        return h('option', {value: o[0], text: o[1], selected: hs === o[0]}); }))]));
     if (RECAPTCHA_KEY && keys.length > 1) top.push(h('button', {type:'button', class:'ghost catai', text:'Sorten von der KI zusammenfassen', onclick: function(e){
       e.target.disabled = true; e.target.textContent = 'KI fasst zusammen …';
       autoProd(l).then(function(n){ toast(n ? n + ' Artikel verknüpft' : 'Nichts zum Zusammenfassen gefunden'); render(); }, function(err){ toast('Nicht zusammengefasst (' + aiErr(err) + ')'); render(); });
@@ -1550,7 +1558,8 @@
     var sections = cats.concat(['']).map(function(cn){
       var inCat = function(k){ var hc = homeOf(k); return cn ? hc === cn : cats.indexOf(hc) < 0; };
       var single = keys.filter(function(k){ return inCat(k) && !(cat[k].pr && prods[cat[k].pr.toLowerCase()]); }).sort(stRank);
-      var blocks = Object.keys(prods).filter(function(x){ return inCat(prods[x].keys[0]); }).map(function(x){ return prods[x]; });
+      var blocks = Object.keys(prods).filter(function(x){ return inCat(prods[x].keys[0]); }).map(function(x){ return prods[x]; })
+        .sort(function(a, b){ return stRank(a.keys.slice().sort(stRank)[0], b.keys.slice().sort(stRank)[0]); });
       if (!single.length && !blocks.length) return null;
       var knapp = single.concat([].concat.apply([], blocks.map(function(p){ return p.keys; }))).filter(function(k){ return cat[k].st; }).length;
       return h('section', null, [h('h2', null, [h('span', {text: cn || 'Ohne Kategorie'}), h('span', {text: knapp + ' knapp'})]),
@@ -1711,6 +1720,7 @@
     if (!file) return;
     var pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
     var names = l.items.filter(function(i){ return !i.bid; }).map(function(i){ return i.n; }).filter(function(n, ix, a){ return a.indexOf(n) === ix; });
+    var cat = l.catalog || {}, known = Object.keys(cat).sort(function(a, b){ return (cat[b].c || 0) - (cat[a].c || 0); }).slice(0, 250).map(function(k){ return cat[k].n; });
     // Closing, saving or a newer scan replaces scan, so a late result is dropped.
     var mine = scan = {busy: true, g: gid}; render();
     Promise.all([initAI(), pdf ? file : scanImage(file)]).then(function(r){
@@ -1721,7 +1731,10 @@
           'qty = gekaufte Stückzahl (bei Gewichtsware 1); steht in der Zeile oder in einer Zeile darüber oder darunter z. B. „2 x 1,49“ oder „2 Stk“, ist qty 2; ' +
           'derselbe Artikel in mehreren Zeilen wird zu einer Zeile zusammengezählt. unitPrice = Preis pro Stück in Euro nach Rabatten, die zu dieser Zeile gehören (Pfand dazurechnen), ' +
           'lineTotal = Betrag der ganzen Zeile nach diesen Rabatten. ' +
+          'text = Originaltext der Bon-Zeile. ' +
           'match = wenn der Artikel einem dieser Einträge der Einkaufsliste entspricht, genau dessen Text, sonst leer lassen: ' + JSON.stringify(names) + '. ' +
+          (known.length ? 'Ist der Artikel dasselbe Produkt wie einer dieser gemerkten Artikel (gleiche Marke und Sorte, nur andere Schreibweise, Händlerkürzel oder Größenangabe), ' +
+          'dann name = genau dessen Text: ' + JSON.stringify(known) + '. ' : '') +
           'Summen, Zwischensummen, MwSt., Zahlungsart und Rückgeld sind keine Artikel. discounts = Rabatte, Gutscheine oder Bonus auf den ganzen Einkauf, die keiner Artikelzeile gehören ' +
           '(z. B. „Rabatt -2,00“ am Ende), name = Text vom Bon, amount = Betrag positiv. total = Endsumme des Bons, shop = Name des Geschäfts.'},
           {inlineData: {mimeType: pdf ? 'application/pdf' : blob.type || 'image/jpeg', data: b64}}]);
@@ -1736,7 +1749,7 @@
         // The line amount corrects a missed quantity, e.g. 2.98 at 1.49 per piece = 2.
         var q = x.qty >= 1 ? Math.round(x.qty) : 1, up = x.unitPrice, f = up > 0 && x.lineTotal > 0 ? Math.round(x.lineTotal / up) : 0;
         if (f > q && Math.abs(f * up - x.lineTotal) < 0.02) q = f;
-        return {n: String(x.name).slice(0, 120), q: q, p: typeof up === 'number' ? Math.round(up * 100) / 100 : null, m: m ? m.id : null, on: true};
+        return {n: String(x.name).slice(0, 120), raw: String(x.text || x.name).slice(0, 120), q: q, p: typeof up === 'number' ? Math.round(up * 100) / 100 : null, m: m ? m.id : null, on: true};
       }).concat((out.discounts || []).filter(function(d){ return d && d.amount > 0; }).map(function(d){
         return {n: String(d.name || 'Rabatt').slice(0, 120), q: 1, p: -Math.round(d.amount * 100) / 100, m: null, on: true, disc: true};
       }))};
@@ -1793,7 +1806,7 @@
       var r = mk(i.id, nm, x ? x.q : qty(i), pre, i.a);
       r.i = i;
       r.tr = h('span', {class:'trendslot'}); r.last = priceTrend(l, nm)[0];
-      var scanNote = x ? h('small', {class:'bscan', text: (i.d ? '' : 'nicht abgehakt · ') + 'Bon: ' + x.n}) : null;
+      var scanNote = x ? h('small', {class:'bscan', text: (i.d ? '' : 'nicht abgehakt · ') + 'Bon: ' + (x.raw || x.n)}) : null;
       if (x && !i.d){
         // Unticking a wrongly matched entry keeps it open on the list; the receipt line becomes "neu vom Bon".
         var cb = h('input', {type:'checkbox', id:'bm-' + i.id, checked: true, 'aria-label': nm + ' übernehmen', onchange: function(){ x.m = null; render(); }});
@@ -1808,7 +1821,7 @@
       r.on = keep(h('input', {type:'checkbox', id:'bo-' + key, checked: bv('bo-' + key, x.on), 'aria-label': x.n + ' übernehmen'}));
       r.on.addEventListener('change', function(){ billVals[r.on.id] = r.on.checked; upd(); });
       r.tr = h('span', {class:'trendslot'}); r.last = priceTrend(l, x.n)[0];
-      r.el = h('li', {class:'bextra'}, [h('label', {class:'bn', for: r.on.id}, [r.on, h('span', {text: x.n}), r.tr, h('small', {class:'bscan', text: x.disc ? 'Rabatt vom Bon' : 'neu vom Bon'})]),
+      r.el = h('li', {class:'bextra'}, [h('label', {class:'bn', for: r.on.id}, [r.on, h('span', {text: x.n}), r.tr, h('small', {class:'bscan', text: x.disc ? 'Rabatt vom Bon' : (l.catalog || {})[catKey(x.n)] ? 'gemerkt' + (x.raw && x.raw !== x.n ? ' · Bon: ' + x.raw : '') : 'neu vom Bon'})]),
         h('div', {class:'brow'}, [r.q, r.p, r.who])]);
       return r;
     }));

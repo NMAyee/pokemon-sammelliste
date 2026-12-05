@@ -35,6 +35,11 @@
 - [x] Abrechnen: falsch zugeordnete, nicht abgehakte Einträge per Häkchen lösen (bleiben offen, Bon-Zeile wird „neu vom Bon“) (v79)
   - [ ] am Handy testen
 
+- [x] Rechnung: Bon-Artikel übernehmen den Namen gemerkter Artikel, Originaltext als „Bon: …“ (v80)
+- [x] Zuhause sortieren: Leer zuerst, Name, Menge, zuletzt / am häufigsten gekauft (v80)
+  - [ ] am Handy testen
+- [ ] Offen: Menge zuhause beim Einkauf automatisch erhöhen? (Abhaken + Abrechnen dürfen nicht doppelt zählen)
+
 ## Done
 
 - 2026-12-04 Wiederkehrende To-dos (z. B. jeden Dienstag) (v39)

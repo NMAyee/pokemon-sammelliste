@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 80;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 81;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1533,9 +1533,16 @@
     var stRank = function(a, b){ var sa = cat[a].st || '', sb = cat[b].st || '', r = {out: 0, low: 1, '': 2};
       return hs === 'name' ? byName(a, b) : hs === 'hm' ? hmOf(a) - hmOf(b) || byName(a, b) : hs === 'new' ? (cat[b].t || 0) - (cat[a].t || 0) || byName(a, b)
         : hs === 'often' ? (cat[b].c || 0) - (cat[a].c || 0) || byName(a, b) : r[sa] - r[sb] || byName(a, b); };
-    top.push(h('label', {class:'homesort'}, [document.createTextNode('Sortieren: '), h('select', {'aria-label':'Zuhause sortieren', onchange: function(e){ lsSet(KEY + ':homesort', e.target.value); render(); }},
-      [['st', 'Leer zuerst'], ['name', 'Name A–Z'], ['hm', 'Menge (wenig zuerst)'], ['new', 'Zuletzt gekauft'], ['often', 'Am häufigsten gekauft']].map(function(o){
-        return h('option', {value: o[0], text: o[1], selected: hs === o[0]}); }))]));
+    // Filter per phone: stock state or "on the list", plus one category ('~' = without category).
+    var hf = lsGet(KEY + ':homef') || 'all', hc = lsGet(KEY + ':homecat') || '';
+    var fm = function(k){ var c = cat[k]; return hf === 'out' ? c.st === 'out' : hf === 'low' ? c.st === 'low' : hf === 'ok' ? !c.st : hf === 'list' ? !!openItem(l, c.n) : true; };
+    var pill = function(label, key, val, opts){ return h('select', {class:'condsel', 'aria-label': label, onchange: function(e){ lsSet(KEY + key, e.target.value); render(); }},
+      opts.map(function(o){ return h('option', {value: o[0], text: o[1], selected: val === o[0]}); })); };
+    top.unshift(h('div', {class:'chips homechips', role:'group', 'aria-label':'Filter'},
+      [['all', 'Alle'], ['out', 'Leer'], ['low', 'Wenig'], ['ok', 'Da'], ['list', 'Auf der Liste']].map(function(o){
+        return h('button', {class:'chip', type:'button', 'aria-pressed': String(hf === o[0]), text: o[1], onclick: function(){ lsSet(KEY + ':homef', o[0]); render(); }});
+      }).concat([pill('Nach Kategorie filtern', ':homecat', hc, [['', 'Alle Kategorien']].concat(cats.map(function(x){ return [x, x]; }), [['~', 'Ohne Kategorie']])),
+        pill('Sortieren', ':homesort', hs, [['st', '↕ Leer zuerst'], ['name', '↕ Name A–Z'], ['hm', '↕ Menge, wenig zuerst'], ['new', '↕ Zuletzt gekauft'], ['often', '↕ Am häufigsten gekauft']])])));
     if (RECAPTCHA_KEY && keys.length > 1) top.push(h('button', {type:'button', class:'ghost catai', text:'Sorten von der KI zusammenfassen', onclick: function(e){
       e.target.disabled = true; e.target.textContent = 'KI fasst zusammen …';
       autoProd(l).then(function(n){ toast(n ? n + ' Artikel verknüpft' : 'Nichts zum Zusammenfassen gefunden'); render(); }, function(err){ toast('Nicht zusammengefasst (' + aiErr(err) + ')'); render(); });
@@ -1553,12 +1560,12 @@
           onGen ? h('span', {class:'onlist', text:'egal welche: auf der Liste'}) : h('button', {type:'button', class:'tolist', text:'+ egal welche', onclick: function(){ addGeneric(l, p.n); }})]),
         low !== null ? h('div', {class:'pcompare'}, cs.filter(function(c){ return typeof c.p === 'number'; }).sort(function(a, b){ return a.p - b.p; }).map(function(c){
           return h('span', {class: c.p === low ? 'best' : ''}, [document.createTextNode(c.n + ' '), h('b', {text: euro(c.p)})]); })) : null
-      ].concat(vs.map(function(k){ return homeRow(k, true); })));
+      ].concat(vs.filter(fm).map(function(k){ return homeRow(k, true); })));
     };
-    var sections = cats.concat(['']).map(function(cn){
-      var inCat = function(k){ var hc = homeOf(k); return cn ? hc === cn : cats.indexOf(hc) < 0; };
-      var single = keys.filter(function(k){ return inCat(k) && !(cat[k].pr && prods[cat[k].pr.toLowerCase()]); }).sort(stRank);
-      var blocks = Object.keys(prods).filter(function(x){ return inCat(prods[x].keys[0]); }).map(function(x){ return prods[x]; })
+    var sections = cats.concat(['']).filter(function(cn){ return !hc || (hc === '~' ? !cn : cn === hc); }).map(function(cn){
+      var inCat = function(k){ var hk = homeOf(k); return cn ? hk === cn : cats.indexOf(hk) < 0; };
+      var single = keys.filter(function(k){ return inCat(k) && fm(k) && !(cat[k].pr && prods[cat[k].pr.toLowerCase()]); }).sort(stRank);
+      var blocks = Object.keys(prods).filter(function(x){ return inCat(prods[x].keys[0]) && prods[x].keys.some(fm); }).map(function(x){ return prods[x]; })
         .sort(function(a, b){ return stRank(a.keys.slice().sort(stRank)[0], b.keys.slice().sort(stRank)[0]); });
       if (!single.length && !blocks.length) return null;
       var knapp = single.concat([].concat.apply([], blocks.map(function(p){ return p.keys; }))).filter(function(k){ return cat[k].st; }).length;
@@ -1603,6 +1610,7 @@
       e.preventDefault(); var t = nc.value.trim(); if (!t || catList(l).indexOf(t) >= 0) return;
       l.cats = (l.cats || []).concat([t]); push(l, {cats: l.cats}); changed('Kategorie „' + t + '“ angelegt');
     }}, [nc, h('button', {type:'submit', text:'Kategorie anlegen'})]);
+    if (!sections.some(Boolean)) sections = [h('p', {class:'hint', text:'Nichts passt zu diesem Filter.'})];
     return top.concat([h('datalist', {id:'prod-names'}, prodNames.map(function(n){ return h('option', {value: n}); }))], sections, [add]);
   }
   // ---------- Barcode: live camera + BarcodeDetector, name from Open Food Facts, then the prefilled + sheet

@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 86;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 87;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -866,7 +866,13 @@
   function inviteView(id){
     if (!invite || invite.id !== id) return null;
     var text = 'Mein Code für die Nika-Liste: ' + fmtCode(invite.code) + ' (App öffnen → oben auf den Listennamen → „Code oder Link“, 24 Stunden gültig)';
-    return h('div', {class:'invite'}, [h('b', {class:'invcode', text: fmtCode(invite.code)}),
+    var qr = h('div', {class:'qr', 'aria-label':'QR-Code ' + fmtCode(invite.code)}), inv = invite;
+    if (inv.svg) qr.innerHTML = inv.svg;
+    else loadQr().then(function(make){
+      var q = make(0, 'M'); q.addData(location.origin + location.pathname + '#code-' + inv.code); q.make();
+      inv.svg = q.createSvgTag({cellSize: 4, margin: 2, scalable: true}); if (invite === inv) render();
+    }, function(){});
+    return h('div', {class:'invite'}, [qr, h('b', {class:'invcode', text: fmtCode(invite.code)}),
       h('p', {class:'hint', text:'24 Stunden gültig. Die andere Person öffnet die App, tippt oben auf den Listennamen und gibt den Code unter „Code oder Link“ ein.'}),
       h('div', {class:'row'}, [
         h('button', {type:'button', class:'ghost', text:'Kopieren', onclick: function(){
@@ -876,7 +882,21 @@
   }
   function joinForm(){
     var inp = h('input', {id:'code-in', placeholder:'Code oder Link', 'aria-label':'Code oder Link', autocomplete:'off', autocapitalize:'characters'});
-    return h('form', {class:'row', onsubmit: function(e){ e.preventDefault(); joinInput(inp.value); }}, [inp, h('button', {type:'submit', text:'Verbinden'})]);
+    var form = h('form', {class:'row', onsubmit: function(e){ e.preventDefault(); joinInput(inp.value); }}, [inp, h('button', {type:'submit', text:'Verbinden'})]);
+    return BD && navigator.mediaDevices ? h('div', {class:'codejoin'}, [form,
+      h('button', {type:'button', class:'ghost', text:'QR-Code scannen', onclick: function(){ showLists = false; openScanner(true); }})]) : form;
+  }
+  // QR codes are drawn with qrcode-generator (lib/, loaded on first use, like PDF.js)
+  var qrLib = null;
+  function loadQr(){
+    if (!qrLib) qrLib = new Promise(function(res, rej){
+      var sc = document.createElement('script');
+      sc.src = 'lib/qrcode.min.js';
+      sc.onload = function(){ res(window.qrcode); };
+      sc.onerror = function(){ qrLib = null; rej(new Error('QR-Code nicht geladen')); };
+      document.head.appendChild(sc);
+    });
+    return qrLib;
   }
   // A list shows up for the connected person unless l.priv; local-only lists get shared first.
   function setSpaceShare(l, on){
@@ -1717,20 +1737,21 @@
     if (scanner) clearInterval(scanner.timer);
     scanner = null;
   }
-  function openScanner(){
-    adding = null; scanner = {msg: 'Kamera wird gestartet …'}; render();
+  // join = true: reads an invite QR code instead of a product barcode
+  function openScanner(join){
+    adding = null; scanner = {msg: 'Kamera wird gestartet …', join: join === true}; render();
     var det;
-    try { det = new BD({formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128']}); } catch(e){ scanner.msg = 'Barcode-Erkennung nicht verfügbar.'; return render(); }
+    try { det = new BD({formats: scanner.join ? ['qr_code'] : ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128']}); } catch(e){ scanner.msg = 'Barcode-Erkennung nicht verfügbar.'; return render(); }
     navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}, audio: false}).then(function(stream){
       if (!scanner){ stream.getTracks().forEach(function(t){ t.stop(); }); return; }
-      scanner.stream = stream; scanner.msg = 'Barcode in den Rahmen halten …'; render();
+      scanner.stream = stream; scanner.msg = (scanner.join ? 'QR-Code' : 'Barcode') + ' in den Rahmen halten …'; render();
       var v = $('scan-video'); if (v){ v.srcObject = stream; v.play().catch(function(){}); }
       scanner.timer = setInterval(function(){
         var vid = $('scan-video'); if (!vid || vid.readyState < 2 || scanner.busy) return;
         scanner.busy = true;
         det.detect(vid).then(function(codes){
           scanner.busy = false;
-          if (codes.length && scanner){ var code = codes[0].rawValue; try { navigator.vibrate && navigator.vibrate(30); } catch(e){} stopScanner(); lookupCode(code); }
+          if (codes.length && scanner){ var code = codes[0].rawValue, join = scanner.join; try { navigator.vibrate && navigator.vibrate(30); } catch(e){} stopScanner(); if (join) joinInput(code); else lookupCode(code); }
         }, function(){ scanner.busy = false; });
       }, 300);
     }).catch(function(e){ if (scanner){ scanner.msg = e && e.name === 'NotAllowedError' ? 'Kamera nicht erlaubt – in den App-Einstellungen freigeben.' : 'Kamera nicht verfügbar.'; render(); } });
@@ -1760,8 +1781,8 @@
   function scannerSheet(){
     var close = function(){ stopScanner(); render(); };
     return h('div', null, [h('div', {class:'backdrop', onclick: close}),
-      h('div', {class:'addsheet scansheet', role:'dialog', 'aria-label':'Barcode scannen'}, [
-        h('div', {class:'sheethead'}, [h('h3', {text:'Barcode scannen'}), h('button', {type:'button', class:'ghost', text:'Schließen', onclick: close})]),
+      h('div', {class:'addsheet scansheet', role:'dialog', 'aria-label': scanner.join ? 'QR-Code scannen' : 'Barcode scannen'}, [
+        h('div', {class:'sheethead'}, [h('h3', {text: scanner.join ? 'QR-Code scannen' : 'Barcode scannen'}), h('button', {type:'button', class:'ghost', text:'Schließen', onclick: close})]),
         h('div', {class:'scanframe'}, [h('video', {id:'scan-video', playsinline: true, muted: true, autoplay: true})]),
         h('p', {class:'hint', text: scanner.msg})])]);
   }

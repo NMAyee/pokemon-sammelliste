@@ -21,7 +21,8 @@
 - [x] Verbinden neu: Person einladen per Code (24 h), Code/Link-Feld, Listen pro Person auswählen, Verbindung im Konto (v86)
   - [ ] Firestore-Regeln (codes) aus dem README veröffentlichen
   - [ ] am Handy testen (beide Handys + PC)
-- [ ] QR-Code für die Einladung (Bibliothek in lib/ nötig, Download wurde blockiert)
+- [x] QR-Code für die Einladung anzeigen und in der App scannen (v87)
+  - [ ] am Handy testen
 
 ## Ideen 2 (Brainstorming 2026-12-04)
 - [x] Paket D: Aktivitätsverlauf in geteilten Listen + Hinweis beim Öffnen (v71)

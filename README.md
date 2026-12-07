@@ -14,6 +14,7 @@ Die erste Version war ein claude.ai-Artifact (https://claude.ai/artifact/KmxoqHS
 | `app.js` | Logik; neue Installationen starten mit einer leeren „Meine Liste“ (wird beim ersten Beitreten entfernt, solange sie leer ist) |
 | `manifest.webmanifest`, `nika-*.png` | Installation als App (Name, Symbol, Vollbild) |
 | `lib/pdf.min.js`, `lib/pdf.worker.min.js` | PDF.js 3.11.174 (Mozilla, Apache-2.0) für die PDF-Anzeige, wird erst beim ersten PDF geladen |
+| `lib/qrcode.min.js` | qrcode-generator 1.4.4 (Kazuhiko Arase, MIT, von cdnjs) für den QR-Code der Einladung, wird erst beim ersten Code geladen |
 | `sw.js` | Offline-Cache. **Bei jeder Änderung `VERSION` hochzählen**, sonst bekommt das Handy die neue Version nicht |
 
 ## Am Android-Handy installieren

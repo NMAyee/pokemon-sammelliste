@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 85;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 86;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -129,7 +129,7 @@
   var fb = null, fbLoading = null, subs = {}, syncInfo = {}, queue = [];
   // Connected phones share a space doc lists/<spaceId> = {kind: 'space', lists: {<sid>: {t}}}; every list in it
   // shows up on all connected phones. data.hidden = sids removed here, so the space does not bring them back.
-  var spaceSub = null, spaceInfo = '';
+  var spaceSub = null, spaceInfo = '', spaceWho = {};
   // Members: lists/<sid>.members.<uid> = {name, seen}; data.nick = this phone's nickname, data.uid = its anonymous id.
   var memberDone = {};
   function myUid(){ return (fb && fb.uid) || data.uid || ''; }
@@ -164,7 +164,6 @@
     return s;
   }
   function shareLink(sid){ return location.origin + location.pathname + '#join-' + sid; }
-  function spaceLink(id){ return location.origin + location.pathname + '#space-' + id; }
   function hide(sid){ data.hidden = (data.hidden || []).concat([sid]); }
   function itemDoc(i){ return {g: i.g, n: i.n, note: i.note || '', p: typeof i.p === 'number' ? i.p : null, d: !!i.d, o: i.o || 0, a: i.a || '', q: qty(i), due: i.due || '', dueT: i.dueT || '', zs: i.zs || '', sel: i.sel || '', rep: i.rep || '', nx: i.nx || '', m: typeof i.m === 'number' ? i.m : null, u: i.u || '', sh: i.sh || '', wish: !!i.wish, later: !!i.later, gen: !!i.gen, pri: i.pri || 0, rot: (i.rot || []).slice(0, 8), vr: i.vr || '', bid: i.bid || '', ph: i.ph ? attDoc(i.ph) : null, sub: (i.sub || []).map(function(x){ return {t: x.t, d: !!x.d}; })}; }
   function dueText(s, tm){
@@ -697,6 +696,8 @@
       return requestRender();
     }
     var ls = snap.data().lists || {}, hidden = data.hidden || [], added = 0, p = {}, own = 0;
+    spaceWho = snap.data().who || {};
+    if (fb && spaceWho[fb.uid] !== (data.nick || '')){ p['who.' + fb.uid] = data.nick || ''; own++; }
     Object.keys(ls).forEach(function(sid){
       if (byShared(sid) || hidden.indexOf(sid) >= 0 || !/^[a-z0-9]{20,40}$/.test(sid)) return;
       data.lists.push({id: uid('l'), t: (ls[sid] && ls[sid].t) || 'Geteilte Liste', groups: [], items: [], shared: sid, joining: true});
@@ -713,9 +714,10 @@
     status = 'Wird verbunden …'; render();
     initFirebase().then(function(){
       var id = randomId(24), ls = {};
+      var who = {}; who[fb.uid] = data.nick || '';
       data.lists.forEach(function(l){ if (l.shared && !l.priv) ls[l.shared] = {t: l.t}; });
-      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', id), {kind: 'space', lists: ls, created: fb.fs.serverTimestamp()})
-        .then(function(){ data.space = id; changed('Verbunden – jetzt den Link ans andere Handy senden'); });
+      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', id), {kind: 'space', lists: ls, who: who, created: fb.fs.serverTimestamp()})
+        .then(function(){ data.space = id; changed(); return makeInvite('space', id); });
     }).catch(function(e){ status = 'Verbinden fehlgeschlagen' + (e && e.code ? ' (' + e.code + ')' : '') + ' – bist du online?'; render(); });
   }
 
@@ -802,23 +804,90 @@
   }
 
   function joinFromHash(){
-    var sp = /^#space-([a-z0-9]{20,40})$/.exec(location.hash);
-    if (sp){
-      try { history.replaceState(null, '', location.pathname); } catch(e){}
-      data.space = sp[1]; showLists = true; mode = '';
-      return changed('Wird verbunden …');
-    }
-    var m = /^#join-([a-z0-9]{20,40})$/.exec(location.hash);
+    var m = /^#(space|join|code)-([A-Za-z0-9]{8,40})$/.exec(location.hash);
     if (!m) return;
     try { history.replaceState(null, '', location.pathname); } catch(e){}
+    if (m[1] === 'code') return joinInput(m[2]);
+    joinRef(m[1], m[2]);
+  }
+  function joinRef(kind, id, from){
+    if (!/^[a-z0-9]{20,40}$/.test(id)) return;
+    if (kind === 'space'){
+      data.space = id; showLists = true; mode = '';
+      return changed(from ? 'Mit ' + from + ' verbunden' : 'Wird verbunden …');
+    }
     data.lists = data.lists.filter(function(x){ return !untouched(x); });
-    var l = byShared(m[1]);
+    var l = byShared(id);
     if (!l){
-      l = {id: uid('l'), t: 'Geteilte Liste wird geladen …', groups: [], items: [], shared: m[1], joining: true};
+      l = {id: uid('l'), t: 'Geteilte Liste wird geladen …', groups: [], items: [], shared: id, joining: true};
       data.lists.push(l);
     }
     data.current = l.id; showLists = false; mode = '';
-    changed();
+    changed(from ? 'Liste von ' + from + ' wird geladen …' : '');
+  }
+
+  // Invite codes instead of links (links often open the browser, not the installed app):
+  // codes/<CODE> = {kind: 'space' | 'list', id, t, from, exp}; the rules allow get until exp, never list or update.
+  var CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', invite = null;
+  function newCode(){
+    var a = new Uint32Array(8); crypto.getRandomValues(a);
+    return Array.prototype.map.call(a, function(n){ return CODE_ABC[n % CODE_ABC.length]; }).join('');
+  }
+  function fmtCode(c){ return c.slice(0, 4) + '-' + c.slice(4); }
+  function makeInvite(kind, id, t, tries){
+    status = 'Code wird erstellt …'; render();
+    return initFirebase().then(function(){
+      var c = newCode();
+      return fb.fs.setDoc(fb.fs.doc(fb.db, 'codes', c), {kind: kind, id: id, t: t || '', from: data.nick || '', exp: fb.fs.Timestamp.fromMillis(Date.now() + 864e5)})
+        .then(function(){ invite = {code: c, id: id}; status = ''; render(); }, function(e){
+          // an existing code cannot be overwritten (rules), so a clash shows up as permission-denied
+          if (e.code === 'permission-denied' && (tries || 0) < 2) return makeInvite(kind, id, t, (tries || 0) + 1);
+          throw e;
+        });
+    }).catch(function(e){ status = 'Code nicht erstellt (' + (e && e.code || 'Fehler') + ') – bist du online?'; render(); });
+  }
+  function joinInput(v){
+    v = (v || '').trim();
+    var link = /#(space|join)-([a-z0-9]{20,40})/.exec(v);
+    if (link) return joinRef(link[1], link[2]);
+    // also takes the whole shared message: "Mein Code …: K7QM-4XPA (…)"
+    var c = /#code-([A-Za-z0-9]{8})/.exec(v) || /\b([A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4})\b/.exec(v), code = (c ? c[1] : v).replace(/[\s-]/g, '').toUpperCase();
+    if (!/^[A-Z0-9]{8}$/.test(code)){ status = 'Das ist kein gültiger Code oder Link.'; return render(); }
+    status = 'Code wird geprüft …'; render();
+    initFirebase().then(function(){ return fb.fs.getDoc(fb.fs.doc(fb.db, 'codes', code)); }).then(function(snap){
+      var d = snap.exists() && snap.data();
+      if (!d) throw {code: 'not-found'};
+      joinRef(d.kind === 'space' ? 'space' : 'join', d.id, d.from);
+    }).catch(function(e){
+      status = e && (e.code === 'permission-denied' || e.code === 'not-found') ? 'Code unbekannt oder abgelaufen' : 'Code nicht geprüft – bist du online?';
+      render();
+    });
+  }
+  function inviteView(id){
+    if (!invite || invite.id !== id) return null;
+    var text = 'Mein Code für die Nika-Liste: ' + fmtCode(invite.code) + ' (App öffnen → oben auf den Listennamen → „Code oder Link“, 24 Stunden gültig)';
+    return h('div', {class:'invite'}, [h('b', {class:'invcode', text: fmtCode(invite.code)}),
+      h('p', {class:'hint', text:'24 Stunden gültig. Die andere Person öffnet die App, tippt oben auf den Listennamen und gibt den Code unter „Code oder Link“ ein.'}),
+      h('div', {class:'row'}, [
+        h('button', {type:'button', class:'ghost', text:'Kopieren', onclick: function(){
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function(){ status = 'Code kopiert'; render(); });
+        }}),
+        navigator.share ? h('button', {type:'button', text:'Senden', onclick: function(){ navigator.share({text: text}).catch(function(){}); }}) : null])]);
+  }
+  function joinForm(){
+    var inp = h('input', {id:'code-in', placeholder:'Code oder Link', 'aria-label':'Code oder Link', autocomplete:'off', autocapitalize:'characters'});
+    return h('form', {class:'row', onsubmit: function(e){ e.preventDefault(); joinInput(inp.value); }}, [inp, h('button', {type:'submit', text:'Verbinden'})]);
+  }
+  // A list shows up for the connected person unless l.priv; local-only lists get shared first.
+  function setSpaceShare(l, on){
+    if (on && !l.shared) return shareList(l);
+    var p = {}; p['lists.' + l.shared] = on ? {t: l.t} : DEL; spacePush(p);
+    if (on) delete l.priv; else l.priv = true;
+    changed(on ? '„' + l.t + '“ wird mit ' + whoText() + ' geteilt' : '„' + l.t + '“ nicht mehr geteilt – bei ' + whoText() + ' bleibt sie, bis sie dort gelöscht wird');
+  }
+  function whoText(){
+    var me = myUid(), n = Object.keys(spaceWho).filter(function(k){ return k !== me && spaceWho[k] && spaceWho[k] !== (data.nick || ''); }).map(function(k){ return spaceWho[k]; });
+    return n.length ? n.join(', ') : 'der verbundenen Person';
   }
 
   // Snapshots can arrive while someone types; re-render after the field loses focus instead.
@@ -2279,7 +2348,7 @@
       var x = {}; ['bycat', 'sf', 'cf'].forEach(function(f){ var v = lsGet(KEY + ':' + f + ':' + l.id); if (v) x[f] = v; });
       if (Object.keys(x).length) per[l.shared] = x;
     });
-    return {prefs: {nick: data.nick || '', look: parse(lsGet(KEY + ':look')) || {}, theme: lsGet(KEY + ':theme') || '', templates: data.templates || [],
+    return {prefs: {space: data.space || '', nick: data.nick || '', look: parse(lsGet(KEY + ':look')) || {}, theme: lsGet(KEY + ':theme') || '', templates: data.templates || [],
       filter: lsGet(KEY + ':filter') || 'all', per: per}, lists: lists};
   }
   function pushPrefs(){
@@ -2317,6 +2386,7 @@
     if (newer){
       data.prefsT = pr.t;
       if (pr.nick) data.nick = pr.nick;
+      if (typeof pr.space === 'string' && pr.space !== (data.space || '')){ if (pr.space) data.space = pr.space; else delete data.space; spaceInfo = ''; spaceWho = {}; }
       data.templates = pr.templates || [];
       try {
         localStorage.setItem(KEY + ':look', JSON.stringify(pr.look || {}));
@@ -2377,14 +2447,21 @@
       confirmBtn('signout', 'Abmelden', 'Wirklich abmelden?', 'ghost', signOutNow)]);
   }
   function spaceBox(){
+    var joinPart = [h('p', {class:'hint', text:'Code oder Link bekommen? Hier eingeben oder einfügen:'}), joinForm()];
     if (!data.space) return h('div', {class:'spacebox'}, [
-      h('p', {class:'hint', text:'Mit einem anderen Handy verbinden: Jede geteilte Liste erscheint dann automatisch auf beiden Handys.'}),
-      h('button', {type:'button', class:'ghost', text:'Handy verbinden', onclick: connectSpace})]);
+      h('p', {class:'hint', text:'Mit einer anderen Person verbinden: Die Listen, die du auswählst, habt ihr dann beide.' + (data.account ? ' Die Verbindung gilt auf allen Geräten deines Kontos.' : '')}),
+      h('button', {type:'button', class:'ghost', text:'Person einladen', onclick: connectSpace})].concat(joinPart));
+    var mine = data.lists.filter(function(l){ return !l.archived && !untouched(l); });
     return h('div', {class:'spacebox'}, [
-      h('p', {class:'hint', text: (spaceInfo || (fb ? 'Verbunden' : 'Verbindet …')) + ' – geteilte Listen erscheinen auf allen verbundenen Handys. Dieser Link verbindet ein weiteres Handy:'})]
-      .concat(linkTools(spaceLink(data.space), 'space-link', 'Nika-Liste verbinden', 'Verbinde dein Handy mit meiner Nika-Liste:'))
-      .concat([confirmBtn('space', 'Verbindung trennen', 'Wirklich trennen?', 'ghost', function(){
-        delete data.space; spaceInfo = ''; changed('Verbindung getrennt – geteilte Listen bleiben erhalten');
+      h('p', {class:'hint', text: (spaceInfo || (fb ? 'Verbunden' : 'Verbindet …')) + (spaceInfo ? ' mit ' + whoText() : '') + '. Diese Listen habt ihr beide:'}),
+      h('ul', {class:'spacelists'}, mine.map(function(l){
+        var cb = h('input', {type:'checkbox', id:'sp-' + l.id, checked: !!l.shared && !l.priv, onchange: function(){ setSpaceShare(l, cb.checked); }});
+        return h('li', null, [h('label', {for: cb.id}, [cb, h('span', {text: l.t})])]);
+      })),
+      h('button', {type:'button', class:'ghost', text:'Code für eine weitere Person', onclick: function(){ makeInvite('space', data.space); }}),
+      inviteView(data.space)].concat(joinPart).concat([
+      confirmBtn('space', 'Verbindung trennen', 'Wirklich trennen?', 'ghost', function(){
+        delete data.space; spaceInfo = ''; spaceWho = {}; invite = null; changed('Verbindung getrennt – geteilte Listen bleiben erhalten');
       })]));
   }
 
@@ -2621,15 +2698,12 @@
   function shareBox(l){
     if (!l.shared) return h('button', {type:'button', class:'ghost', text:'Liste teilen', onclick: function(){ shareList(l); }});
     return h('div', {class:'sharebox'}, [
-      h('p', {class:'hint', text: data.space && !l.priv ? 'Geteilt – erscheint automatisch auf den verbundenen Handys. Mit diesem Link kann zusätzlich jemand nur diese Liste öffnen:'
-        : data.space ? 'Nur in deinem Konto, nicht auf den verbundenen Handys. Mit diesem Link kann jemand diese Liste öffnen:'
+      h('p', {class:'hint', text: data.space && !l.priv ? 'Geteilt mit ' + whoText() + '. Mit Code oder Link kann zusätzlich jemand nur diese Liste öffnen:'
+        : data.space ? 'Nur bei dir, nicht bei ' + whoText() + '. Mit Code oder Link kann jemand nur diese Liste öffnen:'
         : 'Geteilt: Wer diesen Link in der App öffnet, sieht und bearbeitet die Liste mit. Gib ihn nur an Leute weiter, die mitmachen sollen.'})]
       .concat([memberList(l)])
-      .concat(data.space ? [h('button', {type:'button', class:'ghost', text: l.priv ? 'Auf verbundenen Handys zeigen' : 'Nicht mehr auf verbundenen Handys zeigen', onclick: function(){
-        var p = {}; p['lists.' + l.shared] = l.priv ? {t: l.t} : DEL; spacePush(p);
-        if (l.priv) delete l.priv; else l.priv = true;
-        changed(l.priv ? 'Nicht mehr auf den verbundenen Handys – dort bleibt sie, bis sie gelöscht wird' : 'Erscheint auf den verbundenen Handys');
-      }})] : [])
+      .concat(data.space ? [h('button', {type:'button', class:'ghost', text: l.priv ? 'Mit ' + whoText() + ' teilen' : 'Nicht mehr mit ' + whoText() + ' teilen', onclick: function(){ setSpaceShare(l, !!l.priv); }})] : [])
+      .concat([h('button', {type:'button', class:'ghost', text:'Code für diese Liste', onclick: function(){ makeInvite('list', l.shared, l.t); }}), inviteView(l.shared)])
       .concat(linkTools(shareLink(l.shared), 'share-link', l.t, 'Liste „' + l.t + '“ in der Nika-Liste:'))
       .concat([confirmBtn('unshare', 'Teilen beenden', 'Ab jetzt nur noch auf diesem Handy?', 'ghost', function(){
         var p = {}; p['lists.' + l.shared] = DEL; spacePush(p); hide(l.shared);

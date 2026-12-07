@@ -58,9 +58,9 @@ Link in **Chrome** öffnen → Menü (⋮) → **App installieren** (oder „Zum
 - Sync-Verbesserungen (v73): `remember` schreibt bei vorhandenen gemerkten Artikeln nur geänderte Felder, den Zähler als `increment` (`inc()` im Patch) – Vorrat/Kategorie/Produkt vom anderen Handy bleiben erhalten. Sync-Zeile: „Offline · n Änderungen warten · zuletzt hh:mm“, „sendet n Änderungen …“ (`pending` pro Liste, `lastSync`). Fehlgeschlagene Anhang-Uploads stehen in `data.pendUp` und werden beim Start, beim Zurückkommen in die App und bei „online“ erneut gesendet (`retryUploads`).
 - Konto (v74): Google-Anmeldung per `linkWithPopup` (die anonyme ID bleibt, Mitgliedschaften bleiben); ist das Google-Konto schon mit einem anderen Gerät verknüpft, wird mit dessen Konto angemeldet. Dokument `users/<uid>` = {lists: {sid: {t, arch}}, prefs: {t, nick, look, theme, templates, filter, per: {sid: {bycat, sf, cf}}}}. Angemeldet werden alle Listen in der Cloud gehalten (lokale werden beim Anmelden und beim Anlegen geteilt), Löschen entfernt sie aus `users`. Prefs werden erst nach dem ersten Lesen gesendet (`userReady`), die neuere Fassung (`prefs.t`) gewinnt. Einrichtung: Google-Anbieter in Firebase Auth, autorisierte Domain `nmayee.github.io`, Firestore-Regel für `users/{uid}`, API-Schlüssel zusätzlich für `https://nika-c3127.firebaseapp.com/*`.
 
-## Firestore-Regeln (Stand 2026-12-07, v85)
+## Firestore-Regeln (Stand 2026-12-07, v86)
 
-`owner` = Admin (legt an oder setzt sich bei alten Listen einmalig), nur der Admin darf `del` setzen; gelöschte Listen sind gesperrt.
+`owner` = Admin (legt an oder setzt sich bei alten Listen einmalig), nur der Admin darf `del` setzen; gelöschte Listen sind gesperrt. `codes/<CODE>` = Einladungscodes (24 h lesbar, nie auflistbar oder änderbar).
 
 ```
 rules_version = '2';
@@ -80,6 +80,14 @@ service cloud.firestore {
     }
     match /users/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    match /codes/{code} {
+      allow get: if request.auth != null && resource.data.exp > request.time;
+      allow create: if request.auth != null && code.size() == 8
+        && request.resource.data.kind in ['space', 'list']
+        && request.resource.data.exp is timestamp
+        && request.resource.data.exp <= request.time + duration.value(25, 'h');
+      allow list, update, delete: if false;
     }
   }
 }

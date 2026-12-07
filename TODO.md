@@ -18,6 +18,10 @@
 - [x] Admin pro Liste (wer sie anlegt, alte Listen: „Mich als Admin festlegen“), „Für alle löschen“ nur für den Admin (v85)
   - [x] Firestore-Regeln aus dem README veröffentlichen
   - [x] am Handy testen
+- [x] Verbinden neu: Person einladen per Code (24 h), Code/Link-Feld, Listen pro Person auswählen, Verbindung im Konto (v86)
+  - [ ] Firestore-Regeln (codes) aus dem README veröffentlichen
+  - [ ] am Handy testen (beide Handys + PC)
+- [ ] QR-Code für die Einladung (Bibliothek in lib/ nötig, Download wurde blockiert)
 
 ## Ideen 2 (Brainstorming 2026-12-04)
 - [x] Paket D: Aktivitätsverlauf in geteilten Listen + Hinweis beim Öffnen (v71)

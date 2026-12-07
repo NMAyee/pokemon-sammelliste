@@ -4,60 +4,56 @@
 
 ## Ideen (Brainstorming 2026-12-04)
 
-- [x] Sync: gemerkte Artikel feldweise (kein Überschreiben von Vorrat/Kategorie), Anhang-Uploads wiederholen, Sync-Status mit Offline/wartend/zuletzt (v73)
-  - [x] am Handy testen
 - [ ] Sync später: Gruppen einzeln speichern (2), alle Listen über verbundene Handys + Cloud-Sicherung (3), Link erneuern (4), alte Belege auslagern (5), Persönliches syncen (7)
 
-- [x] Konto mit Google-Anmeldung: alle Listen, Name, Design, Vorlagen, Archiv, Filter auf allen Geräten (v74)
-  - [x] Firebase: Google-Anbieter, Domain nmayee.github.io, Regel users/{uid}, API-Schlüssel firebaseapp.com
-  - [x] Fix: eigener API-Schlüssel für Anmeldung (firebaseapp.com erlaubt), KI über den alten Schlüssel (v83)
-  - [x] am Handy anmelden (v83)
-  - [x] Fix: Anmelden schickt lokale Listen nicht mehr an verbundene Handys, Schalter „Auf verbundenen Handys zeigen“ (v84)
-    - [ ] am Handy testen, doppelte Liste aufräumen
-  - [ ] am PC anmelden und prüfen
-- [x] Admin pro Liste (wer sie anlegt, alte Listen: „Mich als Admin festlegen“), „Für alle löschen“ nur für den Admin (v85)
-  - [x] Firestore-Regeln aus dem README veröffentlichen
-  - [x] am Handy testen
-- [x] Verbinden neu: Person einladen per Code (24 h), Code/Link-Feld, Listen pro Person auswählen, Verbindung im Konto (v86)
-  - [ ] Firestore-Regeln (codes) aus dem README veröffentlichen
-  - [ ] am Handy testen (beide Handys + PC)
-- [x] QR-Code für die Einladung anzeigen und in der App scannen (v87)
-  - [ ] am Handy testen
+## Konto und Verbinden (2026-12-07)
+- [ ] v84 am Handy testen: Schalter „Mit … teilen“, doppelte Liste am zweiten Handy aufräumen
+- [ ] Google-Anmeldung am PC prüfen (dieselben Listen, Verbindung übernommen)
+- [ ] Verbinden per Code am Handy testen (beide Handys + PC) (v86)
+- [ ] QR-Code scannen testen: Screenshot am PC mit der App scannen oder zweites Handy (v87)
 
 ## Ideen 2 (Brainstorming 2026-12-04)
-- [x] Paket D: Aktivitätsverlauf in geteilten Listen + Hinweis beim Öffnen (v71)
-- [x] Paket D: Vorlagen und Liste duplizieren (v71)
-- [x] Paket D: Listen archivieren statt löschen (v71)
-  - [ ] Paket D am Handy testen
-- [x] Alle Fenster auf Bildschirmbreite: Raster schrumpfen, Felder mit langen Optionen, Datum/Uhrzeit umgebrochen, Filter-Chips umbrechen (v72)
-  - [x] am Handy prüfen (Spieleliste, To-do, Abrechnen, KI-Vorschau)
-
-- [x] Fix: Rechnung über Foto erkennen / Foto-PDF geht ins Abrechnen statt neue Einträge ohne Preis (v75)
-  - [ ] am Handy testen
-
-- [x] Rechnung: Anzahl aus dem Zeilenbetrag korrigiert, Rabatt auf den ganzen Bon als eigene Zeile (v76)
-  - [ ] am Handy testen
-
-- [x] Abrechnen: Speichern gesperrt während die Rechnung gelesen wird, spätes Ergebnis verworfen, jedes Öffnen ohne alte Bon-Daten (v77)
-  - [ ] am Handy testen
-
-- [x] Abrechnen: als neue Gruppe ablegen (Einträge abgehakt mit Preis, Rechnung angeheftet, zugeklappt) (v78)
-  - [ ] am Handy testen
-
-- [x] Abrechnen: falsch zugeordnete, nicht abgehakte Einträge per Häkchen lösen (bleiben offen, Bon-Zeile wird „neu vom Bon“) (v79)
-  - [ ] am Handy testen
-
-- [x] Rechnung: Bon-Artikel übernehmen den Namen gemerkter Artikel, Originaltext als „Bon: …“ (v80)
-- [x] Zuhause sortieren: Leer zuerst, Name, Menge, zuletzt / am häufigsten gekauft (v80)
-  - [ ] am Handy testen
-- [x] Zuhause: Filter-Chips (Leer, Wenig, Da, Auf der Liste), Kategorie-Filter, Sortierung als Chip (v81)
-  - [ ] am Handy testen
-- [x] Zuhause ohne Fortschritt, Belege und Abrechnen-Knopf; Fix „0 von undefined erledigt“ (v82)
-  - [ ] am Handy testen
+- [ ] Paket D am Handy testen: Verlauf, Vorlagen, Archiv (v71)
+- [ ] Rechnung über Foto erkennen / Foto-PDF öffnet Abrechnen – am Handy testen (v75)
+- [ ] Rechnung: Anzahl aus Zeilenbetrag, Rabatt-Zeile – am Handy testen (v76)
+- [ ] Abrechnen: Speichern wartet auf die Rechnung – am Handy testen (v77)
+- [ ] Abrechnen als neue Gruppe mit Rechnung – am Handy testen (v78)
+- [ ] Abrechnen: falsche Bon-Zuordnung per Häkchen lösen – am Handy testen (v79)
+- [ ] Zuhause sortieren und gemerkte Namen beim Rechnungsscan – am Handy testen (v80)
+- [ ] Zuhause: Filter-Chips, Kategorie-Filter – am Handy testen (v81)
+- [ ] Zuhause ohne Fortschritt und Belege – am Handy testen (v82)
 - [ ] Offen: Menge zuhause beim Einkauf automatisch erhöhen? (Abhaken + Abrechnen dürfen nicht doppelt zählen)
 
 ## Done
 
+- 2026-12-07 Firestore-Regel `codes` veröffentlicht (Code + QR-Code wurden erstellt, v87)
+
+- 2026-12-07 Sync: gemerkte Artikel feldweise (kein Überschreiben von Vorrat/Kategorie), Anhang-Uploads wiederholen, Sync-Status mit Offline/wartend/zuletzt (v73)
+- 2026-12-07 am Handy testen
+- 2026-12-07 Konto mit Google-Anmeldung: alle Listen, Name, Design, Vorlagen, Archiv, Filter auf allen Geräten (v74)
+- 2026-12-07 Firebase: Google-Anbieter, Domain nmayee.github.io, Regel users/{uid}, API-Schlüssel firebaseapp.com
+- 2026-12-07 Fix: eigener API-Schlüssel für Anmeldung (firebaseapp.com erlaubt), KI über den alten Schlüssel (v83)
+- 2026-12-07 am Handy anmelden (v83)
+- 2026-12-07 Fix: Anmelden schickt lokale Listen nicht mehr an verbundene Handys, Schalter „Auf verbundenen Handys zeigen“ (v84)
+- 2026-12-07 Admin pro Liste (wer sie anlegt, alte Listen: „Mich als Admin festlegen“), „Für alle löschen“ nur für den Admin (v85)
+- 2026-12-07 Firestore-Regeln aus dem README veröffentlichen
+- 2026-12-07 am Handy testen
+- 2026-12-07 Verbinden neu: Person einladen per Code (24 h), Code/Link-Feld, Listen pro Person auswählen, Verbindung im Konto (v86)
+- 2026-12-07 QR-Code für die Einladung anzeigen und in der App scannen (v87)
+- 2026-12-07 Paket D: Aktivitätsverlauf in geteilten Listen + Hinweis beim Öffnen (v71)
+- 2026-12-07 Paket D: Vorlagen und Liste duplizieren (v71)
+- 2026-12-07 Paket D: Listen archivieren statt löschen (v71)
+- 2026-12-07 Alle Fenster auf Bildschirmbreite: Raster schrumpfen, Felder mit langen Optionen, Datum/Uhrzeit umgebrochen, Filter-Chips umbrechen (v72)
+- 2026-12-07 am Handy prüfen (Spieleliste, To-do, Abrechnen, KI-Vorschau)
+- 2026-12-07 Fix: Rechnung über Foto erkennen / Foto-PDF geht ins Abrechnen statt neue Einträge ohne Preis (v75)
+- 2026-12-07 Rechnung: Anzahl aus dem Zeilenbetrag korrigiert, Rabatt auf den ganzen Bon als eigene Zeile (v76)
+- 2026-12-07 Abrechnen: Speichern gesperrt während die Rechnung gelesen wird, spätes Ergebnis verworfen, jedes Öffnen ohne alte Bon-Daten (v77)
+- 2026-12-07 Abrechnen: als neue Gruppe ablegen (Einträge abgehakt mit Preis, Rechnung angeheftet, zugeklappt) (v78)
+- 2026-12-07 Abrechnen: falsch zugeordnete, nicht abgehakte Einträge per Häkchen lösen (bleiben offen, Bon-Zeile wird „neu vom Bon“) (v79)
+- 2026-12-07 Rechnung: Bon-Artikel übernehmen den Namen gemerkter Artikel, Originaltext als „Bon: …“ (v80)
+- 2026-12-07 Zuhause sortieren: Leer zuerst, Name, Menge, zuletzt / am häufigsten gekauft (v80)
+- 2026-12-07 Zuhause: Filter-Chips (Leer, Wenig, Da, Auf der Liste), Kategorie-Filter, Sortierung als Chip (v81)
+- 2026-12-07 Zuhause ohne Fortschritt, Belege und Abrechnen-Knopf; Fix „0 von undefined erledigt“ (v82)
 - 2026-12-04 Wiederkehrende To-dos (z. B. jeden Dienstag) (v39)
 - 2026-12-04 Einkaufsliste per KI aus Rezept (Text oder Foto) (v43)
 - 2026-12-04 Spracheingabe im +-Fenster (mehrere Einträge per KI) (v43)

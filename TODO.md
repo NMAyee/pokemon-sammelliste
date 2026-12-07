@@ -15,6 +15,9 @@
   - [x] Fix: Anmelden schickt lokale Listen nicht mehr an verbundene Handys, Schalter „Auf verbundenen Handys zeigen“ (v84)
     - [ ] am Handy testen, doppelte Liste aufräumen
   - [ ] am PC anmelden und prüfen
+- [x] Admin pro Liste (wer sie anlegt, alte Listen: „Mich als Admin festlegen“), „Für alle löschen“ nur für den Admin (v85)
+  - [ ] Firestore-Regeln aus dem README veröffentlichen
+  - [ ] am Handy testen
 
 ## Ideen 2 (Brainstorming 2026-12-04)
 - [x] Paket D: Aktivitätsverlauf in geteilten Listen + Hinweis beim Öffnen (v71)

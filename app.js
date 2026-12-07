@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 84;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 85;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -734,6 +734,12 @@
       return requestRender();
     }
     var d = snap.data(), items = d.items || {};
+    if (d.del){
+      dropShared(l);
+      status = '„' + (d.t || l.t) + '“ wurde ' + (d.delBy ? 'von ' + d.delBy + ' ' : '') + 'für alle gelöscht';
+      return requestRender();
+    }
+    l.owner = d.owner || '';
     l.t = d.t || l.t;
     l.groups = Array.isArray(d.groups) ? d.groups : [];
     l.items = Object.keys(items).map(function(k){ var i = items[k]; i.id = k; return i; })
@@ -757,6 +763,23 @@
     requestRender();
   }
 
+  // Removes a shared list here, from the account and from the connected phones (deleted for everyone).
+  function dropShared(l){
+    var sid = l.shared, p = {};
+    data.lists = data.lists.filter(function(x){ return x !== l; });
+    hide(sid); userListDel(sid);
+    if (data.space && !l.priv){ p['lists.' + sid] = DEL; spacePush(p); }
+    cur(); save(); subscribeAll();
+  }
+  // Admin only (rules check owner): the doc is emptied and marked, every member's app then removes the list.
+  function deleteForAll(l){
+    var sid = l.shared, t = l.t, owner = l.owner;
+    dropShared(l); mode = ''; status = '„' + t + '“ für alle gelöscht'; render();
+    initFirebase().then(function(){
+      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: t, owner: owner, del: true, delBy: data.nick || '', delAt: fb.fs.serverTimestamp()});
+    }).catch(function(e){ status = 'Löschen für alle fehlgeschlagen (' + (e && e.code || 'Fehler') + ')'; render(); });
+  }
+
   // priv: the list only goes into the account (login, new list while signed in), not to the connected phones
   function shareList(l, priv){
     status = 'Wird geteilt …'; render();
@@ -768,9 +791,9 @@
     }).then(function(){
       var sid = randomId(24), items = {};
       l.items.forEach(function(i, ix){ if (typeof i.o !== 'number') i.o = ix; items[i.id] = itemDoc(i); });
-      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, log: l.log || {}, bills: l.bills || {}, look: l.look || {}, cats: l.cats || [], settled: l.settled || 0, k: l.k || 'other', remember: !!l.remember, catalog: l.catalog || {}, members: (function(){ var m = {}; m[fb.uid] = memberEntry(); return m; })(), created: fb.fs.serverTimestamp()})
+      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, log: l.log || {}, bills: l.bills || {}, look: l.look || {}, cats: l.cats || [], settled: l.settled || 0, k: l.k || 'other', remember: !!l.remember, catalog: l.catalog || {}, members: (function(){ var m = {}; m[fb.uid] = memberEntry(); return m; })(), owner: fb.uid, created: fb.fs.serverTimestamp()})
         .then(function(){
-          l.shared = sid;
+          l.shared = sid; l.owner = fb.uid;
           if (priv) l.priv = true;
           else { var p = {}; p['lists.' + sid] = {t: l.t}; spacePush(p); }
           changed(data.account ? 'In deinem Konto gespeichert' : data.space ? 'Geteilt – erscheint auch auf den verbundenen Handys' : 'Geteilt – jetzt den Link senden');
@@ -2516,7 +2539,11 @@
         data.lists = data.lists.filter(function(x){ return x !== l; });
         if (l.shared){ hide(l.shared); userListDel(l.shared); }
         mode = ''; changed('Liste gelöscht');
-      })
+      }),
+      l.shared && l.owner && l.owner === myUid() ? confirmBtn('listall', 'Für alle löschen', 'Für alle Mitglieder löschen?', 'danger', function(){ deleteForAll(l); }) : null,
+      l.shared && !l.owner ? h('button', {type:'button', class:'ghost', text:'Mich als Admin festlegen', onclick: function(){
+        l.owner = myUid(); push(l, {owner: l.owner}); changed('Du bist Admin dieser Liste und kannst sie für alle löschen');
+      }}) : null
     ]);
   }
 
@@ -2616,7 +2643,7 @@
     keys.sort(function(a, b){ return (a === me ? -1 : b === me ? 1 : 0); });
     return h('ul', {class:'members', 'aria-label':'Mitglieder'}, keys.map(function(k){
       var name = (m[k] && m[k].name) || 'Ohne Namen', seen = seenText(m[k] && m[k].seen);
-      return h('li', null, [h('b', {text: name + (k === me ? ' (du)' : '')}), seen ? h('span', {text: 'zuletzt ' + seen}) : null]);
+      return h('li', null, [h('b', {text: name + (k === me ? ' (du)' : '') + (k === l.owner ? ' · Admin' : '')}), seen ? h('span', {text: 'zuletzt ' + seen}) : null]);
     }));
   }
 

@@ -57,3 +57,30 @@ Link in **Chrome** öffnen → Menü (⋮) → **App installieren** (oder „Zum
 - Paket D (v71): Verlauf geteilter Listen in `act.<id> = {u, w, x (add|done|undone|del|bill), n, c, t}` (gleichzeitige Aktionen werden pro Art zusammengefasst, 80 Einträge), Hinweis-Leiste mit Neuem von den anderen seit dem letzten „OK“ (`sammelliste:actseen`), Verlauf unter Bearbeiten → Liste. Liste duplizieren und Vorlagen (`data.templates`, pro Handy, im Backup) – Einträge werden offen kopiert, ohne Personen und Fotos. Archivieren pro Handy (`l.archived`), in der Listen-Auswahl unter „Archiv“ wiederherstellbar.
 - Sync-Verbesserungen (v73): `remember` schreibt bei vorhandenen gemerkten Artikeln nur geänderte Felder, den Zähler als `increment` (`inc()` im Patch) – Vorrat/Kategorie/Produkt vom anderen Handy bleiben erhalten. Sync-Zeile: „Offline · n Änderungen warten · zuletzt hh:mm“, „sendet n Änderungen …“ (`pending` pro Liste, `lastSync`). Fehlgeschlagene Anhang-Uploads stehen in `data.pendUp` und werden beim Start, beim Zurückkommen in die App und bei „online“ erneut gesendet (`retryUploads`).
 - Konto (v74): Google-Anmeldung per `linkWithPopup` (die anonyme ID bleibt, Mitgliedschaften bleiben); ist das Google-Konto schon mit einem anderen Gerät verknüpft, wird mit dessen Konto angemeldet. Dokument `users/<uid>` = {lists: {sid: {t, arch}}, prefs: {t, nick, look, theme, templates, filter, per: {sid: {bycat, sf, cf}}}}. Angemeldet werden alle Listen in der Cloud gehalten (lokale werden beim Anmelden und beim Anlegen geteilt), Löschen entfernt sie aus `users`. Prefs werden erst nach dem ersten Lesen gesendet (`userReady`), die neuere Fassung (`prefs.t`) gewinnt. Einrichtung: Google-Anbieter in Firebase Auth, autorisierte Domain `nmayee.github.io`, Firestore-Regel für `users/{uid}`, API-Schlüssel zusätzlich für `https://nika-c3127.firebaseapp.com/*`.
+
+## Firestore-Regeln (Stand 2026-12-07, v85)
+
+`owner` = Admin (legt an oder setzt sich bei alten Listen einmalig), nur der Admin darf `del` setzen; gelöschte Listen sind gesperrt.
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    match /lists/{listId} {
+      allow get: if request.auth != null && listId.size() >= 20;
+      allow create: if request.auth != null && listId.size() >= 20
+        && request.resource.data.get('owner', request.auth.uid) == request.auth.uid
+        && !request.resource.data.get('del', false);
+      allow update: if request.auth != null && listId.size() >= 20
+        && !resource.data.get('del', false)
+        && (request.resource.data.get('owner', null) == resource.data.get('owner', null)
+            || (resource.data.get('owner', null) == null && request.resource.data.get('owner', null) == request.auth.uid))
+        && (!request.resource.data.get('del', false) || resource.data.get('owner', null) == request.auth.uid);
+      allow list, delete: if false;
+    }
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
+```

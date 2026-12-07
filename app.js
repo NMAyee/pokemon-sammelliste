@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 82;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 83;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -118,7 +118,7 @@
   // Shared lists: Firestore doc lists/<sid> = {t, groups, items: {<itemId>: {g,n,note,p,d,o}}}; a list with
   // l.shared = sid mirrors that doc. Anyone with the secret link may edit (rules: get/create/update only).
   var FB_CONFIG = {
-    apiKey: 'AIzaSyA4A8NVEzrqIBQN0WBfYNMKhcpb1_hc0_0',
+    apiKey: 'AIzaSyCRqfc_tIbug2j45mXRHGpC04nZIDnVFHQ',
     authDomain: 'nika-c3127.firebaseapp.com',
     projectId: 'nika-c3127',
     storageBucket: 'nika-c3127.firebasestorage.app',
@@ -1173,6 +1173,8 @@
 
   // Receipt scan: Gemini (Firebase AI Logic, free Gemini Developer API) reads the photo; App Check (reCAPTCHA
   // Enterprise) is mandatory for AI Logic, so the scan stays off until RECAPTCHA_KEY is set.
+  // AI_KEY: the old key, which still has the Gemini API; new keys cannot get it without a service account.
+  var AI_KEY = 'AIzaSyA4A8NVEzrqIBQN0WBfYNMKhcpb1_hc0_0';
   var RECAPTCHA_KEY = '6Le0jT4uAAAAACiO2JcEJy8L7Y4ixw72gW0oL6zp', AI_MODELS = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
   var aiLoading = null, scan = null, billVals = {};
   function aiBase(){
@@ -1181,7 +1183,8 @@
     aiLoading = initFirebase().then(function(){
       return Promise.all([import(FB_SDK + 'firebase-app.js'), import(FB_SDK + 'firebase-app-check.js'), import(FB_SDK + 'firebase-ai.js')]);
     }).then(function(m){
-      var app = m[0].getApp(), ai = m[2];
+      var ai = m[2], app = m[0].getApps().some(function(a){ return a.name === 'ai'; }) ? m[0].getApp('ai')
+        : m[0].initializeApp(Object.assign({}, FB_CONFIG, {apiKey: AI_KEY}), 'ai');
       m[1].initializeAppCheck(app, {provider: new m[1].ReCaptchaEnterpriseProvider(RECAPTCHA_KEY), isTokenAutoRefreshEnabled: true});
       return {ai: ai, S: ai.Schema, inst: ai.getAI(app, {backend: new ai.GoogleAIBackend()})};
     });

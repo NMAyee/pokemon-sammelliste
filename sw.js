@@ -1,6 +1,6 @@
 // Offline cache: app files cache-first (bump VERSION on every release); fonts, Firebase SDK and lib/ (PDF.js) cached on first use.
 // Firestore / auth traffic is not touched.
-var VERSION = 'v82';
+var VERSION = 'v83';
 var FILES = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'nika-192.png', 'nika-512.png'];
 var DUE = 'nika-due';   // due to-dos mirrored by app.js + already notified ones
 var RUNTIME = /^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|www\.gstatic\.com\/firebasejs\/)/;

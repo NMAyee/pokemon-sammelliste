@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 106;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 107;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1574,7 +1574,7 @@
     }
     return {have: true, enough: enough, txt: 'zuhause: ' + da.map(function(v){
       var k = homeCnt(v), z = homeSize(v);
-      return (vs.length > 1 || v.n.toLowerCase() !== n.trim().toLowerCase() ? v.n + ' ' : '') + (k !== null ? k + ' Stk.' + (z ? ' à ' + sizeText(z) : '') : v.st === 'low' ? 'wenig' : 'da');
+      return (vs.length > 1 || v.n.toLowerCase() !== n.trim().toLowerCase() ? v.n + ' ' : '') + (k !== null ? String(Math.round(k * 100) / 100).replace('.', ',') + ' Stk.' + (z ? ' à ' + sizeText(z) : '') : v.st === 'low' ? 'wenig' : 'da');
     }).join(', ') + (enough === false && need && da.some(function(v){ return v.st !== 'low'; }) ? ' – zu wenig' : '')};
   }
   // yellow = there (enough or cannot tell), green = there but too little, grey = empty
@@ -1966,7 +1966,7 @@
       var onGen = l.items.some(function(i){ return !i.d && i.gen && i.n.toLowerCase() === p.n.toLowerCase(); });
       return h('div', {class:'prod' + (allOut ? ' st-out' : '')}, [
         h('div', {class:'prodhead'}, [h('div', {class:'name'}, [h('b', {text: p.n}), h('span', {class:'pmeta', text: ' · ' + cs.length + ' Sorten' +
-          (total !== null ? ' · ' + total + ' Stk. gesamt' : '') + (allOut ? ' · leer' : anyLow ? ' · knapp' : '')})]),
+          (total !== null ? ' · ' + String(Math.round(total * 100) / 100).replace('.', ',') + ' Stk. gesamt' : '') + (allOut ? ' · leer' : anyLow ? ' · knapp' : '')})]),
           onGen ? h('span', {class:'onlist', text:'egal welche: auf der Liste'}) : h('button', {type:'button', class:'tolist', text:'+ egal welche', onclick: function(){ addGeneric(l, p.n); }})])
       ].concat(vs.filter(fm).map(function(k){ return homeRow(k, true); })));
     };
@@ -1993,9 +1993,10 @@
         if (v === 0) pt.st = 'out'; else if (v > 0 && c.st === 'out') pt.st = '';
         setHome(l, k, pt);
       };
-      var step = function(d){ setCnt(Math.max(0, Math.round((hm || 0) + d))); };
-      var amt = h('input', {class:'hmin', type:'number', inputmode:'numeric', min:'0', step:'1', value: hm !== null ? String(hm) : '', placeholder:'–',
-        'aria-label':'Stück zuhause ' + c.n, onchange: function(e){ var v = parseInt(e.target.value, 10); if (isNaN(v)) setHome(l, k, countPatch(c, null)); else setCnt(Math.max(0, v)); }});
+      // pieces may be fractions: 0,7 Stk. à 100 g = 70 g left; −/+ keeps the fraction
+      var step = function(d){ setCnt(Math.max(0, Math.round(((hm || 0) + d) * 100) / 100)); };
+      var amt = h('input', {class:'hmin', type:'number', inputmode:'decimal', min:'0', step:'any', value: hm !== null ? String(hm) : '', placeholder:'–',
+        'aria-label':'Stück zuhause ' + c.n, onchange: function(e){ var v = parseFloat(String(e.target.value).replace(',', '.')); if (isNaN(v)) setHome(l, k, countPatch(c, null)); else setCnt(Math.max(0, v)); }});
       var szIn = h('input', {class:'hmin hsz', type:'number', inputmode:'decimal', min:'0', step:'any', value: z ? String(z.m) : '', placeholder:'Größe',
         'aria-label':'Größe pro Stück ' + c.n, onchange: function(e){ var v = parseFloat(e.target.value); setHome(l, k, v > 0 ? {sm: v, su: z ? z.u : 'g', hu: '', hm: hm} : {sm: null, su: ''}); }});
       var un = h('select', {class:'catsel hu', 'aria-label':'Einheit der Größe ' + c.n, onchange: function(e){ setHome(l, k, z ? {sm: z.m, su: e.target.value, hu: '', hm: hm} : {su: e.target.value}); }},

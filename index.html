@@ -201,6 +201,17 @@ div.add button.ghost.armed{background:var(--accent);color:#fff;border-color:var(
 .qr{justify-self:center;width:min(220px,100%);background:#fff;border-radius:8px;line-height:0}
 .qr svg{width:100%;height:auto}
 .codejoin{display:grid;gap:8px}
+.jobs{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
+.jobchip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:700 13px "Nunito Sans",system-ui,sans-serif;cursor:pointer}
+.jobchip span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jobchip.done{border-color:var(--ok)}
+.jobchip.err,.jobchip.lost{border-color:var(--accent)}
+.jobchip .jic{flex:none;font-weight:800}
+.jobchip.done .jic{color:var(--ok)}
+.jobchip.err .jic,.jobchip.lost .jic{color:var(--accent)}
+.spin{flex:none;width:12px;height:12px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
 .sheet .acctlink{width:100%;margin-top:8px;font:800 14px "Nunito Sans",system-ui,sans-serif;padding:10px;border-radius:8px;background:var(--surface);color:var(--ink);border:1px solid var(--line);cursor:pointer}
 .invcode{font:800 26px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.12em;text-align:center;user-select:all}
 .spacelists{list-style:none;margin:0;padding:0;display:grid;gap:4px}

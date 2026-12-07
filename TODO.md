@@ -26,6 +26,10 @@
 - [ ] Zuhause ohne Fortschritt und Belege – am Handy testen (v82)
 - [ ] Offen: Menge zuhause beim Einkauf automatisch erhöhen? (Abhaken + Abrechnen dürfen nicht doppelt zählen)
 
+## KI im Hintergrund (2026-12-07)
+- [x] KI-Fenster (Mit KI hinzufügen, Foto erkennen, Rechnung) im Hintergrund weiterlaufen lassen, Chip oben, Haken wenn fertig, Benachrichtigung (v96)
+  - [ ] am Handy testen (auch mit App im Hintergrund)
+
 ## Idee: kommerzielle Nutzung (2026-12-07)
 - [ ] Gemini-Bedingungen: im EWR nur bezahlter Tarif, Gratis-Tarif nicht für Endkunden – Firebase Blaze mit Budget-Limit
 - [ ] KI-Abo (z. B. 1–2 €/Monat, Play Store oder Stripe), ca. 1 Cent pro KI-Anfrage

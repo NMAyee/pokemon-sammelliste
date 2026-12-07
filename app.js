@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 95;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 96;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1310,6 +1310,41 @@
   var AI_KEY = 'AIzaSyA4A8NVEzrqIBQN0WBfYNMKhcpb1_hc0_0';
   var RECAPTCHA_KEY = '6Le0jT4uAAAAACiO2JcEJy8L7Y4ixw72gW0oL6zp', AI_MODELS = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
   var aiLoading = null, scan = null, billVals = {};
+  // AI jobs: a busy AI window can go to the background; a chip at the top shows it, a tap reopens the result.
+  // Busy background jobs are kept in localStorage, so after Android dropped the page they show up as "abgebrochen".
+  var jobs = (parse(lsGet(KEY + ':jobs')) || []).map(function(j){ return {id: j.id, label: j.label, state: 'lost'}; }), jobSeq = Date.now();
+  function newJob(l, label){ return {id: ++jobSeq, lid: l.id, label: label, state: 'busy', bg: false}; }
+  function saveJobs(){ lsSet(KEY + ':jobs', JSON.stringify(jobs.filter(function(j){ return j.state === 'busy'; }).map(function(j){ return {id: j.id, label: j.label}; }))); }
+  function toBackground(job){
+    job.bg = true; jobs.push(job); saveJobs();
+    try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch(e){}
+  }
+  // Result of a background job: open() rebuilds the window the user would have seen; a notification if the app is not in view.
+  function jobDone(job, ok, open){
+    job.state = ok ? 'done' : 'err'; job.open = open; saveJobs();
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker)
+      navigator.serviceWorker.ready.then(function(reg){
+        return reg.showNotification('Nika-Liste', {body: job.label + (ok ? ' fertig – antippen zum Prüfen' : ' nicht gelesen'), tag: 'nika-ai-' + job.id, icon: 'nika-192.png', badge: 'nika-192.png'});
+      }).catch(function(){});
+    requestRender();
+  }
+  function openJob(job){
+    if (job.state === 'busy'){ status = job.label + ' wird noch gelesen …'; return render(); }
+    jobs = jobs.filter(function(j){ return j !== job; }); saveJobs();
+    if (job.open){
+      adding = null; prefill = null; aiAdd = null; billing = false; scan = null; billVals = {}; picker = false; showLists = false; mode = ''; status = '';
+      if (job.lid && data.lists.some(function(x){ return x.id === job.lid; })){ data.current = job.lid; save(); }
+      job.open();
+    }
+    render();
+  }
+  function jobChip(j){
+    var t = j.state === 'busy' ? 'KI liest ' + j.label + ' …' : j.state === 'done' ? j.label + ' fertig' : j.state === 'lost' ? j.label + ' abgebrochen – nochmal versuchen' : j.label + ' nicht gelesen';
+    return h('button', {type:'button', class:'jobchip ' + j.state, onclick: function(){ openJob(j); }}, [
+      j.state === 'busy' ? h('span', {class:'spin', 'aria-hidden':'true'}) : h('span', {class:'jic', 'aria-hidden':'true', text: j.state === 'done' ? '✓' : '×'}),
+      h('span', {text: t})]);
+  }
+  function bgBtn(onclick){ return h('button', {type:'button', class:'ghost', text:'Im Hintergrund weiterlaufen lassen', onclick: onclick}); }
   function aiBase(){
     if (!RECAPTCHA_KEY) return Promise.reject({message: 'KI noch nicht eingerichtet'});
     if (aiLoading) return aiLoading;
@@ -1445,15 +1480,16 @@
     if (dictateNow) dictate(function(t){ aiText = t; aiRead(cur(), null); });
   }
   // A receipt read via "Foto erkennen" or "Foto / PDF" goes to "Abrechnen", so ticked items get their price instead of new entries.
-  function toBill(l, file){
-    aiAdd = null; aiText = ''; adding = null; picker = false; billing = true;
-    scanReceipt(l, file, l.groups[0] && l.groups[0].id);
+  function toBill(l, file, job){
+    if (!(job && job.bg)){ aiAdd = null; aiText = ''; adding = null; picker = false; billing = true; }
+    scanReceipt(l, file, l.groups[0] && l.groups[0].id, false, job);
   }
-  function aiRead(l, file){
-    var text = aiText.trim();
+  function aiRead(l, file, job){
+    var text = job && job.bg ? '' : aiText.trim();
     if (!text && !file) return;
     var k = kind(l), cat = l.catalog || {};
-    aiAdd = {busy: true}; render();
+    job = job || newJob(l, file ? 'Foto' : 'Rezept / Liste');
+    if (!job.bg){ aiAdd = {busy: true, job: job}; render(); }
     var prompt = (file && k.bill ? 'Ist es ein Kassenbon oder eine Rechnung über einen erledigten Einkauf, setze nur isReceipt = true und items leer. ' : '') +
       'Mache aus ' + (file ? 'dem Bild' : 'dem Text') + ' Einträge für die Liste „' + l.t + '“ (' + k.t + '). ' +
       'Ist es ein Rezept, liste die Zutaten als Einkaufsartikel (gleiche Zutaten zusammenfassen; Grundzutaten wie Salz, Pfeffer, Wasser und Öl weglassen). ' +
@@ -1471,15 +1507,22 @@
       return blobToB64(r[1]).then(function(b64){ parts.push({inlineData: {mimeType: r[1].type || 'image/jpeg', data: b64}}); return r[0].generateContent(parts); });
     }).then(function(res){
       var out = JSON.parse(res.response.text()), items = (out.items || []).filter(function(x){ return x && x.name; });
-      if (out.isReceipt && file && k.bill) return toBill(l, file);
+      if (out.isReceipt && file && k.bill) return toBill(l, file, job);
       if (!items.length) throw {message: 'nichts erkannt'};
-      aiAdd = {items: items.map(function(x){
+      var res2 = {items: items.map(function(x){
         var g = l.groups.filter(function(gr){ return x.group && gr.t.toLowerCase() === String(x.group).toLowerCase(); })[0];
         return {n: String(x.name).slice(0, 120), q: x.qty >= 1 ? Math.round(x.qty) : 1, m: x.amount > 0 ? Math.round(x.amount * 100) / 100 : null, u: x.amount > 0 ? normUnit(x.unit) : '',
           note: String(x.note || '').slice(0, 160), g: g ? g.id : '', on: true};
       })};
-      render();
-    }).catch(function(e){ aiAdd = {err: 'Nicht gelesen (' + aiErr(e) + ').'}; render(); });
+      if (job.bg) return jobDone(job, true, function(){ aiAdd = res2; });
+      if (!aiAdd || aiAdd.job !== job) return;   // window closed meanwhile
+      aiAdd = res2; render();
+    }).catch(function(e){
+      var er = {err: 'Nicht gelesen (' + aiErr(e) + ').'};
+      if (job.bg) return jobDone(job, false, function(){ aiAdd = er; });
+      if (!aiAdd || aiAdd.job !== job) return;
+      aiAdd = er; render();
+    });
   }
   function aiApply(l){
     var k = kind(l), n = 0;
@@ -1507,8 +1550,8 @@
   var prefill = null;
   function recognize(l, file){
     if (!file) return;
-    var k = kind(l);
-    adding = null; aiAdd = {busy: true}; render();
+    var k = kind(l), job = newJob(l, 'Foto');
+    adding = null; aiAdd = {busy: true, job: job}; render();
     var prompt = (k.bill ? 'Zeigt das Bild einen Kassenbon oder eine Rechnung über einen erledigten Einkauf, setze nur isReceipt = true und name = „Rechnung“. ' : '') +
       'Zeigt das Bild ein Rezept, eine Zutatenliste oder eine Einkaufsliste (also mehrere Artikel), setze nur isList = true und name = „Liste“. ' +
       'Sonst erkenne den Gegenstand auf dem Foto für die Liste „' + l.t + '“ (' + k.t + '). ' +
@@ -1523,14 +1566,22 @@
       return blobToB64(r[1]).then(function(b64){ return r[0].generateContent([{text: prompt}, {inlineData: {mimeType: pdf ? 'application/pdf' : r[1].type || 'image/jpeg', data: b64}}]); });
     }).then(function(res){
       var x = JSON.parse(res.response.text());
-      if (x && x.isReceipt && k.bill) return toBill(l, file);
-      if (x && x.isList){ aiAdd = {}; aiText = ''; return aiRead(l, file); }
+      if (!job.bg && (!aiAdd || aiAdd.job !== job)) return;   // window closed meanwhile
+      if (x && x.isReceipt && k.bill) return toBill(l, file, job);
+      if (x && x.isList){ if (!job.bg){ aiAdd = {}; aiText = ''; } return aiRead(l, file, job); }
       if (!x || !x.name) throw {message: 'nichts erkannt'};
       var g = l.groups.filter(function(gr){ return x.group && gr.t.toLowerCase() === String(x.group).toLowerCase(); })[0];
-      prefill = {file: file, n: String(x.name).slice(0, 120), note: String(x.note || '').slice(0, 160), g: g ? g.id : '',
+      var pf = {file: file, n: String(x.name).slice(0, 120), note: String(x.note || '').slice(0, 160), g: g ? g.id : '',
         zs: String(x.condition || '').slice(0, 30), sel: String(x.rarity || '').slice(0, 30), m: x.amount > 0 ? x.amount : null, u: x.amount > 0 ? normUnit(x.unit) : ''};
-      aiAdd = null; adding = prefill.g || addGroup || ''; status = 'Von der KI erkannt – bitte prüfen, dann „Hinzufügen“.'; render();
-    }).catch(function(e){ aiAdd = {err: 'Foto nicht erkannt (' + aiErr(e) + ').'}; render(); });
+      var show = function(){ prefill = pf; aiAdd = null; adding = pf.g || addGroup || ''; status = 'Von der KI erkannt – bitte prüfen, dann „Hinzufügen“.'; };
+      if (job.bg) return jobDone(job, true, show);
+      show(); render();
+    }).catch(function(e){
+      var er = {err: 'Foto nicht erkannt (' + aiErr(e) + ').'};
+      if (job.bg) return jobDone(job, false, function(){ aiAdd = er; });
+      if (!aiAdd || aiAdd.job !== job) return;
+      aiAdd = er; render();
+    });
   }
   // accept = images only opens Android's gallery-only photo picker; adding PDF brings back the chooser with the camera.
   var PHOTO_ACCEPT = 'image/*,application/pdf,.pdf';
@@ -1822,7 +1873,7 @@
   function aiSheet(l){
     var close = function(){ aiAdd = null; aiText = ''; render(); };
     var a = aiAdd, body;
-    if (a.busy) body = [h('p', {class:'hint', text:'KI liest …'})];
+    if (a.busy) body = [h('p', {class:'hint', text:'KI liest …'}), a.job ? bgBtn(function(){ toBackground(a.job); aiAdd = null; aiText = ''; render(); }) : null];
     else if (a.items) body = [h('p', {class:'hint', text:'Abwählen, was nicht auf die Liste soll:'}),
       h('div', {class:'brow bhead aibrow', 'aria-hidden':'true'}, [h('span', {text:'Menge'}), h('span', {text:'Einheit'}), h('span', {text:'Packungen'})]),
       h('ul', {class:'blist'}, a.items.map(function(x, ix){
@@ -1866,13 +1917,15 @@
       return new Promise(function(res){ c.toBlob(function(b){ res(b || file); }, 'image/jpeg', 0.85); });
     }).catch(function(){ return file; });
   }
-  function scanReceipt(l, file, gid, attached){
+  function scanReceipt(l, file, gid, attached, job){
     if (!file) return;
+    job = job || newJob(l, 'Rechnung'); job.label = 'Rechnung';
     var pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
     var names = l.items.filter(function(i){ return !i.bid; }).map(function(i){ return i.n; }).filter(function(n, ix, a){ return a.indexOf(n) === ix; });
     var cat = l.catalog || {}, known = Object.keys(cat).sort(function(a, b){ return (cat[b].c || 0) - (cat[a].c || 0); }).slice(0, 250).map(function(k){ return cat[k].n; });
-    // Closing, saving or a newer scan replaces scan, so a late result is dropped.
-    var mine = scan = {busy: true, g: gid}; render();
+    // Closing, saving or a newer scan replaces scan, so a late result is dropped – unless the job went to the background.
+    var mine = {busy: true, g: gid, job: job};
+    if (!job.bg){ scan = mine; render(); }
     Promise.all([initAI(), pdf ? file : scanImage(file)]).then(function(r){
       var blob = r[1];
       return blobToB64(blob).then(function(b64){
@@ -1890,10 +1943,10 @@
           {inlineData: {mimeType: pdf ? 'application/pdf' : blob.type || 'image/jpeg', data: b64}}]);
       });
     }).then(function(res){
-      if (scan !== mine) return;
+      if (!job.bg && scan !== mine) return;
       var out = JSON.parse(res.response.text()), lines = (out.items || []).filter(function(x){ return x && x.name; });
       if (!lines.length) throw {message: 'keine Artikel erkannt'};
-      scan = {g: gid, total: typeof out.total === 'number' ? out.total : null, shop: out.shop || '', lines: lines.map(function(x){
+      var sc = {g: gid, total: typeof out.total === 'number' ? out.total : null, shop: out.shop || '', lines: lines.map(function(x){
         var m = x.match ? l.items.filter(function(i){ return !i.bid && i.n.toLowerCase() === String(x.match).toLowerCase(); })
           .sort(function(a, b){ return (b.d ? 1 : 0) - (a.d ? 1 : 0); })[0] : null;
         // The line amount corrects a missed quantity, e.g. 2.98 at 1.49 per piece = 2.
@@ -1904,13 +1957,16 @@
         return {n: String(d.name || 'Rabatt').slice(0, 120), q: 1, p: -Math.round(d.amount * 100) / 100, m: null, on: true, disc: true};
       }))};
       var g = l.groups.filter(function(x){ return x.id === gid; })[0];
-      var rf = attached ? null : new File([file], 'Rechnung ' + new Date().toLocaleDateString('de-AT') + (scan.shop ? ' ' + scan.shop : '') + (pdf ? '.pdf' : '.jpg'), {type: pdf ? 'application/pdf' : file.type || 'image/jpeg'});
+      var rf = attached ? null : new File([file], 'Rechnung ' + new Date().toLocaleDateString('de-AT') + (sc.shop ? ' ' + sc.shop : '') + (pdf ? '.pdf' : '.jpg'), {type: pdf ? 'application/pdf' : file.type || 'image/jpeg'});
       // "Als neue Gruppe" attaches the receipt on save, when the group exists.
-      if (g && rf) addFile(l, g, rf);
-      else { scan.file = rf; render(); }
+      if (g && rf) addFile(l, g, rf); else sc.file = rf;
+      if (job.bg) return jobDone(job, true, function(){ billing = true; scan = sc; billVals = {}; });
+      scan = sc; render();
     }).catch(function(e){
+      var er = {g: gid, err: 'Rechnung nicht gelesen (' + aiErr(e) + ').'};
+      if (job.bg) return jobDone(job, false, function(){ billing = true; scan = er; billVals = {}; });
       if (scan !== mine) return;
-      scan = {g: gid, err: 'Rechnung nicht gelesen (' + aiErr(e) + ').'}; render();
+      scan = er; render();
     });
   }
   // Photos and PDFs already attached to a group can be read without attaching them again.
@@ -1989,7 +2045,8 @@
       l.groups.map(function(g){ return h('option', {value: g.id, text: 'an „' + g.t + '“ anheften', selected: g.id === gs}); }))));
     var file = h('input', {type:'file', id:'scan-file', class:'visually-hidden', accept:'image/*,application/pdf,.pdf', onchange: function(e){
       scanReceipt(l, e.target.files && e.target.files[0], groupSel.value); }});
-    var scanBox = !RECAPTCHA_KEY ? null : h('div', {class:'scanbox'}, scan && scan.busy ? [h('p', {class:'hint', text:'Rechnung wird gelesen …'})] : [
+    var scanBox = !RECAPTCHA_KEY ? null : h('div', {class:'scanbox'}, scan && scan.busy ? [h('p', {class:'hint', text:'Rechnung wird gelesen …'}),
+      scan.job ? bgBtn(function(){ toBackground(scan.job); billing = false; scan = null; billVals = {}; render(); }) : null] : [
       h('label', {class:'filepick', for:'scan-file', text: scan && scan.lines ? 'Andere Rechnung (Foto / PDF)' : 'Rechnung fotografieren oder PDF wählen (KI)'}), file, groupSel,
       scanAtts(l),
       scan && scan.err ? h('p', {class:'hint', text: scan.err}) : null,
@@ -2120,6 +2177,7 @@
 
     root.appendChild(h('header', {class:'top'}, [
       h('div', {class:'titlerow'}, [title, editBtn]),
+      jobs.length ? h('div', {class:'jobs'}, jobs.map(jobChip)) : null,
       mode ? h('div', {class:'tabs', role:'tablist', 'aria-label':'Bearbeiten'}, Object.keys(MODES).map(function(m){
         return h('button', {type:'button', class:'tab', role:'tab', 'aria-selected': String(m === mode), text: MODES[m], onclick: function(){ setMode(m); }});
       })) : null,

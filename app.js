@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 93;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 94;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -102,7 +102,9 @@
     return oldLook(o);
   }
   function applyLook(){
-    var o = effLook(data.lists.filter(function(x){ return x.id === data.current; })[0]), root = document.documentElement;
+    // Design → "Alle Listen" previews the general look, without the open list's own values
+    var l = mode === 'look' && lookScope !== 'list' ? null : data.lists.filter(function(x){ return x.id === data.current; })[0];
+    var o = effLook(l), root = document.documentElement;
     ['accent', 'font'].forEach(function(k){ if (o[k]) root.setAttribute('data-' + k, o[k]); else root.removeAttribute('data-' + k); });
     if (o.tick === 'ball') root.removeAttribute('data-tick'); else root.setAttribute('data-tick', o.tick || 'check');
     if (o.hfont === 'pixel') root.removeAttribute('data-hfont'); else root.setAttribute('data-hfont', 'text');
@@ -3167,7 +3169,7 @@
         : 'Gilt für alle deine Listen, außer eine Liste hat unter „Nur …“ etwas Eigenes.'}),
       // own values of the open list win over "Alle Listen" – say so, otherwise a change seems to do nothing
       !list && ownKeys.length ? h('div', {class:'rememberbox'}, [
-        h('p', {class:'hint', text:'„' + l.t + '“ hat eigene Einstellungen für ' + ownKeys.map(function(k){ return OWN_NAMES[k]; }).join(', ') + '. Die gehen hier vor, darum ändert sich bei dieser Liste nichts.'}),
+        h('p', {class:'hint', text:'Die Vorschau zeigt das Design für alle Listen. „' + l.t + '“ hat eigene Einstellungen für ' + ownKeys.map(function(k){ return OWN_NAMES[k]; }).join(', ') + ' – die gelten dort weiter.'}),
         h('button', {type:'button', class:'ghost', text:'Eigene Einstellungen von „' + l.t + '“ entfernen', onclick: function(){ l.look = {}; push(l, {look: {}}); changed('„' + l.t + '“ nutzt jetzt das Design für alle Listen'); }})]) : null,
       h('h3', {text:'Vorschau'}), h('h2', null, [h('span', {text:'Gruppe'}), h('span', {text:'1/3'})]), preview,
       h('h3', {text:'Farben'})].concat(

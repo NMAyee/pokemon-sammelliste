@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 98;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 99;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -776,6 +776,7 @@
     l.act = d.act || {};
     l.settled = d.settled || 0;
     l.catalog = d.catalog || {};
+    l.recipes = d.recipes || {};
     delete l.joining;
     ensureMember(l);
     if (!snap.metadata.hasPendingWrites && !snap.metadata.fromCache) lastSync[sid] = Date.now();
@@ -813,7 +814,7 @@
     }).then(function(){
       var sid = randomId(24), items = {};
       l.items.forEach(function(i, ix){ if (typeof i.o !== 'number') i.o = ix; items[i.id] = itemDoc(i); });
-      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, log: l.log || {}, bills: l.bills || {}, look: l.look || {}, cats: l.cats || [], settled: l.settled || 0, k: l.k || 'other', remember: !!l.remember, catalog: l.catalog || {}, members: (function(){ var m = {}; m[fb.uid] = memberEntry(); return m; })(), owner: fb.uid, created: fb.fs.serverTimestamp()})
+      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, log: l.log || {}, bills: l.bills || {}, look: l.look || {}, cats: l.cats || [], settled: l.settled || 0, k: l.k || 'other', remember: !!l.remember, catalog: l.catalog || {}, recipes: l.recipes || {}, members: (function(){ var m = {}; m[fb.uid] = memberEntry(); return m; })(), owner: fb.uid, created: fb.fs.serverTimestamp()})
         .then(function(){
           l.shared = sid; l.owner = fb.uid;
           if (priv) l.priv = true;
@@ -1495,14 +1496,14 @@
     if (!job.bg){ aiAdd = {busy: true, job: job}; render(); }
     var prompt = (file && k.bill ? 'Ist es ein Kassenbon oder eine Rechnung über einen erledigten Einkauf, setze nur isReceipt = true und items leer. ' : '') +
       'Mache aus ' + (file ? 'dem Bild' : 'dem Text') + ' Einträge für die Liste „' + l.t + '“ (' + k.t + '). ' +
-      'Ist es ein Rezept, liste die Zutaten als Einkaufsartikel (gleiche Zutaten zusammenfassen; Grundzutaten wie Salz, Pfeffer, Wasser und Öl weglassen). ' +
+      'Ist es ein Rezept, liste die Zutaten als Einkaufsartikel (gleiche Zutaten zusammenfassen; Grundzutaten wie Salz, Pfeffer, Wasser und Öl weglassen) und setze title = Name des Rezepts. ' +
       'Zutaten, die im Rezept mehrmals vorkommen, zusammenzählen. Pro Eintrag: name = kurzer Artikelname ohne Mengenangabe, ' +
       'amount + unit = benötigte Menge (unit genau eine von: Stk., g, kg, ml, l, Pkg.; z. B. 3 Eier = amount 3, unit Stk.; 500 g Mehl = amount 500, unit g), ' +
       'qty = Anzahl Packungen zum Kaufen, nur wenn ausdrücklich genannt, sonst 1, note = sonstiger kurzer Hinweis oder leer, ' +
       'group = die passendste dieser Gruppen oder leer: ' + JSON.stringify(l.groups.map(function(g){ return g.t; })) + '. ' +
       'Bekannte Einträge, deren Schreibweise du übernimmst: ' + JSON.stringify(Object.keys(cat).map(function(c){ return cat[c].n; }).slice(0, 150)) + '.' +
       (text ? ' Text: ' + text : '');
-    var model = aiModel(function(S){ return S.object({optionalProperties: ['isReceipt'], properties: {isReceipt: S.boolean(), items: S.array({items: S.object({properties: {
+    var model = aiModel(function(S){ return S.object({optionalProperties: ['isReceipt', 'title'], properties: {isReceipt: S.boolean(), title: S.string(), items: S.array({items: S.object({properties: {
       name: S.string(), qty: S.number(), amount: S.number(), unit: S.string(), note: S.string(), group: S.string()}, optionalProperties: ['amount', 'unit', 'note', 'group']})})}}); });
     Promise.all([model, file ? (/pdf/.test(file.type) ? file : scanImage(file)) : null]).then(function(r){
       var parts = [{text: prompt}];
@@ -1512,11 +1513,12 @@
       var out = JSON.parse(res.response.text()), items = (out.items || []).filter(function(x){ return x && x.name; });
       if (out.isReceipt && file && k.bill) return toBill(l, file, job);
       if (!items.length) throw {message: 'nichts erkannt'};
-      var res2 = {items: items.map(function(x){
+      var title = String(out.title || '').trim().slice(0, 60);
+      var res2 = {title: title, items: withHome(l, items.map(function(x){
         var g = l.groups.filter(function(gr){ return x.group && gr.t.toLowerCase() === String(x.group).toLowerCase(); })[0];
         return {n: String(x.name).slice(0, 120), q: x.qty >= 1 ? Math.round(x.qty) : 1, m: x.amount > 0 ? Math.round(x.amount * 100) / 100 : null, u: x.amount > 0 ? normUnit(x.unit) : '',
-          note: String(x.note || '').slice(0, 160), g: g ? g.id : '', on: true};
-      })};
+          note: String(x.note || '').slice(0, 160), g: g ? g.id : ''};
+      }), !!title)};
       if (job.bg) return jobDone(job, true, function(){ aiAdd = res2; });
       if (!aiAdd || aiAdd.job !== job) return;   // window closed meanwhile
       aiAdd = res2; render();
@@ -1526,6 +1528,45 @@
       if (!aiAdd || aiAdd.job !== job) return;
       aiAdd = er; render();
     });
+  }
+  // What is at home for an ingredient: the remembered article itself or the variants of a product with that name.
+  function homeInfo(l, n){
+    if (!rem(l)) return null;
+    var cat = l.catalog || {}, c = cat[catKey(n)], x = n.trim().toLowerCase();
+    var vs = c ? [c] : Object.keys(cat).map(function(k){ return cat[k]; }).filter(function(v){ return (v.pr || '').trim().toLowerCase() === x; });
+    if (!vs.length) return null;
+    var da = vs.filter(function(v){ return v.st !== 'out' && homeCnt(v) !== 0; });
+    if (!da.length) return {have: false, txt: 'zuhause leer'};
+    return {have: !da.every(function(v){ return v.st === 'low'; }), txt: 'zuhause: ' + da.map(function(v){
+      var k = homeCnt(v), z = homeSize(v);
+      return (vs.length > 1 ? v.n + ' ' : '') + (k !== null ? k + ' Stk.' + (z ? ' à ' + sizeText(z) : '') : v.st === 'low' ? 'wenig' : 'da');
+    }).join(', ')};
+  }
+  // recipe = true: what is at home starts unticked; a plain shopping list keeps everything ticked.
+  function withHome(l, items, recipe){
+    return items.map(function(x){ x.hi = homeInfo(l, x.n); x.on = !(recipe && x.hi && x.hi.have); return x; });
+  }
+  // Saved recipes: l.recipes.<id> = {t, items: [{n, q, m, u, note, g}]}, shared with the list.
+  function saveRecipe(l, t, items){
+    var id = uid('r'), rc = {t: t, items: items.map(function(x){ return {n: x.n, q: x.q, m: x.m, u: x.u || '', note: x.note || '', g: x.g || ''}; })};
+    l.recipes = l.recipes || {}; l.recipes[id] = rc;
+    var p = {}; p['recipes.' + id] = rc; push(l, p);
+    return id;
+  }
+  function openRecipe(l, id){
+    var rc = (l.recipes || {})[id]; if (!rc) return;
+    aiAdd = {rid: id, title: rc.t, items: withHome(l, rc.items.map(function(x){ return {n: x.n, q: x.q || 1, m: x.m, u: x.u || '', note: x.note || '', g: x.g || ''}; }), true)};
+    render();
+  }
+  function recipeList(l){
+    var rs = l.recipes || {}, ids = Object.keys(rs).sort(function(a, b){ return rs[a].t.localeCompare(rs[b].t, 'de'); });
+    if (!ids.length) return [];
+    return [h('h3', {text:'Gespeicherte Rezepte'}), h('div', {class:'recipes'}, ids.map(function(id){
+      return h('div', {class:'recipe'}, [
+        h('button', {type:'button', class:'ghost rcbtn', onclick: function(){ openRecipe(l, id); }}, [h('b', {text: rs[id].t}), h('small', {text: ' · ' + rs[id].items.length + ' Zutaten'})]),
+        confirmBtn('rc:' + id, '×', 'Löschen?', 'attdel', function(){
+          delete l.recipes[id]; var p = {}; p['recipes.' + id] = DEL; push(l, p); changed('Rezept gelöscht'); })]);
+    }))];
   }
   function aiApply(l){
     var k = kind(l), n = 0;
@@ -1888,7 +1929,7 @@
     var close = function(){ aiAdd = null; aiText = ''; render(); };
     var a = aiAdd, body;
     if (a.busy) body = [h('p', {class:'hint', text:'KI liest …'}), a.job ? bgBtn(function(){ toBackground(a.job); aiAdd = null; aiText = ''; render(); }) : null];
-    else if (a.items) body = [h('p', {class:'hint', text:'Abwählen, was nicht auf die Liste soll:'}),
+    else if (a.items) body = [h('p', {class:'hint', text: a.title ? '„' + a.title + '“ – abwählen, was nicht auf die Liste soll:' : 'Abwählen, was nicht auf die Liste soll:'}),
       h('div', {class:'brow bhead aibrow', 'aria-hidden':'true'}, [h('span', {text:'Menge'}), h('span', {text:'Einheit'}), h('span', {text:'Packungen'})]),
       h('ul', {class:'blist'}, a.items.map(function(x, ix){
         var cb = h('input', {type:'checkbox', id:'ai-' + ix, checked: x.on, onchange: function(){ x.on = cb.checked; }});
@@ -1900,9 +1941,12 @@
         var qn = h('input', {id:'aiq-' + ix, type:'number', inputmode:'numeric', min:'1', step:'1', 'aria-label':'Anzahl ' + x.n, value: String(x.q),
           oninput: function(e){ var v = parseInt(e.target.value, 10); x.q = v > 1 ? v : 1; }});
         return h('li', null, [h('label', {class:'bn aiitem', for: cb.id}, [cb, h('span', {text: x.n}),
-          h('small', {class:'bscan', text: [x.note, g ? g.t : ''].filter(Boolean).join(' · ')})]),
+          h('small', {class:'bscan', text: [x.note, g ? g.t : ''].filter(Boolean).join(' · ')}),
+          x.hi ? h('small', {class:'bscan home-' + (x.hi.have ? 'ok' : 'out'), text: x.hi.txt}) : null]),
           h('div', {class:'brow aibrow'}, [am, un, qn])]);
       })),
+      a.rid ? h('p', {class:'hint', text:'Gespeichertes Rezept „' + a.title + '“ – was zuhause ist, ist abgewählt.'})
+        : recipeSave(l, a),
       h('div', {class:'row'}, [h('button', {type:'button', class:'ghost', text:'Zurück', onclick: function(){ aiAdd = {}; render(); }}),
         h('button', {type:'submit', text:'Hinzufügen'})])];
     else {
@@ -1913,13 +1957,21 @@
       body = [ta, a.listening ? h('p', {class:'hint', text:'Ich höre zu …'}) : null, a.err ? h('p', {class:'hint', text: a.err}) : null,
         h('div', {class:'row'}, [h('label', {class:'filepick small', for:'ai-file', text:'Foto / PDF'}), file,
           SR ? micBtn('Diktieren', function(){ dictate(function(t){ aiText = (aiText ? aiText + ', ' : '') + t; aiRead(l, null); }); }) : null]),
-        h('button', {type:'submit', text:'Auslesen'})];
+        h('button', {type:'submit', text:'Auslesen'})].concat(recipeList(l));
     }
     return h('div', null, [
       h('div', {class:'backdrop', onclick: close}),
       h('div', {class:'addsheet', role:'dialog', 'aria-label':'Mit KI hinzufügen'}, [
         h('form', {class:'add', onsubmit: function(e){ e.preventDefault(); if (a.items) aiApply(l); else aiRead(l, null); }},
           [h('div', {class:'sheethead'}, [h('h3', {text:'Mit KI hinzufügen'}), h('button', {type:'button', class:'ghost', text:'Schließen', onclick: close})])].concat(body))])]);
+  }
+  function recipeSave(l, a){
+    if (a.saved) return h('p', {class:'hint', text:'Als Rezept „' + a.saved + '“ gespeichert.'});
+    var nm = h('input', {id:'rc-name', placeholder:'Name des Rezepts', 'aria-label':'Name des Rezepts', value: a.title || '', maxlength:'60'});
+    return h('div', {class:'row'}, [nm, h('button', {type:'button', class:'ghost', text:'Als Rezept speichern', onclick: function(){
+      var t = nm.value.trim(); if (!t){ nm.focus(); return; }
+      saveRecipe(l, t, a.items); a.saved = t; save(); render(); toast('Rezept „' + t + '“ gespeichert');
+    }})]);
   }
   // Long receipts need more pixels than the 1600 px used for attachments.
   function scanImage(file){

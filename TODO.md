@@ -36,6 +36,10 @@
 - [x] Zuhause ohne Preise: Stück + Größe pro Stück; Abrechnen hat Feld „Größe“ (KI liest sie vom Bon) und zählt die Stück dazu (v98)
   - [ ] beim Einkauf testen
 
+## Rezepte (2026-12-07)
+- [x] Rezepte speichern (geteilt mit der Liste), unter „Rezept / Liste (KI)“ wieder öffnen; Vorschau zeigt, was zuhause ist, Vorhandenes abgewählt (v99)
+  - [ ] am Handy testen
+
 ## Idee: kommerzielle Nutzung (2026-12-07)
 - [ ] Gemini-Bedingungen: im EWR nur bezahlter Tarif, Gratis-Tarif nicht für Endkunden – Firebase Blaze mit Budget-Limit
 - [ ] KI-Abo (z. B. 1–2 €/Monat, Play Store oder Stripe), ca. 1 Cent pro KI-Anfrage

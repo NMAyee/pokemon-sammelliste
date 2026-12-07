@@ -24,7 +24,7 @@
 - [ ] Zuhause sortieren und gemerkte Namen beim Rechnungsscan – am Handy testen (v80)
 - [ ] Zuhause: Filter-Chips, Kategorie-Filter – am Handy testen (v81)
 - [ ] Zuhause ohne Fortschritt und Belege – am Handy testen (v82)
-- [ ] Offen: Menge zuhause beim Einkauf automatisch erhöhen? (Abhaken + Abrechnen dürfen nicht doppelt zählen)
+- [x] Offen: Menge zuhause beim Einkauf automatisch erhöhen? → nur das Abrechnen zählt Stück dazu, Abhaken setzt nur „Da“ (v98)
 
 ## KI im Hintergrund (2026-12-07)
 - [x] KI-Fenster (Mit KI hinzufügen, Foto erkennen, Rechnung) im Hintergrund weiterlaufen lassen, Chip oben, Haken wenn fertig, Benachrichtigung (v96)
@@ -33,6 +33,7 @@
 ## Oberbegriffe und Vorrat (2026-12-07)
 - [x] Rechnung: Listeneintrag als Oberbegriff („Milch“ → „Guten Morgen Milch“), echter Artikel gemerkt und verknüpft, kein eigenes „Milch“ (v97)
 - [x] Neue gemerkte Artikel von der Liste (Rezept, Eintippen) starten als „Leer“, erst Abhaken/Rechnung setzt „Da“ (v97)
+- [x] Zuhause ohne Preise: Stück + Größe pro Stück; Abrechnen hat Feld „Größe“ (KI liest sie vom Bon) und zählt die Stück dazu (v98)
   - [ ] beim Einkauf testen
 
 ## Idee: kommerzielle Nutzung (2026-12-07)

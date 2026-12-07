@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 97;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 98;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1426,7 +1426,7 @@
   }
   function initAI(){
     return aiModel(function(S){ return S.object({properties: {
-      items: S.array({items: S.object({properties: {name: S.string(), text: S.string(), qty: S.number(), unitPrice: S.number(), lineTotal: S.number(), match: S.string()}, optionalProperties: ['text', 'lineTotal', 'match']})}),
+      items: S.array({items: S.object({properties: {name: S.string(), text: S.string(), qty: S.number(), unitPrice: S.number(), lineTotal: S.number(), match: S.string(), amount: S.number(), unit: S.string()}, optionalProperties: ['text', 'lineTotal', 'match', 'amount', 'unit']})}),
       discounts: S.array({items: S.object({properties: {name: S.string(), amount: S.number()}})}),
       total: S.number(), shop: S.string()}, optionalProperties: ['discounts', 'total', 'shop']}); });
   }
@@ -1711,8 +1711,22 @@
     for (var f in patch){ c[f] = patch[f]; p['catalog.' + k + '.' + f] = patch[f]; }
     push(l, p); changed();
   }
+  // Stock at home: hm = pieces, sm + su = size of one piece (e.g. 2 × 1 l). Older entries kept a total amount in hm + hu.
+  function homeCnt(c){ return c.hu ? (c.hm > 0 ? 1 : c.hm === 0 ? 0 : null) : typeof c.hm === 'number' ? c.hm : null; }
+  function homeSize(c){ return c.sm > 0 ? {m: c.sm, u: c.su || ''} : c.hu && c.hm > 0 ? {m: c.hm, u: c.hu} : null; }
+  function sizeText(z){ return z ? String(Math.round(z.m * 1000) / 1000).replace('.', ',') + (z.u ? ' ' + z.u : '') : ''; }
+  function parseSize(t){ var m = /^\s*([\d]+(?:[.,]\d+)?)\s*([a-zA-Zä.]*)\s*$/.exec(String(t || '')); if (!m) return null; var v = parseFloat(m[1].replace(',', '.')); return v > 0 ? {m: v, u: normUnit(m[2])} : null; }
+  // A count change also moves an old total amount into the size, so nothing is lost.
+  function countPatch(c, v){ var z = homeSize(c), pt = {hm: v, hu: ''}; if (z && !(c.sm > 0)){ pt.sm = z.m; pt.su = z.u; } return pt; }
+  // Receipt saved: pieces are added, the size taken over, the entry counts as "Da".
+  function homeAdd(l, n, q, z, p){
+    var k = catKey(n), c = (l.catalog || {})[k]; if (!c) return;
+    var pt = countPatch(c, (homeCnt(c) || 0) + q); pt.st = '';
+    if (z){ pt.sm = z.m; pt.su = z.u; }
+    for (var f in pt){ c[f] = pt[f]; p['catalog.' + k + '.' + f] = pt[f]; }
+  }
   // "Leer" also sets the amount at home to 0.
-  function setStock(l, k, st){ setHome(l, k, st === 'out' ? {st: st, hm: 0} : {st: st}); }
+  function setStock(l, k, st){ var c = l.catalog[k]; setHome(l, k, st === 'out' ? Object.assign(countPatch(c, 0), {st: st}) : {st: st}); }
   function homeList(l){
     var cat = l.catalog || {}, keys = Object.keys(cat), cats = catList(l);
     if (!keys.length) return [h('p', {class:'hint', text:'Noch keine gemerkten Einträge. Alles, was du einkaufst, erscheint hier.'})];
@@ -1724,7 +1738,7 @@
     var prods = products(l), prodNames = Object.keys(prods).map(function(x){ return prods[x].n; });
     // Sort order per phone: status (default), name, amount at home, last bought, most often bought.
     var hs = lsGet(KEY + ':homesort') || 'st', byName = function(a, b){ return cat[a].n.localeCompare(cat[b].n, 'de'); };
-    var hmOf = function(k){ return typeof cat[k].hm === 'number' ? cat[k].hm : cat[k].st === 'out' ? 0 : Infinity; };
+    var hmOf = function(k){ var n = homeCnt(cat[k]); return n !== null ? n : cat[k].st === 'out' ? 0 : Infinity; };
     var stRank = function(a, b){ var sa = cat[a].st || '', sb = cat[b].st || '', r = {out: 0, low: 1, '': 2};
       return hs === 'name' ? byName(a, b) : hs === 'hm' ? hmOf(a) - hmOf(b) || byName(a, b) : hs === 'new' ? (cat[b].t || 0) - (cat[a].t || 0) || byName(a, b)
         : hs === 'often' ? (cat[b].c || 0) - (cat[a].c || 0) || byName(a, b) : r[sa] - r[sb] || byName(a, b); };
@@ -1744,17 +1758,14 @@
     }}));
     var homeOf = function(k){ var p = cat[k].pr && prods[cat[k].pr.toLowerCase()]; return p ? cat[p.keys.slice().sort(stRank)[0]].cat : cat[k].cat; };
     var prodBlock = function(p){
-      var vs = p.keys.slice().sort(stRank), cs = vs.map(function(k){ return cat[k]; }), low = cheapest(cs);
-      var units = cs.filter(function(c){ return typeof c.hm === 'number'; }), oneUnit = units.length && units.every(function(c){ return (c.hu || '') === (units[0].hu || ''); });
-      var total = oneUnit ? Math.round(units.reduce(function(s, c){ return s + c.hm; }, 0) * 100) / 100 : null;
+      var vs = p.keys.slice().sort(stRank), cs = vs.map(function(k){ return cat[k]; });
+      var known = cs.filter(function(c){ return homeCnt(c) !== null; }), total = known.length ? known.reduce(function(s, c){ return s + homeCnt(c); }, 0) : null;
       var allOut = cs.every(function(c){ return c.st === 'out'; }), anyLow = cs.some(function(c){ return c.st; });
       var onGen = l.items.some(function(i){ return !i.d && i.gen && i.n.toLowerCase() === p.n.toLowerCase(); });
       return h('div', {class:'prod' + (allOut ? ' st-out' : '')}, [
         h('div', {class:'prodhead'}, [h('div', {class:'name'}, [h('b', {text: p.n}), h('span', {class:'pmeta', text: ' · ' + cs.length + ' Sorten' +
-          (total !== null ? ' · ' + String(total).replace('.', ',') + ' ' + (units[0].hu || 'Stk.') + ' gesamt' : '') + (allOut ? ' · leer' : anyLow ? ' · knapp' : '')})]),
-          onGen ? h('span', {class:'onlist', text:'egal welche: auf der Liste'}) : h('button', {type:'button', class:'tolist', text:'+ egal welche', onclick: function(){ addGeneric(l, p.n); }})]),
-        low !== null ? h('div', {class:'pcompare'}, cs.filter(function(c){ return typeof c.p === 'number'; }).sort(function(a, b){ return a.p - b.p; }).map(function(c){
-          return h('span', {class: c.p === low ? 'best' : ''}, [document.createTextNode(c.n + ' '), h('b', {text: euro(c.p)})]); })) : null
+          (total !== null ? ' · ' + total + ' Stk. gesamt' : '') + (allOut ? ' · leer' : anyLow ? ' · knapp' : '')})]),
+          onGen ? h('span', {class:'onlist', text:'egal welche: auf der Liste'}) : h('button', {type:'button', class:'tolist', text:'+ egal welche', onclick: function(){ addGeneric(l, p.n); }})])
       ].concat(vs.filter(fm).map(function(k){ return homeRow(k, true); })));
     };
     var sections = cats.concat(['']).filter(function(cn){ return !hc || (hc === '~' ? !cn : cn === hc); }).map(function(cn){
@@ -1773,28 +1784,28 @@
         onchange: function(e){ setHome(l, k, {pr: e.target.value.trim()}); }});
       var cs = inProd ? null : h('select', {class:'catsel', 'aria-label':'Kategorie von ' + c.n, onchange: function(e){ setCat(l, k, e.target.value); }},
         [h('option', {value:'', text:'Kategorie …'})].concat(cats.map(function(x){ return h('option', {value: x, text: x, selected: c.cat === x}); })));
-      // Amount at home: stepper + unit; 0 counts as empty, a new amount above 0 as "da" again.
-      var hm = typeof c.hm === 'number' ? c.hm : null;
-      var step = function(d){
-        var v = Math.max(0, Math.round(((hm || 0) + d) * 100) / 100), pt = {hm: v};
-        if (v === 0) pt.st = 'out'; else if (c.st === 'out') pt.st = '';
+      // Pieces at home (stepper; 0 counts as empty, more than 0 as "da" again) and the size of one piece.
+      var hm = homeCnt(c), z = homeSize(c);
+      var setCnt = function(v){
+        var pt = countPatch(c, v);
+        if (v === 0) pt.st = 'out'; else if (v > 0 && c.st === 'out') pt.st = '';
         setHome(l, k, pt);
       };
-      var amt = h('input', {class:'hmin', type:'number', inputmode:'decimal', min:'0', step:'any', value: hm !== null ? String(hm) : '', placeholder:'–',
-        'aria-label':'Menge zuhause ' + c.n, onchange: function(e){
-          var v = parseFloat(e.target.value), pt = {hm: isNaN(v) ? null : v};
-          if (v === 0) pt.st = 'out'; else if (v > 0 && c.st === 'out') pt.st = '';
-          setHome(l, k, pt); }});
-      var un = h('select', {class:'catsel hu', 'aria-label':'Einheit ' + c.n, onchange: function(e){ setHome(l, k, {hu: e.target.value}); }},
-        [h('option', {value:'', text:'Stk.'})].concat(UNITS.filter(function(u){ return u !== 'Stk.'; }).map(function(u){ return h('option', {value: u, text: u, selected: c.hu === u}); })));
+      var step = function(d){ setCnt(Math.max(0, Math.round((hm || 0) + d))); };
+      var amt = h('input', {class:'hmin', type:'number', inputmode:'numeric', min:'0', step:'1', value: hm !== null ? String(hm) : '', placeholder:'–',
+        'aria-label':'Stück zuhause ' + c.n, onchange: function(e){ var v = parseInt(e.target.value, 10); if (isNaN(v)) setHome(l, k, countPatch(c, null)); else setCnt(Math.max(0, v)); }});
+      var szIn = h('input', {class:'hmin hsz', type:'number', inputmode:'decimal', min:'0', step:'any', value: z ? String(z.m) : '', placeholder:'Größe',
+        'aria-label':'Größe pro Stück ' + c.n, onchange: function(e){ var v = parseFloat(e.target.value); setHome(l, k, v > 0 ? {sm: v, su: z ? z.u : 'g', hu: '', hm: hm} : {sm: null, su: ''}); }});
+      var un = h('select', {class:'catsel hu', 'aria-label':'Einheit der Größe ' + c.n, onchange: function(e){ setHome(l, k, z ? {sm: z.m, su: e.target.value, hu: '', hm: hm} : {su: e.target.value}); }},
+        ['g', 'kg', 'ml', 'l', 'Stk.'].map(function(u){ return h('option', {value: u, text: u, selected: (z ? z.u : c.su || 'g') === u}); }));
       return h('div', {class:'home st-' + (c.st || 'ok') + (inProd ? ' variant' : '')}, [
         h('div', {class:'hrow'}, [h('div', {class:'name', text: c.n}),
           confirmBtn('home:' + k, '×', 'Entfernen?', 'attdel', function(){
             delete l.catalog[k]; var p = {}; p['catalog.' + k] = DEL; push(l, p); changed('„' + c.n + '“ entfernt'); })]),
         h('div', {class:'note'}, [cs, pin, on ? h('span', {class:'onlist', text:'auf der Liste'})
           : h('button', {type:'button', class:'tolist', text:'+ auf die Liste', onclick: function(){ takeOver(l, c); }})]),
-        h('div', {class:'hrow'}, [h('div', {class:'stepper'}, [h('button', {type:'button', text:'−', 'aria-label':'weniger', onclick: function(){ step(-1); }}), amt, un,
-            h('button', {type:'button', text:'+', 'aria-label':'mehr', onclick: function(){ step(1); }})]),
+        h('div', {class:'hrow'}, [h('div', {class:'stepper'}, [h('button', {type:'button', text:'−', 'aria-label':'weniger', onclick: function(){ step(-1); }}), amt,
+            h('button', {type:'button', text:'+', 'aria-label':'mehr', onclick: function(){ step(1); }}), h('span', {class:'hlab', text:'Stk. à'}), szIn, un]),
           h('div', {class:'stock', role:'group', 'aria-label':'Vorrat ' + c.n}, order.map(function(o){
             return h('button', {type:'button', class:'stbtn ' + (o[0] || 'ok'), 'aria-pressed': String((c.st || '') === o[0]), text: o[1],
               onclick: function(){ setStock(l, k, o[0]); }});
@@ -1936,7 +1947,7 @@
           'Das Foto bzw. PDF zeigt einen Kassenbon oder eine Rechnung. Lies alle gekauften Artikel aus. Pro Artikel: name = gut lesbarer Name ohne Artikelnummern, ' +
           'qty = gekaufte Stückzahl (bei Gewichtsware 1); steht in der Zeile oder in einer Zeile darüber oder darunter z. B. „2 x 1,49“ oder „2 Stk“, ist qty 2; ' +
           'derselbe Artikel in mehreren Zeilen wird zu einer Zeile zusammengezählt. unitPrice = Preis pro Stück in Euro nach Rabatten, die zu dieser Zeile gehören (Pfand dazurechnen), ' +
-          'lineTotal = Betrag der ganzen Zeile nach diesen Rabatten. ' +
+          'lineTotal = Betrag der ganzen Zeile nach diesen Rabatten. amount + unit = Packungsgröße pro Stück, nur wenn sie auf dem Bon steht (z. B. „1L“ = 1 l, „500G“ = 500 g; unit eine von g, kg, ml, l, Stk.). ' +
           'text = Originaltext der Bon-Zeile. ' +
           'match = wenn der Artikel einem dieser Einträge der Einkaufsliste entspricht, genau dessen Text, sonst leer lassen; ein Eintrag kann auch nur ein Oberbegriff sein (z. B. „Milch“ für „Guten Morgen Milch“): ' + JSON.stringify(names) + '. ' +
           (known.length ? 'Ist der Artikel dasselbe Produkt wie einer dieser gemerkten Artikel (gleiche Marke und Sorte, nur andere Schreibweise, Händlerkürzel oder Größenangabe), ' +
@@ -1955,7 +1966,8 @@
         // The line amount corrects a missed quantity, e.g. 2.98 at 1.49 per piece = 2.
         var q = x.qty >= 1 ? Math.round(x.qty) : 1, up = x.unitPrice, f = up > 0 && x.lineTotal > 0 ? Math.round(x.lineTotal / up) : 0;
         if (f > q && Math.abs(f * up - x.lineTotal) < 0.02) q = f;
-        return {n: String(x.name).slice(0, 120), raw: String(x.text || x.name).slice(0, 120), q: q, p: typeof up === 'number' ? Math.round(up * 100) / 100 : null, m: m ? m.id : null, on: true};
+        return {n: String(x.name).slice(0, 120), raw: String(x.text || x.name).slice(0, 120), q: q, p: typeof up === 'number' ? Math.round(up * 100) / 100 : null, m: m ? m.id : null, on: true,
+          z: x.amount > 0 ? {m: x.amount, u: normUnit(x.unit)} : null};
       }).concat((out.discounts || []).filter(function(d){ return d && d.amount > 0; }).map(function(d){
         return {n: String(d.name || 'Rabatt').slice(0, 120), q: 1, p: -Math.round(d.amount * 100) / 100, m: null, on: true, disc: true};
       }))};
@@ -2010,9 +2022,10 @@
     var payer = keep(h('input', {id:'bill-payer', 'aria-label':'Bezahlt von', placeholder:'Name', value: bv('bill-payer', data.lastPayer || data.nick || ''),
       list:'bill-people', autocomplete:'off', maxlength:'30'}));
     var sum = h('p', {class:'bsum'}), hint = h('p', {class:'hint autohint'});
-    var mk = function(key, label, q, pre, w){
+    var mk = function(key, label, q, pre, w, z){
       return {
         q: keep(h('input', {id:'bq-' + key, class:'bq', type:'number', inputmode:'numeric', min:'1', step:'1', value: bv('bq-' + key, String(q)), 'aria-label':'Anzahl ' + label})),
+        z: keep(h('input', {id:'bz-' + key, class:'bz', value: bv('bz-' + key, sizeText(z)), placeholder:'Größe', autocomplete:'off', maxlength:'12', 'aria-label':'Größe pro Stück ' + label})),
         p: keep(h('input', {id:'bp-' + key, class:'bp', type:'number', inputmode:'decimal', step:'0.01', value: bv('bp-' + key, pre !== null ? String(pre) : ''),
           placeholder:'€/Stück', 'aria-label':'Preis pro Stück ' + label})),
         who: keep(h('input', {id:'bw-' + key, class:'bw', placeholder:'alle', value: bv('bw-' + key, w || ''), list:'bill-people', autocomplete:'off', maxlength:'30', 'aria-label':'Für wen: ' + label}))};
@@ -2020,26 +2033,27 @@
     var rows = items.map(function(i){
       var nm = i.vr || i.n, c = (l.catalog || {})[catKey(nm)], x = hit[i.id];
       var pre = x && x.p !== null ? x.p : typeof i.p === 'number' ? i.p : c && typeof c.p === 'number' ? c.p : null;
-      var r = mk(i.id, nm, x ? x.q : qty(i), pre, i.a);
-      r.i = i; r.spec = specOf(i, x);
+      var sp = specOf(i, x), cz = (l.catalog || {})[catKey(sp || nm)];
+      var r = mk(i.id, nm, x ? x.q : qty(i), pre, i.a, x && x.z || (cz ? homeSize(cz) : null));
+      r.i = i; r.spec = sp;
       r.tr = h('span', {class:'trendslot'}); r.last = priceTrend(l, nm)[0];
       var scanNote = x ? h('small', {class:'bscan', text: (i.d ? '' : 'nicht abgehakt · ') + 'Bon: ' + (x.raw || x.n)}) : null;
       if (x && !i.d){
         // Unticking a wrongly matched entry keeps it open on the list; the receipt line becomes "neu vom Bon".
         var cb = h('input', {type:'checkbox', id:'bm-' + i.id, checked: true, 'aria-label': nm + ' übernehmen', onchange: function(){ x.m = null; render(); }});
-        r.el = h('li', null, [h('label', {class:'bn', for: cb.id}, [cb, h('span', {text: nm + (r.spec ? ' → ' + r.spec : '')}), r.tr, scanNote]), h('div', {class:'brow'}, [r.q, r.p, r.who])]);
+        r.el = h('li', null, [h('label', {class:'bn', for: cb.id}, [cb, h('span', {text: nm + (r.spec ? ' → ' + r.spec : '')}), r.tr, scanNote]), h('div', {class:'brow brow4'}, [r.q, r.z, r.p, r.who])]);
       }
       else r.el = h('li', null, [h('div', {class:'bn'}, [document.createTextNode(nm + (r.spec ? ' → ' + r.spec : '')), r.tr, scanNote]),
-        h('div', {class:'brow'}, [r.q, r.p, r.who])]);
+        h('div', {class:'brow brow4'}, [r.q, r.z, r.p, r.who])]);
       return r;
     }).concat(extra.map(function(x){
-      var key = 'x' + lines.indexOf(x), r = mk(key, x.n, x.q, x.p);
+      var cx = (l.catalog || {})[catKey(x.n)], key = 'x' + lines.indexOf(x), r = mk(key, x.n, x.q, x.p, '', x.z || (cx ? homeSize(cx) : null));
       r.x = x;
       r.on = keep(h('input', {type:'checkbox', id:'bo-' + key, checked: bv('bo-' + key, x.on), 'aria-label': x.n + ' übernehmen'}));
       r.on.addEventListener('change', function(){ billVals[r.on.id] = r.on.checked; upd(); });
       r.tr = h('span', {class:'trendslot'}); r.last = priceTrend(l, x.n)[0];
       r.el = h('li', {class:'bextra'}, [h('label', {class:'bn', for: r.on.id}, [r.on, h('span', {text: x.n}), r.tr, h('small', {class:'bscan', text: x.disc ? 'Rabatt vom Bon' : (l.catalog || {})[catKey(x.n)] ? 'gemerkt' + (x.raw && x.raw !== x.n ? ' · Bon: ' + x.raw : '') : 'neu vom Bon'})]),
-        h('div', {class:'brow'}, [r.q, r.p, r.who])]);
+        h('div', {class:'brow brow4'}, [r.q, r.z, r.p, r.who])]);
       return r;
     }));
     var upd = function(){
@@ -2098,6 +2112,7 @@
             if (rem(l)) homeBought(l, n);
             if (!isNaN(pr) || r.spec) remember(l, {n: n, p: isNaN(pr) ? null : pr, g: og}, !!r.i && !r.spec, true);
             if (r.spec && rem(l)) linkVariant(l, r.i.n, r.spec, p);
+            if (rem(l)) homeAdd(l, n, q, parseSize(r.z.value), p);
           });
           l.bills = l.bills || {}; l.bills[bid] = bill; p['bills.' + bid] = bill;
           logAct(l, 'bill', bill.items.map(function(x){ return x.n; }));
@@ -2112,7 +2127,7 @@
           h('div', {class:'sheethead'}, [h('h3', {text:'Einkauf abrechnen'}), h('button', {type:'button', class:'ghost', text:'Schließen', onclick: close})]),
           scanBox,
           h('label', {class:'blabel', for:'bill-payer', text:'Bezahlt von (an der Kassa)'}), payer, people, hint,
-          rows.length ? h('div', {class:'brow bhead', 'aria-hidden':'true'}, [h('span', {text:'Anzahl'}), h('span', {text:'€ pro Stück'}), h('span', {text:'Für'})]) : null,
+          rows.length ? h('div', {class:'brow brow4 bhead', 'aria-hidden':'true'}, [h('span', {text:'Anzahl'}), h('span', {text:'Größe'}), h('span', {text:'€ pro Stück'}), h('span', {text:'Für'})]) : null,
           h('ul', {class:'blist'}, rows.map(function(r){ return r.el; })),
           sum,
           h('p', {class:'hint', text:'„Bezahlt von“ = wer an der Kassa bezahlt hat. „Für“ = wer den Artikel übernimmt, leer = alle teilen. Der Beleg bleibt offen, bis die Bezahlung bestätigt ist.'}),

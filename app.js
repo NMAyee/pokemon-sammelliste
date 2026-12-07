@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 107;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 108;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -2221,7 +2221,8 @@
   function keep(el){ el.addEventListener('input', function(){ billVals[el.id] = el.type === 'checkbox' ? el.checked : el.value; }); return el; }
   var NEWG = '+new';
   // A list entry like "Milch" matched to the receipt line "Guten Morgen Milch" is a generic term: the real article is remembered.
-  function specOf(i, x){ return x && !i.vr && x.n && x.n.trim().toLowerCase() !== i.n.trim().toLowerCase() ? x.n : ''; }
+  // x.nn = article name typed in the bill window ("Unsere Besten" -> "Ciabatta")
+  function specOf(i, x){ var xn = x && (x.nn || x.n); return xn && !i.vr && xn.trim().toLowerCase() !== i.n.trim().toLowerCase() ? xn : ''; }
   function linkVariant(l, gen, spec, p){
     var cat = l.catalog || {}, ck = catKey(spec), c = cat[ck], gk = catKey(gen), gc = cat[gk];
     if (c && !c.pr){ c.pr = gen; p['catalog.' + ck + '.pr'] = gen; }
@@ -2252,7 +2253,7 @@
       var pre = x && x.p !== null ? x.p : typeof i.p === 'number' ? i.p : c && typeof c.p === 'number' ? c.p : null;
       var sp = specOf(i, x), cz = (l.catalog || {})[catKey(sp || nm)];
       var r = mk(i.id, nm, x ? x.q : qty(i), pre, i.a, x && x.z || (cz ? homeSize(cz) : null));
-      r.i = i; r.spec = sp;
+      r.i = i; r.spec = sp; r.hx = x;
       r.tr = h('span', {class:'trendslot'}); r.last = priceTrend(l, nm)[0];
       var scanNote = x ? h('small', {class:'bscan', text: (i.d ? '' : 'nicht abgehakt · ') + 'Bon: ' + (x.raw || x.n)}) : null;
       if (x && !i.d){
@@ -2262,6 +2263,7 @@
       }
       else r.el = h('li', null, [h('div', {class:'bn'}, [document.createTextNode(nm + (r.spec ? ' → ' + r.spec : '')), r.tr, scanNote]),
         h('div', {class:'brow brow4'}, [r.q, r.z, r.p, r.who])]);
+      if (x) r.el.appendChild(assignBox(x));
       return r;
     }).concat(extra.map(function(x){
       var cx = (l.catalog || {})[catKey(x.n)], key = 'x' + lines.indexOf(x), r = mk(key, x.n, x.q, x.p, '', x.z || (cx ? homeSize(cx) : null));
@@ -2271,8 +2273,21 @@
       r.tr = h('span', {class:'trendslot'}); r.last = priceTrend(l, x.n)[0];
       r.el = h('li', {class:'bextra'}, [h('label', {class:'bn', for: r.on.id}, [r.on, h('span', {text: x.n}), r.tr, h('small', {class:'bscan', text: x.disc ? 'Rabatt vom Bon' : (l.catalog || {})[catKey(x.n)] ? 'gemerkt' + (x.raw && x.raw !== x.n ? ' · Bon: ' + x.raw : '') : 'neu vom Bon'})]),
         h('div', {class:'brow brow4'}, [r.q, r.z, r.p, r.who])]);
+      if (!x.disc) r.el.appendChild(assignBox(x));
       return r;
     }));
+    // Every receipt line can be given to another list entry (or none = "neu vom Bon") and get a better name;
+    // a line taking an entry another line had frees that one.
+    function assignBox(x){
+      var open = l.items.filter(function(i){ return !i.bid; });
+      var sel = h('select', {class:'catsel', 'aria-label':'Bon-Zeile zuordnen: ' + (x.raw || x.n), onchange: function(e){
+        var v = e.target.value || null;
+        if (v) lines.forEach(function(o){ if (o !== x && o.m === v) o.m = null; });
+        x.m = v; render(); }},
+        [h('option', {value:'', text:'neu vom Bon (kein Listeneintrag)'})].concat(open.map(function(i){ return h('option', {value: i.id, text: 'für: ' + (i.vr || i.n) + (i.d ? ' ✓' : ''), selected: x.m === i.id}); })));
+      var nm = h('input', {class:'bname', value: x.nn || x.n, maxlength:'120', placeholder:'Artikelname', 'aria-label':'Gemerkt als', oninput: function(e){ x.nn = e.target.value.trim(); }});
+      return h('div', {class:'bassign'}, [sel, h('label', {class:'bnamel'}, [document.createTextNode('gemerkt als'), nm])]);
+    }
     var upd = function(){
       var t = rows.reduce(function(s, r){ if (r.on && !r.on.checked) return s; var p = parseFloat(r.p.value), q = parseInt(r.q.value, 10) || 1; return s + (isNaN(p) ? 0 : p * q); }, 0);
       sum.textContent = 'Summe ' + money(t) + (scan && scan.total !== null && scan.total !== undefined ? ' · Bon ' + money(scan.total) : '');
@@ -2313,7 +2328,8 @@
             collapsed[l.id + '/' + ng.id] = true; lsSet(KEY + ':collapsed', JSON.stringify(collapsed));
           }
           use.forEach(function(r, ix){
-            var pr = parseFloat(r.p.value), n = r.i ? r.i.vr || r.spec || r.i.n : r.x.n, q = parseInt(r.q.value, 10) > 1 ? parseInt(r.q.value, 10) : 1, w = normName(l, r.who.value);
+            if (r.i) r.spec = specOf(r.i, r.hx);   // the name may have been changed after the last render
+            var pr = parseFloat(r.p.value), n = r.i ? r.i.vr || r.spec || r.i.n : (r.x.nn || r.x.n).trim(), q = parseInt(r.q.value, 10) > 1 ? parseInt(r.q.value, 10) : 1, w = normName(l, r.who.value);
             var og = r.i ? r.i.g : scan && scan.g && scan.g !== NEWG ? scan.g : l.groups[0] && l.groups[0].id;
             bill.items.push({n: n, q: q, p: isNaN(pr) ? null : pr, w: w});
             if (ng && !(r.x && r.x.disc)){

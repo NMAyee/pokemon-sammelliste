@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 90;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 91;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -2504,7 +2504,10 @@
       h('button', {type:'button', class:'ghost', text:'Person einladen', onclick: connectSpace})].concat(joinPart));
     var mine = data.lists.filter(function(l){ return !l.archived && !untouched(l); });
     return h('div', {class:'spacebox'}, [
-      h('p', {class:'hint', text: (spaceInfo || (fb ? 'Verbunden' : 'Verbindet …')) + (spaceInfo && whoText() !== 'der verbundenen Person' ? ' mit ' + whoText() : '') + '. Diese Listen habt ihr beide:'}),
+      h('p', {class:'hint', text: spaceInfo && spaceInfo !== 'Verbunden' ? spaceInfo + '.'
+        : !spaceInfo ? 'Verbindung wird hergestellt …'
+        : whoText() !== 'der verbundenen Person' ? 'Du bist mit ' + whoText() + ' verbunden. Die angehakten Listen seht ihr beide:'
+        : 'Du bist mit einer anderen Person verbunden. Die angehakten Listen seht ihr beide:'}),
       h('ul', {class:'spacelists'}, mine.map(function(l){
         var cb = h('input', {type:'checkbox', id:'sp-' + l.id, checked: !!l.shared && !l.priv, onchange: function(){ setSpaceShare(l, cb.checked); }});
         return h('li', null, [h('label', {for: cb.id}, [cb, h('span', {text: l.t})])]);

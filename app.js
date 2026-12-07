@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 112;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 113;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1888,7 +1888,7 @@
   }
   // Home stock: every remembered entry has a state; "leer" puts it on the list, buying it (tick / receipt) resets it.
   // homeView[list id]: true = Zuhause, 'rec' = Rezepte; homeOn = any of the two (they hide the list, progress and receipts).
-  var homeView = {}, recOpen = null, recEdit = null, recPor = {}, homeRen = null, homeEdit = null;
+  var homeView = {}, recOpen = null, recEdit = null, recPor = {}, homeRen = null, homeEdit = null, homePr = null;
   function homeOn(l){ return rem(l) && !!homeView[l.id]; }
   function recOn(l){ return rem(l) && homeView[l.id] === 'rec'; }
   function homeBought(l, n){
@@ -1953,6 +1953,7 @@
       autoCat(l, none).then(function(n){ toast(n + ' Artikel einsortiert'); }, function(err){ toast('Nicht einsortiert (' + aiErr(err) + ')'); render(); });
     }})] : [];
     var prods = products(l), prodNames = Object.keys(prods).map(function(x){ return prods[x].n; });
+    var allPr = keys.map(function(k){ return (cat[k].pr || '').trim(); }).filter(function(x, i, a){ return x && a.map(function(y){ return y.toLowerCase(); }).indexOf(x.toLowerCase()) === i; }).sort(function(a, b){ return a.localeCompare(b, 'de'); });
     // Sort order per phone: status (default), name, amount at home, last bought, most often bought.
     var hs = lsGet(KEY + ':homesort') || 'st', byName = function(a, b){ return cat[a].n.localeCompare(cat[b].n, 'de'); };
     var hmOf = function(k){ var n = homeCnt(cat[k]); return n !== null ? n : cat[k].st === 'out' ? 0 : Infinity; };
@@ -2002,8 +2003,14 @@
     });
     function homeRow(k, inProd){
       var c = cat[k], on = !!openItem(l, c.n);
-      var pin = h('input', {class:'prin', 'aria-label':'Produkt von ' + c.n, placeholder:'Produkt …', value: c.pr || '', list:'prod-names', maxlength:'40',
-        onchange: function(e){ setHome(l, k, {pr: e.target.value.trim()}); }});
+      // Product: a real choice list of all products in use, plus "Neues Produkt …" (then a text field)
+      var pin = homePr === k ? h('input', {id:'home-pr', class:'prin', 'aria-label':'Neues Produkt für ' + c.n, placeholder:'Neues Produkt …', value: '', maxlength:'40',
+          onkeydown: function(e){ if (e.key === 'Enter'){ e.preventDefault(); e.target.blur(); } else if (e.key === 'Escape'){ homePr = null; render(); } },
+          onblur: function(e){ homePr = null; var v = e.target.value.trim(); if (v) setHome(l, k, {pr: v}); else render(); }})
+        : h('select', {class:'catsel prin', 'aria-label':'Produkt von ' + c.n, onchange: function(e){
+            if (e.target.value === '~new'){ homePr = k; render(); var f = document.getElementById('home-pr'); if (f) f.focus(); } else setHome(l, k, {pr: e.target.value}); }},
+          [h('option', {value:'', text:'Produkt …'})].concat(allPr.map(function(x){ return h('option', {value: x, text: x, selected: (c.pr || '').toLowerCase() === x.toLowerCase()}); }),
+            [h('option', {value:'~new', text:'+ Neues Produkt …'})]));
       var cs = inProd ? null : h('select', {class:'catsel', 'aria-label':'Kategorie von ' + c.n, onchange: function(e){ setCat(l, k, e.target.value); }},
         [h('option', {value:'', text:'Kategorie …'})].concat(cats.map(function(x){ return h('option', {value: x, text: x, selected: c.cat === x}); })));
       // Pieces at home (stepper; 0 counts as empty, more than 0 as "da" again) and the size of one piece.

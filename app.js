@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 102;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 103;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1534,16 +1534,34 @@
     });
   }
   // What is at home for an ingredient: the remembered article itself or the variants of a product with that name.
+  // Loose match for ingredients: singular/plural ("Zwiebeln" = "Zwiebel"), a counting word ("Knoblauchzehe" = "Knoblauch"),
+  // one word of several ("Rote Zwiebel" = "Zwiebel"), extras after a comma ("Zitrone, gewachst").
+  var PARTS = ['zeh', 'knoll', 'stang', 'bund', 'blatt', 'blätt', 'scheib', 'würfel', 'zweig', 'stück'];
+  function stem(w){ return w.length > 4 ? w.replace(/(en|n|e|s)$/, '') : w; }
+  function sameThing(a, b){
+    var wa = String(a).split(/[,(]/)[0].toLowerCase().replace(/[^a-zäöüß]+/g, ' ').trim().split(' '), wb = String(b).split(/[,(]/)[0].toLowerCase().replace(/[^a-zäöüß]+/g, ' ').trim().split(' ');
+    var eq = function(x, y){
+      if (!x || !y) return false; if (x === y || x + 'er' === y || y + 'er' === x) return true;
+      var lg = x.length > y.length ? x : y, sh = lg === x ? y : x;
+      // German compounds name the thing at the end: an "Ofenkartoffel" is a "Kartoffel"
+      return sh.length >= 4 && lg.indexOf(sh) === 0 && PARTS.indexOf(stem(lg.slice(sh.length))) >= 0 || sh.length >= 5 && lg.slice(-sh.length) === sh;
+    };
+    if (eq(stem(wa.join('')), stem(wb.join('')))) return true;
+    // one word against several: any of them ("Petersilie glatt", "Rote Zwiebel")
+    var one = wa.length === 1 ? wa : wb.length === 1 ? wb : null, many = one === wa ? wb : wa;
+    return !!one && many.length > 1 && many.some(function(w){ return eq(stem(w), stem(one[0])); });
+  }
   function homeInfo(l, n){
     if (!rem(l)) return null;
-    var cat = l.catalog || {}, c = cat[catKey(n)], x = n.trim().toLowerCase();
-    var vs = c ? [c] : Object.keys(cat).map(function(k){ return cat[k]; }).filter(function(v){ return (v.pr || '').trim().toLowerCase() === x; });
+    var cat = l.catalog || {}, c = cat[catKey(n)], all = Object.keys(cat).map(function(k){ return cat[k]; });
+    var vs = c ? [c] : all.filter(function(v){ return v.pr && sameThing(v.pr, n); });
+    if (!vs.length) vs = all.filter(function(v){ return sameThing(v.n, n); });
     if (!vs.length) return null;
     var da = vs.filter(function(v){ return v.st !== 'out' && homeCnt(v) !== 0; });
     if (!da.length) return {have: false, txt: 'zuhause leer'};
     return {have: !da.every(function(v){ return v.st === 'low'; }), txt: 'zuhause: ' + da.map(function(v){
       var k = homeCnt(v), z = homeSize(v);
-      return (vs.length > 1 ? v.n + ' ' : '') + (k !== null ? k + ' Stk.' + (z ? ' à ' + sizeText(z) : '') : v.st === 'low' ? 'wenig' : 'da');
+      return (vs.length > 1 || v.n.toLowerCase() !== n.trim().toLowerCase() ? v.n + ' ' : '') + (k !== null ? k + ' Stk.' + (z ? ' à ' + sizeText(z) : '') : v.st === 'low' ? 'wenig' : 'da');
     }).join(', ')};
   }
   // recipe = true: what is at home starts unticked; a plain shopping list keeps everything ticked.

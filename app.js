@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 109;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 110;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -2379,6 +2379,13 @@
           h('div', {class:'sheethead'}, [h('h3', {text:'Einkauf abrechnen'}), h('button', {type:'button', class:'ghost', text:'Schließen', onclick: close})]),
           scanBox,
           h('label', {class:'blabel', for:'bill-payer', text:'Bezahlt von (an der Kassa)'}), payer, people, hint,
+          // "Für" of every line at once: all for the payer, or back to everyone (empty = alle)
+          rows.length ? h('div', {class:'row'}, [
+            h('button', {type:'button', class:'ghost', text:'Alles für den Zahler', onclick: function(){
+              var v = payer.value.trim(); if (!v){ hint.textContent = 'Bitte zuerst eintragen, wer bezahlt hat.'; payer.focus(); return; }
+              rows.forEach(function(r){ r.who.value = v; billVals[r.who.id] = v; }); upd(); }}),
+            h('button', {type:'button', class:'ghost', text:'Alles für alle', onclick: function(){
+              rows.forEach(function(r){ r.who.value = ''; billVals[r.who.id] = ''; }); upd(); }})]) : null,
           rows.length ? h('div', {class:'brow brow4 bhead', 'aria-hidden':'true'}, [h('span', {text:'Anzahl'}), h('span', {text:'Größe'}), h('span', {text:'€ pro Stück'}), h('span', {text:'Für'})]) : null,
           h('ul', {class:'blist'}, rows.map(function(r){ return r.el; })),
           sum,

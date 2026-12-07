@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 105;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 106;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1551,20 +1551,37 @@
     var one = wa.length === 1 ? wa : wb.length === 1 ? wb : null, many = one === wa ? wb : wa;
     return !!one && many.length > 1 && many.some(function(w){ return eq(stem(w), stem(one[0])); });
   }
-  function homeInfo(l, n){
+  // need = {m, u, q} of the entry: compared with pieces × size at home (g/kg and ml/l converted); enough null = cannot tell.
+  var BASE = {g: ['g', 1], kg: ['g', 1000], ml: ['ml', 1], l: ['ml', 1000], 'Stk.': ['stk', 1], '': ['stk', 1], 'Pkg.': ['pkg', 1]};
+  function homeInfo(l, n, need){
     if (!rem(l)) return null;
     var cat = l.catalog || {}, vs = Object.keys(cat).map(function(k){ return cat[k]; }).filter(function(v){ return sameThing(v.n, n) || v.pr && sameThing(v.pr, n); });
     if (!vs.length) return null;
     var da = vs.filter(knownHome);
     if (!da.length) return vs.some(function(v){ return v.st === 'out'; }) ? {have: false, txt: 'zuhause leer'} : null;
-    return {have: !da.every(function(v){ return v.st === 'low'; }), txt: 'zuhause: ' + da.map(function(v){
+    var enough = null;
+    if (da.every(function(v){ return v.st === 'low'; })) enough = false;
+    else if (need){
+      var nb = need.m > 0 ? BASE[need.u || ''] : BASE[''], amt = need.m > 0 ? need.m * nb[1] : need.q || 1, tot = 0, sure = true;
+      da.forEach(function(v){
+        var k = homeCnt(v), z = homeSize(v), zb = z && BASE[z.u || ''];
+        if (k === null) sure = false;
+        else if (nb[0] === 'stk' || nb[0] === 'pkg') tot += k;
+        else if (zb && zb[0] === nb[0]) tot += k * z.m * zb[1];
+        else sure = false;
+      });
+      enough = tot >= amt - 1e-9 ? true : sure ? false : null;
+    }
+    return {have: true, enough: enough, txt: 'zuhause: ' + da.map(function(v){
       var k = homeCnt(v), z = homeSize(v);
       return (vs.length > 1 || v.n.toLowerCase() !== n.trim().toLowerCase() ? v.n + ' ' : '') + (k !== null ? k + ' Stk.' + (z ? ' à ' + sizeText(z) : '') : v.st === 'low' ? 'wenig' : 'da');
-    }).join(', ')};
+    }).join(', ') + (enough === false && need && da.some(function(v){ return v.st !== 'low'; }) ? ' – zu wenig' : '')};
   }
-  // recipe = true: what is at home starts unticked; a plain shopping list keeps everything ticked.
+  // yellow = there (enough or cannot tell), green = there but too little, grey = empty
+  function hiNote(hi){ return hi ? h('small', {class:'bscan ' + homeCls(hi), text: hi.txt}) : null; }
+  function homeCls(hi){ return 'home-' + (!hi.have ? 'out' : hi.enough === false ? 'low' : 'ok'); }
   function withHome(l, items, recipe){
-    return items.map(function(x){ x.hi = homeInfo(l, x.n); x.on = !(recipe && x.hi && x.hi.have); return x; });
+    return items.map(function(x){ var hi = homeInfo(l, x.n, x); x.on = !(recipe && hi && hi.have && hi.enough !== false); return x; });
   }
   // Saved recipes: l.recipes.<id> = {t, items: [{n, q, m, u, note, g}]}, shared with the list.
   // Portions: amounts are kept for the recipe's own portions (m0) and scaled for the chosen ones; pieces are rounded up.
@@ -1642,8 +1659,8 @@
         }).concat([h('label', {class:'filepick small', for:'rec-ph', text:'+ Foto'}), pf])),
         h('h3', {text:'Zutaten'}), porRow(ps, render, false),
         h('ul', {class:'recitems'}, rc.items.map(function(x){
-          var hi = homeInfo(l, x.n), sm = scaleAmt(x.m, x.u, f), amt = x.m > 0 ? String(sm).replace('.', ',') + (x.u ? ' ' + x.u : '') : x.q > 1 ? x.q + ' Stk.' : '';
-          return h('li', null, [h('span', {text: (amt ? amt + ' ' : '') + x.n}), hi ? h('small', {class:'bscan home-' + (hi.have ? 'ok' : 'out'), text: hi.txt}) : null]);
+          var sm = scaleAmt(x.m, x.u, f), hi = homeInfo(l, x.n, {m: sm, u: x.u, q: x.q}), amt = x.m > 0 ? String(sm).replace('.', ',') + (x.u ? ' ' + x.u : '') : x.q > 1 ? x.q + ' Stk.' : '';
+          return h('li', null, [h('span', {text: (amt ? amt + ' ' : '') + x.n}), hi ? h('small', {class:'bscan ' + homeCls(hi), text: hi.txt}) : null]);
         })),
         h('button', {type:'button', text:'Zutaten auf die Liste', onclick: function(){ recOpen = null; openRecipe(l, id, ps.por); }}),
         h('div', {class:'row'}, [h('button', {type:'button', class:'ghost', text:'Bearbeiten', onclick: function(){
@@ -2086,7 +2103,7 @@
           oninput: function(e){ var v = parseInt(e.target.value, 10); x.q = v > 1 ? v : 1; }});
         return h('li', null, [h('label', {class:'bn aiitem', for: cb.id}, [cb, h('span', {text: x.n}),
           h('small', {class:'bscan', text: [x.note, g ? g.t : ''].filter(Boolean).join(' · ')}),
-          x.hi ? h('small', {class:'bscan home-' + (x.hi.have ? 'ok' : 'out'), text: x.hi.txt}) : null]),
+          hiNote(homeInfo(l, x.n, x))]),
           h('div', {class:'brow aibrow'}, [am, un, qn])]);
       })),
       a.rid ? h('p', {class:'hint', text:'Gespeichertes Rezept „' + a.title + '“ – was zuhause ist, ist abgewählt.'})
@@ -3079,9 +3096,9 @@
     var k = kind(l), q = k.qty ? qty(i) : 1, each = q > 1 && k.price && typeof i.p === 'number' ? q + ' × ' + euro(i.p) : '', who = k.who ? i.a : '', due = k.due && i.due && !(i.d && i.rep) ? i.due : '', cond = k.cond ? [i.zs, i.sel].filter(Boolean).join(' · ') : '', shp = k.shop ? i.sh || '' : '', ctg = k.shop && rem(l) && lsGet(KEY + ':bycat:' + l.id) === '1' ? catOf(l, i.n) : '', wsh = k.wish && i.wish && !i.d, subs = k.due ? i.sub || [] : [], rp = k.due && i.rep ? repText(i.rep) + (i.d && i.nx ? ' · wieder ' + dueText(i.nx) : '') + (i.rot && i.rot.length > 1 ? ' · ' + (i.d ? 'dann ' + nextTurn(i) : 'abwechselnd') : '') : '',
       pr = k.pri && i.pri && !i.d ? ['', 'hoch', 'mittel', 'niedrig'][i.pri] : '';
     // open shopping entries say what is already at home (only when something is there)
-    var hi = k.shop && rem(l) && !i.d ? homeInfo(l, i.n) : null; if (hi && !hi.have && hi.txt === 'zuhause leer') hi = null;
+    var hi = k.shop && rem(l) && !i.d ? homeInfo(l, i.n, {m: i.m, u: i.u, q: qty(i)}) : null; if (hi && !hi.have && hi.txt === 'zuhause leer') hi = null;
     var txt = h('div', {class:'txt'}, [h('div', {class:'name'}, [q > 1 ? h('span', {class:'qty', text: q + '×'}) : null, k.qty && amtText(i) ? h('span', {class:'amt', text: amtText(i)}) : null, document.createTextNode(i.n)]),
-      i.note || who || each || due || cond || rp || pr || subs.length || shp || wsh || ctg || i.vr || hi ? h('div', {class:'note'}, [hi ? h('span', {class:'home-' + (hi.have ? 'ok' : 'low'), text: hi.txt}) : null, i.vr ? h('span', {class:'ctg', text: '→ ' + i.vr}) : null, ctg ? h('span', {class:'ctg', text: ctg}) : null, wsh ? h('span', {class:'wish', text:'★ gewünscht'}) : null,
+      i.note || who || each || due || cond || rp || pr || subs.length || shp || wsh || ctg || i.vr || hi ? h('div', {class:'note'}, [hi ? h('span', {class: homeCls(hi), text: hi.txt}) : null, i.vr ? h('span', {class:'ctg', text: '→ ' + i.vr}) : null, ctg ? h('span', {class:'ctg', text: ctg}) : null, wsh ? h('span', {class:'wish', text:'★ gewünscht'}) : null,
         shp ? h('span', {class:'shop', text: shp}) : null,
         cond ? h('span', {class:'cond', text: cond}) : null,
         pr ? h('span', {class:'pri p' + i.pri, text: pr}) : null,

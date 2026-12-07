@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 101;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 102;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1885,7 +1885,16 @@
   function setStock(l, k, st){ var c = l.catalog[k]; setHome(l, k, st === 'out' ? Object.assign(countPatch(c, 0), {st: st}) : {st: st}); }
   function homeList(l){
     var cat = l.catalog || {}, keys = Object.keys(cat), cats = catList(l);
-    if (!keys.length) return [h('p', {class:'hint', text:'Noch keine gemerkten Einträge. Alles, was du einkaufst, erscheint hier.'})];
+    // New article by hand: it counts as "Da"; amount, size and category are set in its row (category also by the AI).
+    var ni = h('input', {id:'home-new', placeholder:'Neuer Artikel, z. B. Reis', 'aria-label':'Neuer Artikel für Zuhause', maxlength:'120', autocomplete:'off'});
+    var newForm = h('form', {class:'add row homenew', onsubmit: function(e){
+      e.preventDefault(); var n = ni.value.trim(); if (!n) return;
+      if (cat[catKey(n)]){ toast('„' + cat[catKey(n)].n + '“ gibt es schon'); return; }
+      remember(l, {n: n, p: null, g: ''}, true, true);
+      if (!(l.catalog || {})[catKey(n)]){ toast('„' + n + '“ ist ein Produkt mit Sorten – bitte die Sorte eintragen'); return; }
+      lsSet(KEY + ':homef', 'all'); changed('„' + n + '“ angelegt'); var f = $('home-new'); if (f) f.focus();
+    }}, [ni, h('button', {type:'submit', text:'Anlegen'})]);
+    if (!keys.length) return [newForm, h('p', {class:'hint', text:'Noch keine gemerkten Einträge. Alles, was du einkaufst, erscheint hier – oder lege oben einen an.'})];
     var order = [['out', 'Leer'], ['low', 'Wenig'], ['', 'Da']], none = keys.filter(function(k){ return !cat[k].cat; });
     var top = none.length && RECAPTCHA_KEY ? [h('button', {type:'button', class:'ghost catai', text: none.length + ' ohne Kategorie – von der KI einsortieren lassen', onclick: function(e){
       e.target.disabled = true; e.target.textContent = 'KI sortiert ein …';
@@ -1908,6 +1917,7 @@
         return h('button', {class:'chip', type:'button', 'aria-pressed': String(hf === o[0]), text: o[1], onclick: function(){ lsSet(KEY + ':homef', o[0]); render(); }});
       }).concat([pill('Nach Kategorie filtern', ':homecat', hc, [['', 'Alle Kategorien']].concat(cats.map(function(x){ return [x, x]; }), [['~', 'Ohne Kategorie']])),
         pill('Sortieren', ':homesort', hs, [['st', '↕ Leer zuerst'], ['name', '↕ Name A–Z'], ['hm', '↕ Menge, wenig zuerst'], ['new', '↕ Zuletzt gekauft'], ['often', '↕ Am häufigsten gekauft']])])));
+    top.splice(1, 0, newForm);
     if (RECAPTCHA_KEY && keys.length > 1) top.push(h('button', {type:'button', class:'ghost catai', text:'Sorten von der KI zusammenfassen', onclick: function(e){
       e.target.disabled = true; e.target.textContent = 'KI fasst zusammen …';
       autoProd(l).then(function(n){ toast(n ? n + ' Artikel verknüpft' : 'Nichts zum Zusammenfassen gefunden'); render(); }, function(err){ toast('Nicht zusammengefasst (' + aiErr(err) + ')'); render(); });

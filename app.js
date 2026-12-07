@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 104;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 105;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -304,7 +304,7 @@
     var k = catKey(v.n), cat = l.catalog = l.catalog || {}, c = cat[k], p = {}, pre = 'catalog.' + k + '.';
     if (!c && isProduct(l, v.n)) return;   // "Milch" when variants of Milch are known: the receipt names the real article
     if (!c){
-      c = cat[k] = {n: v.n, p: typeof v.p === 'number' ? v.p : null, g: v.g || '', c: edit ? 0 : 1, t: Date.now(), st: bought ? '' : 'out', cat: '', hm: bought ? null : 0, hu: '', pr: ''};
+      c = cat[k] = {n: v.n, p: typeof v.p === 'number' ? v.p : null, g: v.g || '', c: edit ? 0 : 1, t: Date.now(), st: bought ? '' : 'out', sd: !!bought, cat: '', hm: bought ? null : 0, hu: '', pr: ''};
       p['catalog.' + k] = c;
     } else {
       if (c.n !== v.n){ c.n = v.n; p[pre + 'n'] = v.n; }
@@ -1555,8 +1555,8 @@
     if (!rem(l)) return null;
     var cat = l.catalog || {}, vs = Object.keys(cat).map(function(k){ return cat[k]; }).filter(function(v){ return sameThing(v.n, n) || v.pr && sameThing(v.pr, n); });
     if (!vs.length) return null;
-    var da = vs.filter(function(v){ return v.st !== 'out' && homeCnt(v) !== 0; });
-    if (!da.length) return {have: false, txt: 'zuhause leer'};
+    var da = vs.filter(knownHome);
+    if (!da.length) return vs.some(function(v){ return v.st === 'out'; }) ? {have: false, txt: 'zuhause leer'} : null;
     return {have: !da.every(function(v){ return v.st === 'low'; }), txt: 'zuhause: ' + da.map(function(v){
       var k = homeCnt(v), z = homeSize(v);
       return (vs.length > 1 || v.n.toLowerCase() !== n.trim().toLowerCase() ? v.n + ' ' : '') + (k !== null ? k + ' Stk.' + (z ? ' à ' + sizeText(z) : '') : v.st === 'low' ? 'wenig' : 'da');
@@ -1875,8 +1875,8 @@
   function recOn(l){ return rem(l) && homeView[l.id] === 'rec'; }
   function homeBought(l, n){
     var k = catKey(n), c = (l.catalog || {})[k];
-    if (!c || !c.st) return;
-    c.st = ''; var p = {}; p['catalog.' + k + '.st'] = ''; push(l, p);
+    if (!c || (!c.st && c.sd)) return;
+    c.st = ''; c.sd = true; var p = {}; p['catalog.' + k + '.st'] = ''; p['catalog.' + k + '.sd'] = true; push(l, p);
   }
   function setHome(l, k, patch){
     var c = l.catalog[k], p = {};
@@ -1884,6 +1884,9 @@
     push(l, p); changed();
   }
   // Stock at home: hm = pieces, sm + su = size of one piece (e.g. 2 × 1 l). Older entries kept a total amount in hm + hu.
+  // At home for sure: pieces counted, 'Wenig', or confirmed (sd) by Da, ticking, a receipt or adding it by hand.
+  // An entry that only came from the list (older ones stood on 'Da' without anyone saying so) counts as unknown.
+  function knownHome(c){ return c.st !== 'out' && (homeCnt(c) > 0 || c.st === 'low' || !!c.sd); }
   function homeCnt(c){ return c.hu ? (c.hm > 0 ? 1 : c.hm === 0 ? 0 : null) : typeof c.hm === 'number' ? c.hm : null; }
   function homeSize(c){ return c.sm > 0 ? {m: c.sm, u: c.su || ''} : c.hu && c.hm > 0 ? {m: c.hm, u: c.hu} : null; }
   function sizeText(z){ return z ? String(Math.round(z.m * 1000) / 1000).replace('.', ',') + (z.u ? ' ' + z.u : '') : ''; }
@@ -1893,12 +1896,12 @@
   // Receipt saved: pieces are added, the size taken over, the entry counts as "Da".
   function homeAdd(l, n, q, z, p){
     var k = catKey(n), c = (l.catalog || {})[k]; if (!c) return;
-    var pt = countPatch(c, (homeCnt(c) || 0) + q); pt.st = '';
+    var pt = countPatch(c, (homeCnt(c) || 0) + q); pt.st = ''; pt.sd = true;
     if (z){ pt.sm = z.m; pt.su = z.u; }
     for (var f in pt){ c[f] = pt[f]; p['catalog.' + k + '.' + f] = pt[f]; }
   }
   // "Leer" also sets the amount at home to 0.
-  function setStock(l, k, st){ var c = l.catalog[k]; setHome(l, k, st === 'out' ? Object.assign(countPatch(c, 0), {st: st}) : {st: st}); }
+  function setStock(l, k, st){ var c = l.catalog[k]; setHome(l, k, st === 'out' ? Object.assign(countPatch(c, 0), {st: st, sd: false}) : {st: st, sd: true}); }
   function homeList(l){
     var cat = l.catalog || {}, keys = Object.keys(cat), cats = catList(l);
     // New article by hand: it counts as "Da"; amount, size and category are set in its row (category also by the AI).
@@ -1925,7 +1928,7 @@
         : hs === 'often' ? (cat[b].c || 0) - (cat[a].c || 0) || byName(a, b) : r[sa] - r[sb] || byName(a, b); };
     // Filter per phone: stock state or "on the list", plus one category ('~' = without category).
     var hf = lsGet(KEY + ':homef') || 'all', hc = lsGet(KEY + ':homecat') || '';
-    var fm = function(k){ var c = cat[k]; return hf === 'out' ? c.st === 'out' : hf === 'low' ? c.st === 'low' : hf === 'ok' ? !c.st : hf === 'list' ? !!openItem(l, c.n) : true; };
+    var fm = function(k){ var c = cat[k]; return hf === 'out' ? c.st === 'out' : hf === 'low' ? c.st === 'low' : hf === 'ok' ? knownHome(c) && !c.st : hf === 'list' ? !!openItem(l, c.n) : true; };
     var pill = function(label, key, val, opts){ return h('select', {class:'condsel', 'aria-label': label, onchange: function(e){ lsSet(KEY + key, e.target.value); render(); }},
       opts.map(function(o){ return h('option', {value: o[0], text: o[1], selected: val === o[0]}); })); };
     top.unshift(h('div', {class:'chips homechips', role:'group', 'aria-label':'Filter'},
@@ -1989,7 +1992,7 @@
         h('div', {class:'hrow'}, [h('div', {class:'stepper'}, [h('button', {type:'button', text:'−', 'aria-label':'weniger', onclick: function(){ step(-1); }}), amt,
             h('button', {type:'button', text:'+', 'aria-label':'mehr', onclick: function(){ step(1); }}), h('span', {class:'hlab', text:'Stk. à'}), szIn, un]),
           h('div', {class:'stock', role:'group', 'aria-label':'Vorrat ' + c.n}, order.map(function(o){
-            return h('button', {type:'button', class:'stbtn ' + (o[0] || 'ok'), 'aria-pressed': String((c.st || '') === o[0]), text: o[1],
+            return h('button', {type:'button', class:'stbtn ' + (o[0] || 'ok'), 'aria-pressed': String(o[0] ? c.st === o[0] : knownHome(c) && !c.st), text: o[1],
               onclick: function(){ setStock(l, k, o[0]); }});
           }))])]);
     }

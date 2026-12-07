@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 111;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 112;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1926,7 +1926,10 @@
   // Receipt saved: pieces are added, the size taken over, the entry counts as "Da".
   function homeAdd(l, n, q, z, p){
     var k = catKey(n), c = (l.catalog || {})[k]; if (!c) return;
-    var pt = countPatch(c, (homeCnt(c) || 0) + q); pt.st = ''; pt.sd = true;
+    // pk = pieces in one purchase (1 × Popcorn = 3 bags); a size from the receipt is then for the whole pack
+    var pk = c.pk > 1 ? c.pk : 1;
+    if (z && pk > 1) z = c.sm > 0 ? null : {m: Math.round(z.m / pk * 100) / 100, u: z.u};
+    var pt = countPatch(c, Math.round(((homeCnt(c) || 0) + q * pk) * 100) / 100); pt.st = ''; pt.sd = true;
     if (z){ pt.sm = z.m; pt.su = z.u; }
     for (var f in pt){ c[f] = pt[f]; p['catalog.' + k + '.' + f] = pt[f]; }
   }
@@ -2029,6 +2032,8 @@
           : h('button', {type:'button', class:'tolist', text:'+ auf die Liste', onclick: function(){ takeOver(l, c); }})]),
         h('div', {class:'hrow'}, [h('div', {class:'stepper'}, [h('button', {type:'button', text:'−', 'aria-label':'weniger', onclick: function(){ step(-1); }}), amt,
             h('button', {type:'button', text:'+', 'aria-label':'mehr', onclick: function(){ step(1); }}), h('span', {class:'hlab', text:'Stk. à'}), szIn, un]),
+          h('label', {class:'pkl'}, [document.createTextNode('1 Kauf = '), h('input', {class:'hmin', type:'number', inputmode:'numeric', min:'1', step:'1', value: c.pk > 1 ? String(c.pk) : '', placeholder:'1',
+            'aria-label':'Stück pro Kauf ' + c.n, onchange: function(e){ var v = parseInt(e.target.value, 10); setHome(l, k, {pk: v > 1 ? v : null}); }}), document.createTextNode(' Stk.')]),
           h('div', {class:'stock', role:'group', 'aria-label':'Vorrat ' + c.n}, order.map(function(o){
             return h('button', {type:'button', class:'stbtn ' + (o[0] || 'ok'), 'aria-pressed': String(o[0] ? c.st === o[0] : knownHome(c) && !c.st), text: o[1],
               onclick: function(){ setStock(l, k, o[0]); }});

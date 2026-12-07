@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 100;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 101;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1499,14 +1499,14 @@
     if (!job.bg){ aiAdd = {busy: true, job: job}; render(); }
     var prompt = (file && k.bill ? 'Ist es ein Kassenbon oder eine Rechnung über einen erledigten Einkauf, setze nur isReceipt = true und items leer. ' : '') +
       'Mache aus ' + (file ? 'dem Bild' : 'dem Text') + ' Einträge für die Liste „' + l.t + '“ (' + k.t + '). ' +
-      'Ist es ein Rezept, liste die Zutaten als Einkaufsartikel (gleiche Zutaten zusammenfassen; Grundzutaten wie Salz, Pfeffer, Wasser und Öl weglassen) und setze title = Name des Rezepts. ' +
+      'Ist es ein Rezept, liste die Zutaten als Einkaufsartikel (gleiche Zutaten zusammenfassen; Grundzutaten wie Salz, Pfeffer, Wasser und Öl weglassen) und setze title = Name des Rezepts und servings = Anzahl Portionen, für die die Mengen gelten (bei einer Auswahl die gewählte). ' +
       'Zutaten, die im Rezept mehrmals vorkommen, zusammenzählen. Pro Eintrag: name = kurzer Artikelname ohne Mengenangabe, ' +
       'amount + unit = benötigte Menge (unit genau eine von: Stk., g, kg, ml, l, Pkg.; z. B. 3 Eier = amount 3, unit Stk.; 500 g Mehl = amount 500, unit g), ' +
       'qty = Anzahl Packungen zum Kaufen, nur wenn ausdrücklich genannt, sonst 1, note = sonstiger kurzer Hinweis oder leer, ' +
       'group = die passendste dieser Gruppen oder leer: ' + JSON.stringify(l.groups.map(function(g){ return g.t; })) + '. ' +
       'Bekannte Einträge, deren Schreibweise du übernimmst: ' + JSON.stringify(Object.keys(cat).map(function(c){ return cat[c].n; }).slice(0, 150)) + '.' +
       (text ? ' Text: ' + text : '');
-    var model = aiModel(function(S){ return S.object({optionalProperties: ['isReceipt', 'title'], properties: {isReceipt: S.boolean(), title: S.string(), items: S.array({items: S.object({properties: {
+    var model = aiModel(function(S){ return S.object({optionalProperties: ['isReceipt', 'title', 'servings'], properties: {isReceipt: S.boolean(), title: S.string(), servings: S.number(), items: S.array({items: S.object({properties: {
       name: S.string(), qty: S.number(), amount: S.number(), unit: S.string(), note: S.string(), group: S.string()}, optionalProperties: ['amount', 'unit', 'note', 'group']})})}}); });
     Promise.all([model, file ? (/pdf/.test(file.type) ? file : scanImage(file)) : null]).then(function(r){
       var parts = [{text: prompt}];
@@ -1517,7 +1517,8 @@
       if (out.isReceipt && file && k.bill) return toBill(l, file, job);
       if (!items.length) throw {message: 'nichts erkannt'};
       var title = String(out.title || '').trim().slice(0, 60);
-      var res2 = {title: title, own: !!title, file: file && /^image\//.test(file.type || '') ? file : null, items: withHome(l, items.map(function(x){
+      var por0 = out.servings >= 1 ? Math.round(out.servings) : title ? 2 : null;
+      var res2 = {title: title, own: !!title, por0: por0, por: por0, file: file && /^image\//.test(file.type || '') ? file : null, items: withHome(l, items.map(function(x){
         var g = l.groups.filter(function(gr){ return x.group && gr.t.toLowerCase() === String(x.group).toLowerCase(); })[0];
         return {n: String(x.name).slice(0, 120), q: x.qty >= 1 ? Math.round(x.qty) : 1, m: x.amount > 0 ? Math.round(x.amount * 100) / 100 : null, u: x.amount > 0 ? normUnit(x.unit) : '',
           note: String(x.note || '').slice(0, 160), g: g ? g.id : ''};
@@ -1550,15 +1551,35 @@
     return items.map(function(x){ x.hi = homeInfo(l, x.n); x.on = !(recipe && x.hi && x.hi.have); return x; });
   }
   // Saved recipes: l.recipes.<id> = {t, items: [{n, q, m, u, note, g}]}, shared with the list.
-  function saveRecipe(l, t, items){
-    var id = uid('r'), rc = {t: t, ph: [], items: items.map(function(x){ return {n: x.n, q: x.q || 1, m: x.m || null, u: x.u || '', note: x.note || '', g: x.g || ''}; })};
+  // Portions: amounts are kept for the recipe's own portions (m0) and scaled for the chosen ones; pieces are rounded up.
+  function scaleAmt(m, u, f){
+    if (!(m > 0)) return m; var v = m * f;
+    return u === 'Stk.' || u === 'Pkg.' ? Math.ceil(v - 0.001) : v < 10 ? Math.round(v * 10) / 10 : Math.round(v);
+  }
+  function applyPor(a){
+    var f = a.por0 > 0 && a.por > 0 ? a.por / a.por0 : 1;
+    a.items.forEach(function(x){ if (x.m0 === undefined) x.m0 = x.m; x.m = x.m0 > 0 ? scaleAmt(x.m0, x.u, f) : x.m; });
+  }
+  function porRow(a, onChange, base){
+    var setP = function(v){ a.por = Math.max(1, Math.min(99, v)); onChange(); };
+    return h('div', {class:'porrow'}, [h('b', {text:'Portionen'}),
+      h('div', {class:'stepper'}, [h('button', {type:'button', text:'−', 'aria-label':'weniger Portionen', onclick: function(){ setP(a.por - 1); }}),
+        h('input', {class:'hmin', type:'number', inputmode:'numeric', min:'1', step:'1', value: String(a.por), 'aria-label':'Portionen', onchange: function(e){ setP(parseInt(e.target.value, 10) || 1); }}),
+        h('button', {type:'button', text:'+', 'aria-label':'mehr Portionen', onclick: function(){ setP(a.por + 1); }})]),
+      base ? h('label', {class:'porbase'}, [document.createTextNode('Rezept für '), h('input', {class:'hmin', type:'number', inputmode:'numeric', min:'1', step:'1', value: String(a.por0),
+        'aria-label':'Rezept ist für so viele Portionen', onchange: function(e){ a.por0 = Math.max(1, parseInt(e.target.value, 10) || 1); onChange(); }})])
+        : h('small', {class:'porbase', text:'Rezept für ' + a.por0})]);
+  }
+  function saveRecipe(l, t, items, por){
+    var id = uid('r'), rc = {t: t, por: por || null, ph: [], items: items.map(function(x){ var m = x.m0 !== undefined ? x.m0 : x.m; return {n: x.n, q: x.q || 1, m: m || null, u: x.u || '', note: x.note || '', g: x.g || ''}; })};
     l.recipes = l.recipes || {}; l.recipes[id] = rc;
     var p = {}; p['recipes.' + id] = rc; push(l, p);
     return id;
   }
-  function openRecipe(l, id){
+  function openRecipe(l, id, por){
     var rc = (l.recipes || {})[id]; if (!rc) return;
-    aiAdd = {rid: id, title: rc.t, own: true, items: withHome(l, rc.items.map(function(x){ return {n: x.n, q: x.q || 1, m: x.m, u: x.u || '', note: x.note || '', g: x.g || ''}; }), true)};
+    aiAdd = {rid: id, title: rc.t, own: true, por0: rc.por || 2, por: por || rc.por || 2, items: withHome(l, rc.items.map(function(x){ return {n: x.n, q: x.q || 1, m: x.m, u: x.u || '', note: x.note || '', g: x.g || ''}; }), true)};
+    applyPor(aiAdd);
     render();
   }
   function recAddPhoto(l, id, f){
@@ -1575,7 +1596,7 @@
   // Tab "Rezepte": tiles with the first photo; a tap opens the recipe (photos for the preparation, ingredients with stock).
   function recipeView(l){
     var rs = l.recipes || {}, ids = Object.keys(rs).sort(function(a, b){ return rs[a].t.localeCompare(rs[b].t, 'de'); });
-    return [h('button', {type:'button', class:'ghost catai', text:'+ Rezept', onclick: function(){ recEdit = {t: '', items: [{n: '', m: null, u: '', q: 1}]}; render(); }}),
+    return [h('button', {type:'button', class:'ghost catai', text:'+ Rezept', onclick: function(){ recEdit = {t: '', por: 2, items: [{n: '', m: null, u: '', q: 1}]}; render(); }}),
       ids.length ? h('div', {class:'rectiles'}, ids.map(function(id){
         var rc = rs[id], ph = (rc.ph || [])[0];
         return h('button', {type:'button', class:'rectile', onclick: function(){ recOpen = id; render(); }}, [
@@ -1594,6 +1615,7 @@
   function recSheet(l){
     var id = recOpen, rc = (l.recipes || {})[id], close = function(){ recOpen = null; render(); };
     if (!rc){ recOpen = null; return h('div'); }
+    var ps = recPor[id] = recPor[id] || {por0: rc.por || 2, por: rc.por || 2}, f = ps.por / ps.por0;
     var pf = h('input', {type:'file', id:'rec-ph', class:'visually-hidden', accept: PHOTO_ACCEPT, onchange: function(e){ recAddPhoto(l, id, e.target.files && e.target.files[0]); }});
     return h('div', null, [h('div', {class:'backdrop', onclick: close}),
       h('div', {class:'addsheet', role:'dialog', 'aria-label': rc.t}, [h('div', {class:'add'}, [
@@ -1602,14 +1624,14 @@
           return h('div', {class:'recphoto'}, [thumb(a), confirmBtn('rcph:' + a.id, '×', 'Weg?', 'attdel', function(){
             dropFile(a); rc.ph.splice(ix, 1); var p = {}; p['recipes.' + id + '.ph'] = rc.ph; push(l, p); changed('Foto entfernt'); })]);
         }).concat([h('label', {class:'filepick small', for:'rec-ph', text:'+ Foto'}), pf])),
-        h('h3', {text:'Zutaten'}),
+        h('h3', {text:'Zutaten'}), porRow(ps, render, false),
         h('ul', {class:'recitems'}, rc.items.map(function(x){
-          var hi = homeInfo(l, x.n), amt = x.m > 0 ? String(x.m).replace('.', ',') + (x.u ? ' ' + x.u : '') : x.q > 1 ? x.q + ' Stk.' : '';
+          var hi = homeInfo(l, x.n), sm = scaleAmt(x.m, x.u, f), amt = x.m > 0 ? String(sm).replace('.', ',') + (x.u ? ' ' + x.u : '') : x.q > 1 ? x.q + ' Stk.' : '';
           return h('li', null, [h('span', {text: (amt ? amt + ' ' : '') + x.n}), hi ? h('small', {class:'bscan home-' + (hi.have ? 'ok' : 'out'), text: hi.txt}) : null]);
         })),
-        h('button', {type:'button', text:'Zutaten auf die Liste', onclick: function(){ recOpen = null; openRecipe(l, id); }}),
+        h('button', {type:'button', text:'Zutaten auf die Liste', onclick: function(){ recOpen = null; openRecipe(l, id, ps.por); }}),
         h('div', {class:'row'}, [h('button', {type:'button', class:'ghost', text:'Bearbeiten', onclick: function(){
-            recEdit = {id: id, t: rc.t, items: rc.items.map(function(x){ return {n: x.n, m: x.m, u: x.u, q: x.q || 1, note: x.note || '', g: x.g || ''}; })}; render(); }}),
+            recEdit = {id: id, t: rc.t, por: rc.por || 2, items: rc.items.map(function(x){ return {n: x.n, m: x.m, u: x.u, q: x.q || 1, note: x.note || '', g: x.g || ''}; })}; render(); }}),
           confirmBtn('rcdel:' + id, 'Rezept löschen', 'Wirklich löschen?', 'danger', function(){
             (rc.ph || []).forEach(dropFile); delete l.recipes[id]; var p = {}; p['recipes.' + id] = DEL; push(l, p); recOpen = null; changed('Rezept gelöscht'); })])])])]);
   }
@@ -1622,13 +1644,15 @@
         var t = e.t.trim(), items = e.items.filter(function(x){ return x.n.trim(); });
         if (!t){ nm.focus(); return; }
         if (e.id && l.recipes[e.id]){
-          var rc = l.recipes[e.id]; rc.t = t; rc.items = items.map(function(x){ return {n: x.n.trim(), q: x.q || 1, m: x.m || null, u: x.u || '', note: x.note || '', g: x.g || ''}; });
-          var p = {}; p['recipes.' + e.id + '.t'] = rc.t; p['recipes.' + e.id + '.items'] = rc.items; push(l, p); recOpen = e.id;
-        } else recOpen = saveRecipe(l, t, items.map(function(x){ x.n = x.n.trim(); return x; }));
+          var rc = l.recipes[e.id]; rc.t = t; rc.por = e.por; delete recPor[e.id]; rc.items = items.map(function(x){ return {n: x.n.trim(), q: x.q || 1, m: x.m || null, u: x.u || '', note: x.note || '', g: x.g || ''}; });
+          var p = {}; p['recipes.' + e.id + '.t'] = rc.t; p['recipes.' + e.id + '.por'] = rc.por; p['recipes.' + e.id + '.items'] = rc.items; push(l, p); recOpen = e.id;
+        } else recOpen = saveRecipe(l, t, items.map(function(x){ x.n = x.n.trim(); return x; }), e.por);
         recEdit = null; changed('Rezept gespeichert');
       }}, [
         h('div', {class:'sheethead'}, [h('h3', {text: e.id ? 'Rezept bearbeiten' : 'Neues Rezept'}), h('button', {type:'button', class:'ghost', text:'Schließen', onclick: close})]),
         nm,
+        h('label', {class:'porbase', for:'rce-por'}, [document.createTextNode('Mengen gelten für '), h('input', {id:'rce-por', class:'hmin', type:'number', inputmode:'numeric', min:'1', step:'1', value: String(e.por || 2),
+          oninput: function(ev){ e.por = Math.max(1, parseInt(ev.target.value, 10) || 1); }}), document.createTextNode(' Portionen')]),
         h('div', {class:'brow bhead aibrow', 'aria-hidden':'true'}, [h('span', {text:'Zutat'}), h('span', {text:'Menge'}), h('span', {text:'Einheit'})]),
         h('ul', {class:'blist'}, e.items.map(function(x, ix){
           return h('li', null, [h('div', {class:'brow recrow'}, [
@@ -1830,7 +1854,7 @@
   }
   // Home stock: every remembered entry has a state; "leer" puts it on the list, buying it (tick / receipt) resets it.
   // homeView[list id]: true = Zuhause, 'rec' = Rezepte; homeOn = any of the two (they hide the list, progress and receipts).
-  var homeView = {}, recOpen = null, recEdit = null;
+  var homeView = {}, recOpen = null, recEdit = null, recPor = {};
   function homeOn(l){ return rem(l) && !!homeView[l.id]; }
   function recOn(l){ return rem(l) && homeView[l.id] === 'rec'; }
   function homeBought(l, n){
@@ -2020,13 +2044,13 @@
     var close = function(){ aiAdd = null; aiText = ''; render(); };
     var a = aiAdd, body;
     if (a.busy) body = [h('p', {class:'hint', text:'KI liest …'}), a.job ? bgBtn(function(){ toBackground(a.job); aiAdd = null; aiText = ''; render(); }) : null];
-    else if (a.items) body = [h('p', {class:'hint', text: a.title ? '„' + a.title + '“ – abwählen, was nicht auf die Liste soll:' : 'Abwählen, was nicht auf die Liste soll:'}),
+    else if (a.items) body = [a.por0 ? porRow(a, function(){ applyPor(a); render(); }, !a.rid) : null, h('p', {class:'hint', text: a.title ? '„' + a.title + '“ – abwählen, was nicht auf die Liste soll:' : 'Abwählen, was nicht auf die Liste soll:'}),
       h('div', {class:'brow bhead aibrow', 'aria-hidden':'true'}, [h('span', {text:'Menge'}), h('span', {text:'Einheit'}), h('span', {text:'Packungen'})]),
       h('ul', {class:'blist'}, a.items.map(function(x, ix){
         var cb = h('input', {type:'checkbox', id:'ai-' + ix, checked: x.on, onchange: function(){ x.on = cb.checked; }});
         var g = l.groups.filter(function(gr){ return gr.id === x.g; })[0];
         var am = h('input', {id:'aim-' + ix, type:'number', inputmode:'decimal', min:'0', step:'any', placeholder:'Menge', 'aria-label':'Menge ' + x.n,
-          value: x.m > 0 ? String(x.m) : '', oninput: function(e){ var v = parseFloat(e.target.value); x.m = v > 0 ? v : null; }});
+          value: x.m > 0 ? String(x.m) : '', oninput: function(e){ var v = parseFloat(e.target.value); x.m = v > 0 ? v : null; if (a.por0 > 0) x.m0 = x.m ? x.m * a.por0 / a.por : null; }});
         var un = h('select', {id:'aiu-' + ix, 'aria-label':'Einheit ' + x.n, onchange: function(e){ x.u = e.target.value; }},
           [h('option', {value:'', text:'–'})].concat(UNITS.map(function(u){ return h('option', {value: u, text: u, selected: x.u === u}); })));
         var qn = h('input', {id:'aiq-' + ix, type:'number', inputmode:'numeric', min:'1', step:'1', 'aria-label':'Anzahl ' + x.n, value: String(x.q),
@@ -2063,7 +2087,7 @@
     var nm = h('input', {id:'rc-name', placeholder:'Name des Rezepts', 'aria-label':'Name des Rezepts', value: a.title || '', maxlength:'60'});
     return h('div', {class:'row'}, [nm, h('button', {type:'button', class:'ghost', text:'Als Rezept speichern', onclick: function(){
       var t = nm.value.trim(); if (!t){ nm.focus(); return; }
-      var id = saveRecipe(l, t, a.items); a.saved = t; a.title = a.title || t; save(); render(); toast('Rezept „' + t + '“ gespeichert');
+      var id = saveRecipe(l, t, a.items, a.por0); a.saved = t; a.title = a.title || t; save(); render(); toast('Rezept „' + t + '“ gespeichert');
       if (a.file) recAddPhoto(l, id, a.file);
     }})]);
   }

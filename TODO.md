@@ -41,6 +41,8 @@
   - [ ] am Handy testen
 - [x] Reiter „Rezepte“: Rezepte von Hand anlegen und bearbeiten, Fotos für die Zubereitung, Zutaten mit Vorrat; Zutaten in eigene Gruppe (v100)
   - [ ] am Handy testen
+- [x] Portionenrechner: KI liest die Portionen, Vorschau, Rezeptansicht und Bearbeiten mit Portionen, Mengen umgerechnet auf die Liste (v101)
+  - [ ] am Handy testen
 
 ## Idee: kommerzielle Nutzung (2026-12-07)
 - [ ] Gemini-Bedingungen: im EWR nur bezahlter Tarif, Gratis-Tarif nicht für Endkunden – Firebase Blaze mit Budget-Limit

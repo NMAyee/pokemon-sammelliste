@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 91;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 92;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -69,8 +69,10 @@
   var FONTS = {'': ['Nunito Sans (Standard)', ''], system: ['System', 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif'],
     serif: ['Serif', 'Georgia,"Noto Serif","Times New Roman",serif'], mono: ['Schreibmaschine', 'ui-monospace,"Roboto Mono",Consolas,monospace'],
     pixel: ['Pixel', '"Pixelify Sans","Courier New",monospace']};
-  var TICKS = {'': 'Pokéball (Standard)', check: 'Kreis mit Haken', square: 'Kästchen mit Haken', star: 'Stern', heart: 'Herz'};
-  function look(){ var o = parse(lsGet(KEY + ':look')) || {}, out = {}; for (var k in LOOK_DEF) out[k] = o[k] !== undefined ? o[k] : LOOK_DEF[k]; return out; }
+  // '' = circle with tick; the CSS default (no data-tick) is the Pokéball, see applyLook. Old values: check = '', hfont text = ''.
+  var TICKS = {'': 'Kreis mit Haken (Standard)', square: 'Kästchen mit Haken', star: 'Stern', heart: 'Herz', ball: 'Pokéball'};
+  function oldLook(o){ if (o.tick === 'check') o.tick = ''; if (o.hfont === 'text') o.hfont = ''; return o; }
+  function look(){ var o = parse(lsGet(KEY + ':look')) || {}, out = {}; for (var k in LOOK_DEF) out[k] = o[k] !== undefined ? o[k] : LOOK_DEF[k]; return oldLook(out); }
   // Accent colours as CSS (light + dark, also when the theme is forced), built once.
   (function(){
     var css = '';
@@ -97,12 +99,13 @@
   function effLook(l){
     var o = look(), own = (l && l.look) || {};
     LIST_KEYS.forEach(function(k){ if (own[k] !== undefined) o[k] = own[k]; });
-    return o;
+    return oldLook(o);
   }
   function applyLook(){
     var o = effLook(data.lists.filter(function(x){ return x.id === data.current; })[0]), root = document.documentElement;
-    ['accent', 'font', 'tick'].forEach(function(k){ if (o[k]) root.setAttribute('data-' + k, o[k]); else root.removeAttribute('data-' + k); });
-    if (o.hfont) root.setAttribute('data-hfont', o.hfont); else root.removeAttribute('data-hfont');
+    ['accent', 'font'].forEach(function(k){ if (o[k]) root.setAttribute('data-' + k, o[k]); else root.removeAttribute('data-' + k); });
+    if (o.tick === 'ball') root.removeAttribute('data-tick'); else root.setAttribute('data-tick', o.tick || 'check');
+    if (o.hfont === 'pixel') root.removeAttribute('data-hfont'); else root.setAttribute('data-hfont', 'text');
     root.classList.toggle('nostrike', !o.strike);
     root.classList.toggle('compact', !!o.compact);
     document.body.style.zoom = o.size === '1' ? '' : o.size;
@@ -3138,7 +3141,7 @@
     };
     // In list scope every select gets "wie überall" (~) on top; the current value is the list's own one or ~.
     var withInherit = function(map){ if (!list) return map; var m = {'~': 'Wie überall'}; for (var k in map) m[k] = map[k]; return m; };
-    var cur2 = function(k){ return list ? (own[k] !== undefined ? own[k] : '~') : o[k]; };
+    var cur2 = function(k){ return list ? (own[k] !== undefined ? oldLook({tick: own.tick, hfont: own.hfont, accent: own.accent, font: own.font})[k] : '~') : o[k]; };
     var sel = function(id, label, map, val, on){
       return [h('label', {class:'blabel', for: id, text: label}), h('select', {id: id, onchange: function(e){ on(e.target.value); }},
         (Array.isArray(map) ? map : Object.keys(map).map(function(k){ return [k, Array.isArray(map[k]) ? map[k][0] : map[k]]; })).map(function(x){
@@ -3147,7 +3150,7 @@
     var tog = function(id, label, val, on){
       return h('label', {class:'toggle', for: id}, [h('input', {type:'checkbox', id: id, checked: val, onchange: function(e){ on(e.target.checked); }}), h('span', null, [h('b', {text: label})])]);
     };
-    var demo = [['Pikachu-Plüsch', false], ['Pokémon Karmesin', true], ['Glurak-Karte', false]];
+    var demo = [['Kaffeebohnen', false], ['Milch', true], ['Brot', false]];
     var preview = h('div', {class:'list lookdemo', 'aria-label':'Vorschau'}, demo.map(function(d, ix){
       var cb = h('input', {type:'checkbox', id:'demo-' + ix, checked: d[1], onchange: function(){ lab.classList.toggle('done', cb.checked); }});
       var lab = h('label', {class:'item' + (d[1] ? ' done' : ''), for: cb.id}, [cb, h('div', {class:'txt'}, [h('div', {class:'name', text: d[0]}), h('div', {class:'note', text:'Vorschau'})]),
@@ -3166,7 +3169,7 @@
       sel('look-accent', 'Akzentfarbe', withInherit(ACCENTS), cur2('accent'), function(v){ set('accent', v); }),
       [h('h3', {text:'Schrift'})],
       sel('look-font', 'Schriftart', withInherit(FONTS), cur2('font'), function(v){ set('font', v); }),
-      sel('look-hfont', 'Überschriften (Listenname, Gruppen, Fenster)', withInherit({'': 'Pixel (Standard)', text: 'Wie die Schriftart'}), cur2('hfont'), function(v){ set('hfont', v); }),
+      sel('look-hfont', 'Überschriften (Listenname, Gruppen, Fenster)', withInherit({'': 'Wie die Schriftart (Standard)', pixel: 'Pixel'}), cur2('hfont'), function(v){ set('hfont', v); }),
       list ? [] : sel('look-size', 'Größe', [['0.9', 'Klein'], ['1', 'Normal'], ['1.12', 'Groß'], ['1.25', 'Sehr groß']], o.size, function(v){ set('size', v); }),
       [h('h3', {text:'Einträge'})],
       sel('look-tick', 'Abhak-Symbol', withInherit(TICKS), cur2('tick'), function(v){ set('tick', v); }),

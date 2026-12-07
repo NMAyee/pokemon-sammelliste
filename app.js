@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 94;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 95;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1328,7 +1328,7 @@
     var m = String(e && e.message || ''), st = /\[(\d{3})/.exec(m) || /\b(4\d\d|5\d\d)\b/.exec(m);
     var code = st ? +st[1] : 0;
     if (code === 429) return 'Tageslimit der KI erreicht – meist ab 9 Uhr wieder frei';
-    if (code === 503 || code === 500) return 'KI gerade überlastet – gleich nochmal';
+    if (code === 503 || code === 500 || code === 504 || isBusy(e)) return 'KI gerade überlastet – gleich nochmal';
     if (code === 403) return 'KI gerade nicht erreichbar – App neu öffnen und nochmal versuchen';
     if (code === 400) return 'Die KI konnte das nicht lesen – anders formulieren oder ein anderes Foto nehmen';
     try { console.warn(e); } catch(x){}
@@ -1358,19 +1358,23 @@
     return h('div', {class:'rememberbox'}, [h('h3', {text:'KI-Nutzung (dieses Gerät)'}),
       h('p', {class:'hint', text:'Heute: ' + d.ok + (d.ok === 1 ? ' Anfrage' : ' Anfragen') + ' beantwortet' +
         (d.quota ? ' · ' + d.quota + '× Limit erreicht' : '') + (d.err ? ' · ' + d.err + ' Fehler' : '') + ' · letzte 7 Tage: ' + week}),
-      alt ? h('p', {class:'hint', text:'Davon ' + alt + '× mit der Ersatz-KI, weil das Limit der Haupt-KI erreicht war.'}) : null,
+      alt ? h('p', {class:'hint', text:'Davon ' + alt + '× mit der Ersatz-KI, weil die Haupt-KI überlastet oder am Limit war.'}) : null,
       Date.now() < aiCoolUntil ? h('p', {class:'hint', text:'KI-Limit für heute erreicht – automatisches Einsortieren pausiert.'}) : null,
       h('p', {class:'hint', text:'Gezählt wird nur auf diesem Gerät.'})]);
   }
   function is429(e){ return /429/.test(String(e && e.message || '')); }
-  // A model-like object whose generateContent walks through AI_MODELS on 429 (each free model has its own quota).
+  // Free requests are dropped first when Google is busy (503 / 504 / DEADLINE_EXCEEDED).
+  function isBusy(e){ return /\b50[34]\b|DEADLINE_EXCEEDED|deadline exceeded|UNAVAILABLE|overloaded/i.test(String(e && e.message || '')); }
+  // A model-like object whose generateContent walks through AI_MODELS on 429 (each free model has its own quota)
+  // and on "busy"; only a quota switch sticks for the next requests.
   function aiChain(make){
     return aiBase().then(function(b){
       return {generateContent: function(parts){
-        var tryAt = function(ix){
-          return make(b, AI_MODELS[ix]).generateContent(parts).then(function(r){ modelIx = ix; aiCount('ok', AI_MODELS[ix]); return r; }, function(e){
+        var tryAt = function(ix, busyHop){
+          return make(b, AI_MODELS[ix]).generateContent(parts).then(function(r){ if (!busyHop) modelIx = ix; aiCount('ok', AI_MODELS[ix]); return r; }, function(e){
             aiCount(is429(e) ? 'quota' : 'err');
-            if (is429(e) && ix + 1 < AI_MODELS.length) return tryAt(ix + 1);
+            if (is429(e) && ix + 1 < AI_MODELS.length) return tryAt(ix + 1, busyHop);
+            if (isBusy(e) && ix + 1 < AI_MODELS.length) return tryAt(ix + 1, true);
             if (is429(e)) aiCoolUntil = Date.now() + 15 * 60 * 1000;
             throw e;
           });

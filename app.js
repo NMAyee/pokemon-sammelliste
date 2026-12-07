@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 96;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 97;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -297,12 +297,14 @@
 
   // Remembered entries (per list, l.remember on): l.catalog[key] = {n, p}; typing a known name fills in its price.
   function catKey(n){ return n.trim().toLowerCase().replace(/[.~*\/\[\]`]/g, '_'); }
-  function remember(l, v, edit){
+  // bought: from a receipt, so a new entry is "Da" at home; anything only put on the list starts as "Leer" (st out).
+  function remember(l, v, edit, bought){
     if (!rem(l)) return;
     // Only the fields this phone changes are written; stock, category and product set on another phone stay intact.
     var k = catKey(v.n), cat = l.catalog = l.catalog || {}, c = cat[k], p = {}, pre = 'catalog.' + k + '.';
+    if (!c && isProduct(l, v.n)) return;   // "Milch" when variants of Milch are known: the receipt names the real article
     if (!c){
-      c = cat[k] = {n: v.n, p: typeof v.p === 'number' ? v.p : null, g: v.g || '', c: edit ? 0 : 1, t: Date.now(), st: '', cat: '', hm: null, hu: '', pr: ''};
+      c = cat[k] = {n: v.n, p: typeof v.p === 'number' ? v.p : null, g: v.g || '', c: edit ? 0 : 1, t: Date.now(), st: bought ? '' : 'out', cat: '', hm: bought ? null : 0, hu: '', pr: ''};
       p['catalog.' + k] = c;
     } else {
       if (c.n !== v.n){ c.n = v.n; p[pre + 'n'] = v.n; }
@@ -313,6 +315,7 @@
     if (Object.keys(p).length) push(l, p);
     if (!c.cat) queueCat(l, k);
   }
+  function isProduct(l, n){ var cat = l.catalog || {}, x = n.trim().toLowerCase(); return Object.keys(cat).some(function(k){ return (cat[k].pr || '').trim().toLowerCase() === x; }); }
   function catSorted(l){
     var cat = l.catalog || {};
     return Object.keys(cat).map(function(k){ return cat[k]; })
@@ -1935,7 +1938,7 @@
           'derselbe Artikel in mehreren Zeilen wird zu einer Zeile zusammengezählt. unitPrice = Preis pro Stück in Euro nach Rabatten, die zu dieser Zeile gehören (Pfand dazurechnen), ' +
           'lineTotal = Betrag der ganzen Zeile nach diesen Rabatten. ' +
           'text = Originaltext der Bon-Zeile. ' +
-          'match = wenn der Artikel einem dieser Einträge der Einkaufsliste entspricht, genau dessen Text, sonst leer lassen: ' + JSON.stringify(names) + '. ' +
+          'match = wenn der Artikel einem dieser Einträge der Einkaufsliste entspricht, genau dessen Text, sonst leer lassen; ein Eintrag kann auch nur ein Oberbegriff sein (z. B. „Milch“ für „Guten Morgen Milch“): ' + JSON.stringify(names) + '. ' +
           (known.length ? 'Ist der Artikel dasselbe Produkt wie einer dieser gemerkten Artikel (gleiche Marke und Sorte, nur andere Schreibweise, Händlerkürzel oder Größenangabe), ' +
           'dann name = genau dessen Text: ' + JSON.stringify(known) + '. ' : '') +
           'Summen, Zwischensummen, MwSt., Zahlungsart und Rückgeld sind keine Artikel. discounts = Rabatte, Gutscheine oder Bonus auf den ganzen Einkauf, die keiner Artikelzeile gehören ' +
@@ -1988,6 +1991,14 @@
   function bv(id, def){ return billVals[id] !== undefined ? billVals[id] : def; }
   function keep(el){ el.addEventListener('input', function(){ billVals[el.id] = el.type === 'checkbox' ? el.checked : el.value; }); return el; }
   var NEWG = '+new';
+  // A list entry like "Milch" matched to the receipt line "Guten Morgen Milch" is a generic term: the real article is remembered.
+  function specOf(i, x){ return x && !i.vr && x.n && x.n.trim().toLowerCase() !== i.n.trim().toLowerCase() ? x.n : ''; }
+  function linkVariant(l, gen, spec, p){
+    var cat = l.catalog || {}, ck = catKey(spec), c = cat[ck], gk = catKey(gen), gc = cat[gk];
+    if (c && !c.pr){ c.pr = gen; p['catalog.' + ck + '.pr'] = gen; }
+    // the placeholder entry of the generic term goes, unless it was bought itself before
+    if (gc && gk !== ck && typeof gc.p !== 'number'){ delete cat[gk]; p['catalog.' + gk] = DEL; }
+  }
   function billSheet(l){
     var lines = scan && scan.lines || [], hit = {};
     lines.forEach(function(x){ if (x.m) hit[x.m] = x; });
@@ -2010,15 +2021,15 @@
       var nm = i.vr || i.n, c = (l.catalog || {})[catKey(nm)], x = hit[i.id];
       var pre = x && x.p !== null ? x.p : typeof i.p === 'number' ? i.p : c && typeof c.p === 'number' ? c.p : null;
       var r = mk(i.id, nm, x ? x.q : qty(i), pre, i.a);
-      r.i = i;
+      r.i = i; r.spec = specOf(i, x);
       r.tr = h('span', {class:'trendslot'}); r.last = priceTrend(l, nm)[0];
       var scanNote = x ? h('small', {class:'bscan', text: (i.d ? '' : 'nicht abgehakt · ') + 'Bon: ' + (x.raw || x.n)}) : null;
       if (x && !i.d){
         // Unticking a wrongly matched entry keeps it open on the list; the receipt line becomes "neu vom Bon".
         var cb = h('input', {type:'checkbox', id:'bm-' + i.id, checked: true, 'aria-label': nm + ' übernehmen', onchange: function(){ x.m = null; render(); }});
-        r.el = h('li', null, [h('label', {class:'bn', for: cb.id}, [cb, h('span', {text: nm}), r.tr, scanNote]), h('div', {class:'brow'}, [r.q, r.p, r.who])]);
+        r.el = h('li', null, [h('label', {class:'bn', for: cb.id}, [cb, h('span', {text: nm + (r.spec ? ' → ' + r.spec : '')}), r.tr, scanNote]), h('div', {class:'brow'}, [r.q, r.p, r.who])]);
       }
-      else r.el = h('li', null, [h('div', {class:'bn'}, [document.createTextNode(nm), r.tr, scanNote]),
+      else r.el = h('li', null, [h('div', {class:'bn'}, [document.createTextNode(nm + (r.spec ? ' → ' + r.spec : '')), r.tr, scanNote]),
         h('div', {class:'brow'}, [r.q, r.p, r.who])]);
       return r;
     }).concat(extra.map(function(x){
@@ -2071,12 +2082,13 @@
             collapsed[l.id + '/' + ng.id] = true; lsSet(KEY + ':collapsed', JSON.stringify(collapsed));
           }
           use.forEach(function(r, ix){
-            var pr = parseFloat(r.p.value), n = r.i ? r.i.vr || r.i.n : r.x.n, q = parseInt(r.q.value, 10) > 1 ? parseInt(r.q.value, 10) : 1, w = normName(l, r.who.value);
+            var pr = parseFloat(r.p.value), n = r.i ? r.i.vr || r.spec || r.i.n : r.x.n, q = parseInt(r.q.value, 10) > 1 ? parseInt(r.q.value, 10) : 1, w = normName(l, r.who.value);
             var og = r.i ? r.i.g : scan && scan.g && scan.g !== NEWG ? scan.g : l.groups[0] && l.groups[0].id;
             bill.items.push({n: n, q: q, p: isNaN(pr) ? null : pr, w: w});
             if (ng && !(r.x && r.x.disc)){
               // Filed purchases stay as ticked entries of the new group, marked with the bill so they are not billed again.
               var it = r.i || {id: uid('i'), n: n, note: '', o: now + ix, sh: ''};
+              if (r.spec) it.vr = r.spec;
               it.g = ng.id; it.d = true; it.bid = bid; it.p = isNaN(pr) ? null : pr; it.q = q; it.a = w; it.later = false;
               if (!r.i) l.items.push(it);
               p['items.' + it.id] = itemDoc(it);
@@ -2084,7 +2096,8 @@
             else if (r.i){ p['items.' + r.i.id] = DEL; gone[r.i.id] = true; }
             if (r.x && r.x.disc) return;
             if (rem(l)) homeBought(l, n);
-            if (!isNaN(pr)) remember(l, {n: n, p: pr, g: og}, !!r.i);
+            if (!isNaN(pr) || r.spec) remember(l, {n: n, p: isNaN(pr) ? null : pr, g: og}, !!r.i && !r.spec, true);
+            if (r.spec && rem(l)) linkVariant(l, r.i.n, r.spec, p);
           });
           l.bills = l.bills || {}; l.bills[bid] = bill; p['bills.' + bid] = bill;
           logAct(l, 'bill', bill.items.map(function(x){ return x.n; }));

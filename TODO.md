@@ -30,6 +30,11 @@
 - [x] KI-Fenster (Mit KI hinzufügen, Foto erkennen, Rechnung) im Hintergrund weiterlaufen lassen, Chip oben, Haken wenn fertig, Benachrichtigung (v96)
   - [ ] am Handy testen (auch mit App im Hintergrund)
 
+## Oberbegriffe und Vorrat (2026-12-07)
+- [x] Rechnung: Listeneintrag als Oberbegriff („Milch“ → „Guten Morgen Milch“), echter Artikel gemerkt und verknüpft, kein eigenes „Milch“ (v97)
+- [x] Neue gemerkte Artikel von der Liste (Rezept, Eintippen) starten als „Leer“, erst Abhaken/Rechnung setzt „Da“ (v97)
+  - [ ] beim Einkauf testen
+
 ## Idee: kommerzielle Nutzung (2026-12-07)
 - [ ] Gemini-Bedingungen: im EWR nur bezahlter Tarif, Gratis-Tarif nicht für Endkunden – Firebase Blaze mit Budget-Limit
 - [ ] KI-Abo (z. B. 1–2 €/Monat, Play Store oder Stripe), ca. 1 Cent pro KI-Anfrage

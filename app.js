@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 87;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 88;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -110,7 +110,7 @@
   applyTheme();
   applyLook();
   var filter = lsGet(KEY + ':filter') || 'all';
-  // mode: '' = normal, 'items' | 'groups' | 'list' | 'backup' = one edit area; adding = add sheet open (group id or '').
+  // mode: '' = normal, 'items' | 'groups' | 'list' | 'konto' | 'look' | 'backup' = one edit area; adding = add sheet open (group id or '').
   var billing = false;
   var mode = '', adding = null, addGroup = null, attFor = null, openId = null, status = '', showLists = false, confirmKey = null, pendingRender = false;
   var collapsed = parse(lsGet(KEY + ':collapsed')) || {}, linkFor = null, viewer = null;
@@ -829,6 +829,7 @@
   // Invite codes instead of links (links often open the browser, not the installed app):
   // codes/<CODE> = {kind: 'space' | 'list', id, t, from, exp}; the rules allow get until exp, never list or update.
   var CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', invite = null;
+  var linkShown = null;   // sid whose share link is open in Bearbeiten → Liste
   function newCode(){
     var a = new Uint32Array(8); crypto.getRandomValues(a);
     return Array.prototype.map.call(a, function(n){ return CODE_ABC[n % CODE_ABC.length]; }).join('');
@@ -865,7 +866,7 @@
   }
   function inviteView(id){
     if (!invite || invite.id !== id) return null;
-    var text = 'Mein Code für die Nika-Liste: ' + fmtCode(invite.code) + ' (App öffnen → oben auf den Listennamen → „Code oder Link“, 24 Stunden gültig)';
+    var text = 'Mein Code für die Nika-Liste: ' + fmtCode(invite.code) + ' (App öffnen → Bearbeiten → Konto → „Code oder Link“, 24 Stunden gültig)';
     var qr = h('div', {class:'qr', 'aria-label':'QR-Code ' + fmtCode(invite.code)}), inv = invite;
     if (inv.svg) qr.innerHTML = inv.svg;
     else loadQr().then(function(make){
@@ -873,12 +874,13 @@
       inv.svg = q.createSvgTag({cellSize: 4, margin: 2, scalable: true}); if (invite === inv) render();
     }, function(){});
     return h('div', {class:'invite'}, [qr, h('b', {class:'invcode', text: fmtCode(invite.code)}),
-      h('p', {class:'hint', text:'24 Stunden gültig. Die andere Person öffnet die App, tippt oben auf den Listennamen und gibt den Code unter „Code oder Link“ ein.'}),
+      h('p', {class:'hint', text:'24 Stunden gültig. Die andere Person öffnet die App, geht auf Bearbeiten → Konto und gibt den Code unter „Code oder Link“ ein oder scannt den QR-Code.'}),
       h('div', {class:'row'}, [
         h('button', {type:'button', class:'ghost', text:'Kopieren', onclick: function(){
           if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function(){ status = 'Code kopiert'; render(); });
         }}),
-        navigator.share ? h('button', {type:'button', text:'Senden', onclick: function(){ navigator.share({text: text}).catch(function(){}); }}) : null])]);
+        navigator.share ? h('button', {type:'button', text:'Senden', onclick: function(){ navigator.share({text: text}).catch(function(){}); }}) : null]),
+      h('button', {type:'button', class:'ghost', text:'Code schließen', onclick: function(){ invite = null; render(); }})]);
   }
   function joinForm(){
     var inp = h('input', {id:'code-in', placeholder:'Code oder Link', 'aria-label':'Code oder Link', autocomplete:'off', autocapitalize:'characters'});
@@ -2124,10 +2126,11 @@
     }
     if (mode === 'list') root.appendChild(listSettings(l));
     if (mode === 'backup') root.appendChild(backup());
+    if (mode === 'konto') root.appendChild(accountSettings());
     if (mode === 'look') root.appendChild(lookSettings());
 
     if (!mode && homeOn(l)) homeList(l).forEach(function(x){ if (x) root.appendChild(x); });
-    else if (mode !== 'list' && mode !== 'backup' && mode !== 'look') l.groups.forEach(function(g){
+    else if (mode !== 'list' && mode !== 'backup' && mode !== 'look' && mode !== 'konto') l.groups.forEach(function(g){
       var all = items.filter(function(i){ return i.g === g.id; });
       var shown = all.filter(function(i){ return (f === 'all' || (f === 'wish' ? i.wish && !i.d : f === 'today' ? !i.d && !!i.due && i.due <= td : (f === 'done') === !!i.d)) && condMatch(l, i) && shopMatch(l, i); })
         .sort(function(a, b){ return (a.d ? 1 : 0) - (b.d ? 1 : 0) || (byCat ? catRank(l, a.n) - catRank(l, b.n) : 0) || (k.pri ? (a.pri || 9) - (b.pri || 9) : 0) || (k.due ? (a.due || '9') < (b.due || '9') ? -1 : (a.due || '9') > (b.due || '9') ? 1 : 0 : 0); });
@@ -2181,7 +2184,7 @@
         h('button', {type:'button', text:'Schließen', onclick: function(){ try { history.back(); } catch(e){ closeViewer(); } }})])]));
   }
 
-  var MODES = {items: 'Einträge', groups: 'Gruppen', list: 'Liste', look: 'Design', backup: 'Backup'};
+  var MODES = {items: 'Einträge', groups: 'Gruppen', list: 'Liste', konto: 'Konto', look: 'Design', backup: 'Backup'};
   function setMode(m){
     mode = m; showLists = false; openId = null; confirmKey = null; linkFor = null; status = '';
     render(); window.scrollTo(0, 0);
@@ -2348,9 +2351,10 @@
       data.lists.push(nl); data.current = nl.id; showLists = false; mode = '';
       changed('Liste angelegt');
       if (data.account) shareList(nl, true);
-    }}, [name, nk, tp, h('button', {type:'submit', text:'Anlegen'})]), accountBox(), archived.length ? h('details', {class:'archive'}, [h('summary', {text:'Archiv (' + archived.length + ')'})].concat(archived.map(function(x){
+    }}, [name, nk, tp, h('button', {type:'submit', text:'Anlegen'})]), archived.length ? h('details', {class:'archive'}, [h('summary', {text:'Archiv (' + archived.length + ')'})].concat(archived.map(function(x){
       return h('div', {class:'lrow arch'}, [h('b', {text: x.t}), h('button', {type:'button', class:'ghost', text:'Wiederherstellen', onclick: function(){
-        delete x.archived; data.current = x.id; showLists = false; changed('„' + x.t + '“ wiederhergestellt'); }})]); }))) : null, spaceBox()]));
+        delete x.archived; data.current = x.id; showLists = false; changed('„' + x.t + '“ wiederhergestellt'); }})]); }))) : null,
+      h('button', {type:'button', class:'ghost acctlink', text: data.account ? 'Konto und Verbinden' : 'Anmelden und Verbinden', onclick: function(){ setMode('konto'); }})]));
   }
 
   // Google account: users/<uid> = {lists: {sid: {t, arch}}, prefs: {t, nick, look, theme, templates, filter, per: {sid: {bycat, sf, cf}}}}.
@@ -2457,6 +2461,19 @@
   function signOutNow(){
     var A = fb.authMod;
     A.signOut(fb.auth).then(function(){ return A.signInAnonymously(fb.auth); }).then(function(){ afterAuth(); toast('Abgemeldet – die Listen bleiben auf diesem Gerät'); });
+  }
+  // Bearbeiten → Konto: Google account, own name, connection to another person
+  function accountSettings(){
+    return h('div', {class:'add'}, [
+      h('h3', {text:'Konto'}), accountBox(),
+      h('h3', {text:'Dein Name'}),
+      h('p', {class:'hint', text:'So sehen dich die anderen in geteilten Listen. Gilt für alle deine Listen.'}),
+      h('input', {id:'nick', 'aria-label':'Dein Name', placeholder:'z. B. Nika', value: data.nick || '', maxlength:'30', onchange: function(e){
+        data.nick = e.target.value.trim();
+        data.lists.forEach(ensureMember);
+        changed(data.nick ? 'Name gespeichert' : 'Name entfernt');
+      }}),
+      h('h3', {text:'Mit Person verbinden'}), spaceBox()]);
   }
   function accountBox(){
     var a = data.account;
@@ -2595,14 +2612,6 @@
   }
   function listSettings(l){
     return h('div', {class:'add'}, [
-      h('h3', {text:'Konto'}), accountBox(),
-      h('h3', {text:'Dein Name'}),
-      h('p', {class:'hint', text:'So sehen dich die anderen in geteilten Listen. Gilt für alle Listen auf diesem Handy.'}),
-      h('input', {id:'nick', 'aria-label':'Dein Name', placeholder:'z. B. Nika', value: data.nick || '', maxlength:'30', onchange: function(e){
-        data.nick = e.target.value.trim();
-        data.lists.forEach(ensureMember);
-        changed(data.nick ? 'Name gespeichert' : 'Name entfernt');
-      }}),
       h('h3', {text:'Name der Liste'}),
       h('input', {id:'list-name', 'aria-label':'Name der Liste', value: l.t, maxlength:'60', onchange: function(e){
         var t = e.target.value.trim(); if (t){ l.t = t; push(l, {t: t}); changed(); } }}),
@@ -2725,7 +2734,8 @@
       .concat([memberList(l)])
       .concat(data.space ? [h('button', {type:'button', class:'ghost', text: l.priv ? 'Mit ' + whoText() + ' teilen' : 'Nicht mehr mit ' + whoText() + ' teilen', onclick: function(){ setSpaceShare(l, !!l.priv); }})] : [])
       .concat([h('button', {type:'button', class:'ghost', text:'Code für diese Liste', onclick: function(){ makeInvite('list', l.shared, l.t); }}), inviteView(l.shared)])
-      .concat(linkTools(shareLink(l.shared), 'share-link', l.t, 'Liste „' + l.t + '“ in der Nika-Liste:'))
+      .concat(linkShown === l.shared ? linkTools(shareLink(l.shared), 'share-link', l.t, 'Liste „' + l.t + '“ in der Nika-Liste:') : [])
+      .concat([h('button', {type:'button', class:'ghost', text: linkShown === l.shared ? 'Link schließen' : 'Link anzeigen', onclick: function(){ linkShown = linkShown === l.shared ? null : l.shared; render(); }})])
       .concat([confirmBtn('unshare', 'Teilen beenden', 'Ab jetzt nur noch auf diesem Handy?', 'ghost', function(){
         var p = {}; p['lists.' + l.shared] = DEL; spacePush(p); hide(l.shared);
         delete l.shared; changed('Liste wird nicht mehr abgeglichen');

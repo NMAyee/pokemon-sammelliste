@@ -73,6 +73,14 @@ input[type="checkbox"]:active{transform:scale(.88)}
 .ldot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:middle}
 .tabs.scope{margin-bottom:2px}
 .home{display:grid;gap:6px;padding:10px 12px;border-top:1px solid var(--line)}
+.hcomp{display:flex;align-items:center;gap:8px;width:100%;padding:8px 12px;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:600 14px "Nunito Sans",system-ui,sans-serif;text-align:left;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.hcomp:first-child{border-top:0}
+.hcomp .hdot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--ok)}
+.hcomp.st-low .hdot{background:var(--warn)}
+.hcomp.st-out .hdot{background:var(--accent)}
+.hcomp.st-unk .hdot{background:var(--line)}
+.hcomp .hn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hcomp .ha{flex:none;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
 .home .hrow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .home .name{font-weight:700;overflow-wrap:anywhere;min-width:0}
 .home .attdel{flex:none}

@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 92;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 93;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -3150,6 +3150,8 @@
     var tog = function(id, label, val, on){
       return h('label', {class:'toggle', for: id}, [h('input', {type:'checkbox', id: id, checked: val, onchange: function(e){ on(e.target.checked); }}), h('span', null, [h('b', {text: label})])]);
     };
+    var OWN_NAMES = {accent: 'Akzentfarbe', font: 'Schriftart', hfont: 'Überschriften', tick: 'Abhak-Symbol'};
+    var ownKeys = LIST_KEYS.filter(function(k){ return own[k] !== undefined; });
     var demo = [['Kaffeebohnen', false], ['Milch', true], ['Brot', false]];
     var preview = h('div', {class:'list lookdemo', 'aria-label':'Vorschau'}, demo.map(function(d, ix){
       var cb = h('input', {type:'checkbox', id:'demo-' + ix, checked: d[1], onchange: function(){ lab.classList.toggle('done', cb.checked); }});
@@ -3163,6 +3165,10 @@
       })),
       h('p', {class:'hint', text: list ? 'Farbe, Schrift und Abhak-Symbol nur für diese Liste – bei geteilten Listen auch bei den anderen. „Wie überall“ übernimmt die allgemeine Einstellung.'
         : 'Gilt für alle deine Listen, außer eine Liste hat unter „Nur …“ etwas Eigenes.'}),
+      // own values of the open list win over "Alle Listen" – say so, otherwise a change seems to do nothing
+      !list && ownKeys.length ? h('div', {class:'rememberbox'}, [
+        h('p', {class:'hint', text:'„' + l.t + '“ hat eigene Einstellungen für ' + ownKeys.map(function(k){ return OWN_NAMES[k]; }).join(', ') + '. Die gehen hier vor, darum ändert sich bei dieser Liste nichts.'}),
+        h('button', {type:'button', class:'ghost', text:'Eigene Einstellungen von „' + l.t + '“ entfernen', onclick: function(){ l.look = {}; push(l, {look: {}}); changed('„' + l.t + '“ nutzt jetzt das Design für alle Listen'); }})]) : null,
       h('h3', {text:'Vorschau'}), h('h2', null, [h('span', {text:'Gruppe'}), h('span', {text:'1/3'})]), preview,
       h('h3', {text:'Farben'})].concat(
       list ? [] : sel('theme', 'Hell / Dunkel', {'': 'Automatisch (wie Android)', light: 'Hell', dark: 'Dunkel'}, lsGet(KEY + ':theme') || '', function(v){ lsSet(KEY + ':theme', v); applyTheme(); render(); }),

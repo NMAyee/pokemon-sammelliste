@@ -11,7 +11,10 @@
 - [x] Konto mit Google-Anmeldung: alle Listen, Name, Design, Vorlagen, Archiv, Filter auf allen Geräten (v74)
   - [x] Firebase: Google-Anbieter, Domain nmayee.github.io, Regel users/{uid}, API-Schlüssel firebaseapp.com
   - [x] Fix: eigener API-Schlüssel für Anmeldung (firebaseapp.com erlaubt), KI über den alten Schlüssel (v83)
-  - [ ] am Handy anmelden, dann am PC anmelden und prüfen
+  - [x] am Handy anmelden (v83)
+  - [x] Fix: Anmelden schickt lokale Listen nicht mehr an verbundene Handys, Schalter „Auf verbundenen Handys zeigen“ (v84)
+    - [ ] am Handy testen, doppelte Liste aufräumen
+  - [ ] am PC anmelden und prüfen
 
 ## Ideen 2 (Brainstorming 2026-12-04)
 - [x] Paket D: Aktivitätsverlauf in geteilten Listen + Hinweis beim Öffnen (v71)

@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 83;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 84;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -702,7 +702,7 @@
       data.lists.push({id: uid('l'), t: (ls[sid] && ls[sid].t) || 'Geteilte Liste', groups: [], items: [], shared: sid, joining: true});
       added++;
     });
-    data.lists.forEach(function(l){ if (l.shared && !l.joining && !ls[l.shared]){ p['lists.' + l.shared] = {t: l.t}; own++; } });
+    data.lists.forEach(function(l){ if (l.shared && !l.joining && !l.priv && !ls[l.shared]){ p['lists.' + l.shared] = {t: l.t}; own++; } });
     if (own) spacePush(p);
     spaceInfo = 'Verbunden';
     if (added){ data.lists = data.lists.filter(function(x){ return !untouched(x); }); save(); subscribeAll(); }
@@ -713,7 +713,7 @@
     status = 'Wird verbunden …'; render();
     initFirebase().then(function(){
       var id = randomId(24), ls = {};
-      data.lists.forEach(function(l){ if (l.shared) ls[l.shared] = {t: l.t}; });
+      data.lists.forEach(function(l){ if (l.shared && !l.priv) ls[l.shared] = {t: l.t}; });
       return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', id), {kind: 'space', lists: ls, created: fb.fs.serverTimestamp()})
         .then(function(){ data.space = id; changed('Verbunden – jetzt den Link ans andere Handy senden'); });
     }).catch(function(e){ status = 'Verbinden fehlgeschlagen' + (e && e.code ? ' (' + e.code + ')' : '') + ' – bist du online?'; render(); });
@@ -757,7 +757,8 @@
     requestRender();
   }
 
-  function shareList(l){
+  // priv: the list only goes into the account (login, new list while signed in), not to the connected phones
+  function shareList(l, priv){
     status = 'Wird geteilt …'; render();
     return initFirebase().then(function(){
       var files = [];
@@ -770,7 +771,8 @@
       return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, log: l.log || {}, bills: l.bills || {}, look: l.look || {}, cats: l.cats || [], settled: l.settled || 0, k: l.k || 'other', remember: !!l.remember, catalog: l.catalog || {}, members: (function(){ var m = {}; m[fb.uid] = memberEntry(); return m; })(), created: fb.fs.serverTimestamp()})
         .then(function(){
           l.shared = sid;
-          var p = {}; p['lists.' + sid] = {t: l.t}; spacePush(p);
+          if (priv) l.priv = true;
+          else { var p = {}; p['lists.' + sid] = {t: l.t}; spacePush(p); }
           changed(data.account ? 'In deinem Konto gespeichert' : data.space ? 'Geteilt – erscheint auch auf den verbundenen Handys' : 'Geteilt – jetzt den Link senden');
         });
     }).catch(function(e){ status = 'Teilen fehlgeschlagen' + (e && e.code ? ' (' + e.code + ')' : '') + ' – bist du online?'; render(); });
@@ -2232,7 +2234,7 @@
       setKind(nl, tpl ? tpl.k || newKind : newKind);
       data.lists.push(nl); data.current = nl.id; showLists = false; mode = '';
       changed('Liste angelegt');
-      if (data.account) shareList(nl);
+      if (data.account) shareList(nl, true);
     }}, [name, nk, tp, h('button', {type:'submit', text:'Anlegen'})]), accountBox(), archived.length ? h('details', {class:'archive'}, [h('summary', {text:'Archiv (' + archived.length + ')'})].concat(archived.map(function(x){
       return h('div', {class:'lrow arch'}, [h('b', {text: x.t}), h('button', {type:'button', class:'ghost', text:'Wiederherstellen', onclick: function(){
         delete x.archived; data.current = x.id; showLists = false; changed('„' + x.t + '“ wiederhergestellt'); }})]); }))) : null, spaceBox()]));
@@ -2250,7 +2252,7 @@
     var per = {}, lists = {};
     data.lists.forEach(function(l){
       if (!l.shared) return;
-      lists[l.shared] = {t: l.t, arch: !!l.archived};
+      lists[l.shared] = {t: l.t, arch: !!l.archived, priv: !!l.priv};
       var x = {}; ['bycat', 'sf', 'cf'].forEach(function(f){ var v = lsGet(KEY + ':' + f + ':' + l.id); if (v) x[f] = v; });
       if (Object.keys(x).length) per[l.shared] = x;
     });
@@ -2285,8 +2287,8 @@
     Object.keys(ls).forEach(function(sid){
       var l = byShared(sid);
       if (!l && hidden.indexOf(sid) < 0 && /^[a-z0-9]{20,40}$/.test(sid)){
-        data.lists.push({id: uid('l'), t: ls[sid].t || 'Liste', groups: [], items: [], shared: sid, joining: true, archived: !!ls[sid].arch}); any = true;
-      } else if (l && newer && !!l.archived !== !!ls[sid].arch){ l.archived = !!ls[sid].arch; any = true; }
+        data.lists.push({id: uid('l'), t: ls[sid].t || 'Liste', groups: [], items: [], shared: sid, joining: true, archived: !!ls[sid].arch, priv: !!ls[sid].priv}); any = true;
+      } else if (l && newer && (!!l.archived !== !!ls[sid].arch || !!l.priv !== !!ls[sid].priv)){ l.archived = !!ls[sid].arch; l.priv = !!ls[sid].priv; any = true; }
     });
     data.acctSids = Object.keys(ls);
     if (newer){
@@ -2320,7 +2322,7 @@
     if (data.account){
       subscribeUser();
       // local-only lists move into the account, one after another
-      data.lists.filter(function(l){ return !l.shared && !untouched(l); }).reduce(function(p, l){ return p.then(function(){ return shareList(l); }); }, Promise.resolve())
+      data.lists.filter(function(l){ return !l.shared && !untouched(l); }).reduce(function(p, l){ return p.then(function(){ return shareList(l, true); }); }, Promise.resolve())
         .then(function(){ prefsDirty(); });
     }
     render();
@@ -2592,9 +2594,15 @@
   function shareBox(l){
     if (!l.shared) return h('button', {type:'button', class:'ghost', text:'Liste teilen', onclick: function(){ shareList(l); }});
     return h('div', {class:'sharebox'}, [
-      h('p', {class:'hint', text: data.space ? 'Geteilt – erscheint automatisch auf den verbundenen Handys. Mit diesem Link kann zusätzlich jemand nur diese Liste öffnen:'
+      h('p', {class:'hint', text: data.space && !l.priv ? 'Geteilt – erscheint automatisch auf den verbundenen Handys. Mit diesem Link kann zusätzlich jemand nur diese Liste öffnen:'
+        : data.space ? 'Nur in deinem Konto, nicht auf den verbundenen Handys. Mit diesem Link kann jemand diese Liste öffnen:'
         : 'Geteilt: Wer diesen Link in der App öffnet, sieht und bearbeitet die Liste mit. Gib ihn nur an Leute weiter, die mitmachen sollen.'})]
       .concat([memberList(l)])
+      .concat(data.space ? [h('button', {type:'button', class:'ghost', text: l.priv ? 'Auf verbundenen Handys zeigen' : 'Nicht mehr auf verbundenen Handys zeigen', onclick: function(){
+        var p = {}; p['lists.' + l.shared] = l.priv ? {t: l.t} : DEL; spacePush(p);
+        if (l.priv) delete l.priv; else l.priv = true;
+        changed(l.priv ? 'Nicht mehr auf den verbundenen Handys – dort bleibt sie, bis sie gelöscht wird' : 'Erscheint auf den verbundenen Handys');
+      }})] : [])
       .concat(linkTools(shareLink(l.shared), 'share-link', l.t, 'Liste „' + l.t + '“ in der Nika-Liste:'))
       .concat([confirmBtn('unshare', 'Teilen beenden', 'Ab jetzt nur noch auf diesem Handy?', 'ghost', function(){
         var p = {}; p['lists.' + l.shared] = DEL; spacePush(p); hide(l.shared);

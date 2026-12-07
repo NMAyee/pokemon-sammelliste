@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 89;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 90;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -132,6 +132,18 @@
   var spaceSub = null, spaceInfo = '', spaceWho = {};
   // Members: lists/<sid>.members.<uid> = {name, seen}; data.nick = this phone's nickname, data.uid = its anonymous id.
   var memberDone = {};
+  // Plain German for error codes; the code itself only goes to the console.
+  var ERR_TEXT = {'permission-denied': 'keine Berechtigung', 'unavailable': 'keine Verbindung', 'auth/network-request-failed': 'keine Verbindung',
+    'deadline-exceeded': 'dauert zu lange', 'not-found': 'nicht gefunden', 'resource-exhausted': 'Limit erreicht', 'unauthenticated': 'nicht angemeldet',
+    'auth/popup-closed-by-user': 'Anmeldefenster geschlossen', 'auth/cancelled-popup-request': 'Anmeldefenster geschlossen',
+    'auth/popup-blocked': 'Anmeldefenster blockiert – Pop-ups für die App erlauben', 'auth/unauthorized-domain': 'Anmeldung hier nicht möglich',
+    'storage/quota-exceeded': 'Speicher voll'};
+  function errText(e){
+    var c = e && (e.code || e.message) || '';
+    if (/\s/.test(c) && !e.message) return c;   // own messages, e.g. "Datei fehlt auf diesem Gerät"
+    if (c) try { console.warn(c, e); } catch(x){}
+    return ERR_TEXT[c] || (navigator.onLine ? 'Fehler' : 'offline');
+  }
   function myUid(){ return (fb && fb.uid) || data.uid || ''; }
   function memberEntry(){ return {name: data.nick || '', seen: fb.fs.serverTimestamp()}; }
   function ensureMember(l){
@@ -440,7 +452,7 @@
   }
   function uploadFile(a){
     return Promise.all([initFirebase(), idbGet(a.id)]).then(function(r){
-      if (!r[1]) throw {code: 'Datei fehlt auf diesem Handy'};
+      if (!r[1]) throw {code: 'Datei fehlt auf diesem Gerät'};
       return blobToB64(r[1]);
     }).then(function(b64){
       var fs = fb.fs, n = Math.max(1, Math.ceil(b64.length / CHUNK));
@@ -449,7 +461,7 @@
         .catch(function(e){
           if (failed) return; failed = true;
           markUpload(a, true);
-          status = 'Anhang nicht hochgeladen (' + (e.code || 'Fehler') + ') – wird später erneut versucht.'; render();
+          status = 'Anhang nicht hochgeladen (' + errText(e) + ') – wird später erneut versucht.'; render();
         });
       a.n = n;
       if (!failed) markUpload(a, false);
@@ -527,7 +539,7 @@
       download(url, a.name);
       setTimeout(function(){ URL.revokeObjectURL(url); }, 60000);
       render();
-    }, function(e){ status = 'Anhang nicht verfügbar (' + (e && e.code || 'Fehler') + ').'; render(); });
+    }, function(e){ status = 'Anhang nicht verfügbar (' + errText(e) + ').'; render(); });
   }
   function isPdf(a){ return a.type === 'application/pdf' || /\.pdf$/i.test(a.name || ''); }
 
@@ -567,7 +579,7 @@
       return chain;
     }).catch(function(e){
       box.textContent = '';
-      box.appendChild(h('p', {class:'pdfmsg', text:'Das PDF lässt sich hier nicht anzeigen (' + (e && e.message || 'Fehler') + '). Über „Speichern“ kannst du es mit einer anderen App öffnen.'}));
+      box.appendChild(h('p', {class:'pdfmsg', text:'Das PDF lässt sich hier nicht anzeigen. Über „Speichern“ kannst du es mit einer anderen App öffnen.'}));
     });
   }
 
@@ -652,7 +664,7 @@
     pending[sid] = (pending[sid] || 0) + 1;
     // The promise settles when the server has the write (offline: later, from the persistent queue).
     fs.updateDoc(fs.doc(fb.db, 'lists', sid), upd).then(function(){ pending[sid]--; lastSync[sid] = Date.now(); requestRender(); }, function(e){
-      pending[sid]--; status = 'Änderung nicht geteilt (' + (e.code || 'Fehler') + ').'; render();
+      pending[sid]--; status = 'Änderung nicht geteilt (' + errText(e) + ').'; render();
     });
   }
   function pushItem(l, i){ var p = {}; p['items.' + i.id] = itemDoc(i); push(l, p); }
@@ -666,7 +678,7 @@
       if (subs[l.shared]) return;
       var sid = l.shared, fs = fb.fs;
       subs[sid] = fs.onSnapshot(fs.doc(fb.db, 'lists', sid), {includeMetadataChanges: true}, function(snap){ applySnap(sid, snap); },
-        function(e){ syncInfo[sid] = 'Abgleich fehlgeschlagen (' + (e.code || 'Fehler') + ')'; requestRender(); });
+        function(e){ syncInfo[sid] = 'Abgleich fehlgeschlagen (' + errText(e) + ')'; requestRender(); });
     });
     for (var sid in subs) if (!live[sid]){ subs[sid](); delete subs[sid]; }
     subscribeSpace();
@@ -677,7 +689,7 @@
     if (spaceSub && spaceSub.id !== sp){ spaceSub.off(); spaceSub = null; }
     if (!sp || spaceSub) return;
     spaceSub = {id: sp, off: fs.onSnapshot(fs.doc(fb.db, 'lists', sp), function(snap){ applySpace(sp, snap); },
-      function(e){ spaceInfo = 'Verbindung gestört (' + (e.code || 'Fehler') + ')'; requestRender(); })};
+      function(e){ spaceInfo = 'Verbindung gestört (' + errText(e) + ')'; requestRender(); })};
   }
 
   function spacePush(patch){
@@ -718,7 +730,7 @@
       data.lists.forEach(function(l){ if (l.shared && !l.priv) ls[l.shared] = {t: l.t}; });
       return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', id), {kind: 'space', lists: ls, who: who, created: fb.fs.serverTimestamp()})
         .then(function(){ data.space = id; changed(); return makeInvite('space', id); });
-    }).catch(function(e){ status = 'Verbinden fehlgeschlagen' + (e && e.code ? ' (' + e.code + ')' : '') + ' – bist du online?'; render(); });
+    }).catch(function(e){ status = 'Verbinden fehlgeschlagen' + ' (' + errText(e) + ')' + ' – bist du online?'; render(); });
   }
 
   function applySnap(sid, snap){
@@ -779,7 +791,7 @@
     dropShared(l); mode = ''; status = '„' + t + '“ für alle gelöscht'; render();
     initFirebase().then(function(){
       return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: t, owner: owner, del: true, delBy: data.nick || '', delAt: fb.fs.serverTimestamp()});
-    }).catch(function(e){ status = 'Löschen für alle fehlgeschlagen (' + (e && e.code || 'Fehler') + ')'; render(); });
+    }).catch(function(e){ status = 'Löschen für alle fehlgeschlagen (' + errText(e) + ')'; render(); });
   }
 
   // priv: the list only goes into the account (login, new list while signed in), not to the connected phones
@@ -798,9 +810,9 @@
           l.shared = sid; l.owner = fb.uid;
           if (priv) l.priv = true;
           else { var p = {}; p['lists.' + sid] = {t: l.t}; spacePush(p); }
-          changed(data.account ? 'In deinem Konto gespeichert' : data.space ? 'Geteilt – erscheint auch auf den verbundenen Handys' : 'Geteilt – jetzt den Link senden');
+          changed(data.account ? 'In deinem Konto gespeichert' : data.space ? 'Geteilt – erscheint auch bei ' + whoText() : 'Geteilt – jetzt den Link senden');
         });
-    }).catch(function(e){ status = 'Teilen fehlgeschlagen' + (e && e.code ? ' (' + e.code + ')' : '') + ' – bist du online?'; render(); });
+    }).catch(function(e){ status = 'Teilen fehlgeschlagen' + ' (' + errText(e) + ')' + ' – bist du online?'; render(); });
   }
 
   function joinFromHash(){
@@ -845,7 +857,7 @@
           if (e.code === 'permission-denied' && (tries || 0) < 2) return makeInvite(kind, id, t, (tries || 0) + 1);
           throw e;
         });
-    }).catch(function(e){ status = 'Code nicht erstellt (' + (e && e.code || 'Fehler') + ') – bist du online?'; render(); });
+    }).catch(function(e){ status = 'Code nicht erstellt (' + errText(e) + ') – bist du online?'; render(); });
   }
   function joinInput(v){
     v = (v || '').trim();
@@ -1310,11 +1322,12 @@
   function aiErr(e){
     var m = String(e && e.message || ''), st = /\[(\d{3})/.exec(m) || /\b(4\d\d|5\d\d)\b/.exec(m);
     var code = st ? +st[1] : 0;
-    if (code === 429) return 'Gratis-Kontingent aller KI-Modelle aufgebraucht – meist ab 9 Uhr wieder frei';
+    if (code === 429) return 'Tageslimit der KI erreicht – meist ab 9 Uhr wieder frei';
     if (code === 503 || code === 500) return 'KI gerade überlastet – gleich nochmal';
-    if (code === 403) return 'Zugriff verweigert (App Check / API-Schlüssel)';
-    if (code === 400) return 'Anfrage abgelehnt: ' + m.replace(/^.*?\]\s*/, '').slice(0, 120);
-    return (e && e.code ? e.code + ': ' : '') + (m.slice(0, 120) || 'Fehler');
+    if (code === 403) return 'KI gerade nicht erreichbar – App neu öffnen und nochmal versuchen';
+    if (code === 400) return 'Die KI konnte das nicht lesen – anders formulieren oder ein anderes Foto nehmen';
+    try { console.warn(e); } catch(x){}
+    return navigator.onLine ? 'Die KI hat gerade nicht geantwortet – später nochmal versuchen' : 'Keine Verbindung – die KI braucht Internet';
   }
   // One retry for passing overloads (429 / 5xx / network).
   // One retry for passing overloads (5xx / network); 429 is handled by switching the model instead.
@@ -1336,13 +1349,13 @@
     if (!RECAPTCHA_KEY) return null;
     var u = parse(lsGet(KEY + ':aiuse')) || {}, d = u[today()] || {ok: 0, quota: 0, err: 0, m: {}}, week = 0, now = new Date();
     Object.keys(u).forEach(function(k){ if ((now - new Date(k + 'T12:00:00')) / 86400000 < 7) week += u[k].ok; });
-    var short = function(n){ return n.replace(/^gemini-/, ''); };
-    return h('div', {class:'rememberbox'}, [h('h3', {text:'KI-Nutzung (dieses Handy)'}),
+    var alt = Object.keys(d.m).reduce(function(a, n){ return a + (n === AI_MODELS[0] ? 0 : d.m[n]); }, 0);
+    return h('div', {class:'rememberbox'}, [h('h3', {text:'KI-Nutzung (dieses Gerät)'}),
       h('p', {class:'hint', text:'Heute: ' + d.ok + (d.ok === 1 ? ' Anfrage' : ' Anfragen') + ' beantwortet' +
-        (d.quota ? ' · ' + d.quota + '× Kontingent erschöpft' : '') + (d.err ? ' · ' + d.err + ' Fehler' : '') + ' · letzte 7 Tage: ' + week}),
-      Object.keys(d.m).length ? h('p', {class:'hint', text:'Modelle heute: ' + Object.keys(d.m).map(function(n){ return short(n) + ' ' + d.m[n]; }).join(', ')}) : null,
-      Date.now() < aiCoolUntil ? h('p', {class:'hint', text:'Alle Gratis-Modelle gerade aufgebraucht – automatisches Einsortieren pausiert.'}) : null,
-      h('p', {class:'hint', text:'Das andere Handy zählt für sich. Gesamt: Firebase-Konsole → AI Logic → AI monitoring.'})]);
+        (d.quota ? ' · ' + d.quota + '× Limit erreicht' : '') + (d.err ? ' · ' + d.err + ' Fehler' : '') + ' · letzte 7 Tage: ' + week}),
+      alt ? h('p', {class:'hint', text:'Davon ' + alt + '× mit der Ersatz-KI, weil das Limit der Haupt-KI erreicht war.'}) : null,
+      Date.now() < aiCoolUntil ? h('p', {class:'hint', text:'KI-Limit für heute erreicht – automatisches Einsortieren pausiert.'}) : null,
+      h('p', {class:'hint', text:'Gezählt wird nur auf diesem Gerät.'})]);
   }
   function is429(e){ return /429/.test(String(e && e.message || '')); }
   // A model-like object whose generateContent walks through AI_MODELS on 429 (each free model has its own quota).
@@ -1774,10 +1787,10 @@
         if (u === 'cl'){ m = m * 10; u = 'ml'; }
         var short = brand.replace(/\s+(company|gmbh|ag|inc\.?|ltd\.?|co\.?)$/i, '');
         prefill = {n: ((short && name.toLowerCase().indexOf(short.toLowerCase().split(' ')[0]) < 0 ? short + ' ' : '') + name).trim(), note: '', g: '', zs: '', sel: '', m: m, u: m ? normUnit(u) : ''};
-        status = 'Gefunden über Open Food Facts – bitte prüfen, dann „Hinzufügen“.';
+        status = 'Produkt gefunden – bitte prüfen, dann „Hinzufügen“.';
       }).catch(function(){
         prefill = {n: '', note: 'Barcode ' + code, g: '', zs: '', sel: '', m: null, u: ''};
-        status = 'Produkt nicht in Open Food Facts – Namen eintippen oder oben „Foto erkennen (KI)“ nutzen.';
+        status = 'Produkt nicht gefunden – Namen eintippen oder oben „Foto erkennen (KI)“ nutzen.';
       }).then(function(){ if (adding !== null) render(); });
   }
   function scannerSheet(){
@@ -1902,7 +1915,7 @@
         fetchFile(x.a).then(function(blob){
           if (scan !== mine) return;
           scanReceipt(l, new File([blob], x.a.name, {type: x.a.type || blob.type}), x.g.id, true);
-        }, function(e){ if (scan !== mine) return; scan = {g: x.g.id, err: 'Anhang nicht verfügbar (' + (e && e.code || 'Fehler') + ').'}; render(); });
+        }, function(e){ if (scan !== mine) return; scan = {g: x.g.id, err: 'Anhang nicht verfügbar (' + errText(e) + ').'}; render(); });
       }}, [h('span', {class:'ic', 'aria-hidden':'true', text: isPdf(x.a) ? '▤' : '▣'}), h('span', {class:'nm', text: x.a.name}), h('span', {class:'sz', text: x.g.t})]);
     }))]);
   }
@@ -2383,7 +2396,7 @@
     if (js === lastPrefs) return;
     lastPrefs = js; now.prefs.t = data.prefsT = Date.now();
     fb.fs.setDoc(fb.fs.doc(fb.db, 'users', a.uid), now, {merge: true})
-      .catch(function(e){ status = 'Konto-Abgleich fehlgeschlagen (' + (e.code || 'Fehler') + ')'; render(); });
+      .catch(function(e){ status = 'Konto-Abgleich fehlgeschlagen (' + errText(e) + ')'; render(); });
   }
   function userListDel(sid){
     var a = acct(); if (!a) return;
@@ -2393,7 +2406,7 @@
   function subscribeUser(){
     var a = acct(); if (!a || userSub) return;
     userSub = fb.fs.onSnapshot(fb.fs.doc(fb.db, 'users', a.uid), applyUser,
-      function(e){ status = 'Konto nicht erreichbar (' + (e.code || 'Fehler') + ') – sind die Firestore-Regeln für „users“ gesetzt?'; requestRender(); });
+      function(e){ status = 'Konto nicht erreichbar (' + errText(e) + ') – später nochmal versuchen'; requestRender(); });
   }
   function applyUser(snap){
     if (!snap.exists()){ if (!snap.metadata.fromCache){ userReady = true; lastPrefs = ''; pushPrefs(); } return; }
@@ -2456,7 +2469,7 @@
         throw e;
       });
     }).then(function(){ status = ''; afterAuth(); toast('Angemeldet – deine Listen werden abgeglichen'); })
-      .catch(function(e){ status = 'Anmeldung fehlgeschlagen (' + (e && (e.code || e.message) || 'Fehler') + ')'; render(); });
+      .catch(function(e){ status = 'Anmeldung fehlgeschlagen (' + errText(e) + ')'; render(); });
   }
   function signOutNow(){
     var A = fb.authMod;
@@ -2642,7 +2655,7 @@
         if (next) data.current = next.id; else { var nl = blankList('Meine Liste'); data.lists.push(nl); data.current = nl.id; }
         mode = ''; changed('„' + l.t + '“ archiviert – in der Listen-Auswahl unter „Archiv“');
       }}),
-      confirmBtn('list', 'Liste löschen', l.shared ? 'Nur auf diesem Handy löschen?' : 'Liste „' + l.t + '“ wirklich löschen?', 'danger', function(){
+      confirmBtn('list', 'Liste löschen', l.shared ? 'Nur für mich löschen?' : 'Liste „' + l.t + '“ wirklich löschen?', 'danger', function(){
         data.lists = data.lists.filter(function(x){ return x !== l; });
         if (l.shared){ hide(l.shared); userListDel(l.shared); }
         mode = ''; changed('Liste gelöscht');
@@ -2736,7 +2749,7 @@
       .concat([h('button', {type:'button', class:'ghost', text:'Code für diese Liste', onclick: function(){ makeInvite('list', l.shared, l.t); }}), inviteView(l.shared)])
       .concat(linkShown === l.shared ? linkTools(shareLink(l.shared), 'share-link', l.t, 'Liste „' + l.t + '“ in der Nika-Liste:') : [])
       .concat([h('button', {type:'button', class:'ghost', text: linkShown === l.shared ? 'Link schließen' : 'Link anzeigen', onclick: function(){ linkShown = linkShown === l.shared ? null : l.shared; render(); }})])
-      .concat([confirmBtn('unshare', 'Teilen beenden', 'Ab jetzt nur noch auf diesem Handy?', 'ghost', function(){
+      .concat([confirmBtn('unshare', 'Teilen beenden', 'Ab jetzt nur noch für mich?', 'ghost', function(){
         var p = {}; p['lists.' + l.shared] = DEL; spacePush(p); hide(l.shared);
         delete l.shared; changed('Liste wird nicht mehr abgeglichen');
       })]));
@@ -3142,8 +3155,8 @@
       h('div', {class:'tabs scope', role:'tablist', 'aria-label':'Gilt für'}, [['all', 'Alle Listen'], ['list', 'Nur „' + l.t + '“']].map(function(x){
         return h('button', {type:'button', class:'tab', role:'tab', 'aria-selected': String(lookScope === x[0]), text: x[1], onclick: function(){ lookScope = x[0]; render(); }});
       })),
-      h('p', {class:'hint', text: list ? 'Farbe, Schrift und Abhak-Symbol nur für diese Liste – bei geteilten Listen auch auf den anderen Handys. „Wie überall“ übernimmt die allgemeine Einstellung.'
-        : 'Gilt auf diesem Handy für alle Listen, außer eine Liste hat unter „Nur …“ etwas Eigenes.'}),
+      h('p', {class:'hint', text: list ? 'Farbe, Schrift und Abhak-Symbol nur für diese Liste – bei geteilten Listen auch bei den anderen. „Wie überall“ übernimmt die allgemeine Einstellung.'
+        : 'Gilt für alle deine Listen, außer eine Liste hat unter „Nur …“ etwas Eigenes.'}),
       h('h3', {text:'Vorschau'}), h('h2', null, [h('span', {text:'Gruppe'}), h('span', {text:'1/3'})]), preview,
       h('h3', {text:'Farben'})].concat(
       list ? [] : sel('theme', 'Hell / Dunkel', {'': 'Automatisch (wie Android)', light: 'Hell', dark: 'Dunkel'}, lsGet(KEY + ':theme') || '', function(v){ lsSet(KEY + ':theme', v); applyTheme(); render(); }),
@@ -3167,7 +3180,7 @@
     var ta = h('textarea', {id:'backup-text', rows:'3', 'aria-label':'Backup', placeholder:'Backup hier einfügen'});
     return h('div', {class:'add'}, [
       h('h3', {text:'Backup'}),
-      h('p', {class:'hint', text:'Nicht geteilte Listen sind nur auf diesem Handy gespeichert. Kopiere ab und zu ein Backup, z. B. in eine Notiz. Datei-Anhänge sind im Backup nicht enthalten.'}),
+      h('p', {class:'hint', text:'Ohne Anmeldung und ohne Teilen sind Listen nur auf diesem Gerät gespeichert. Kopiere dann ab und zu ein Backup, z. B. in eine Notiz. Datei-Anhänge sind im Backup nicht enthalten.'}),
       ta,
       h('div', {class:'row'}, [
         h('button', {type:'button', class:'ghost', text:'Backup kopieren', onclick: function(){

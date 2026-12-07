@@ -12,7 +12,7 @@
 - [ ] Verbinden per Code am Handy testen (beide Handys + PC) (v86)
 - [ ] QR-Code scannen testen: Screenshot am PC mit der App scannen oder zweites Handy (v87)
 - [x] Eigener Reiter Bearbeiten → Konto (Anmeldung, Name, Verbinden), Code und Link schließbar (v88)
-  - [ ] am Handy testen
+  - [x] am Handy testen (Häkchen-Fix v89)
 
 ## Ideen 2 (Brainstorming 2026-12-04)
 - [ ] Paket D am Handy testen: Verlauf, Vorlagen, Archiv (v71)

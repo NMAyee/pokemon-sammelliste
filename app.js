@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 113;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 114;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -2518,7 +2518,13 @@
     }}, [h('b', {text: dues.length + (dues.length === 1 ? ' To-do fällig: ' : ' To-dos fällig: ')}),
       document.createTextNode(dues.slice(0, 4).map(function(x){ return x.i.n + (x.l !== l ? ' (' + x.l.t + ')' : ''); }).join(', ') + (dues.length > 4 ? ' …' : ''))]));
     if (!mode){ var ab = actBanner(l); if (ab) root.appendChild(ab); }
-    if (showLists) root.appendChild(listSheet(l));
+    // The list chooser drops down over the content, just below the list name, instead of pushing it down.
+    if (showLists){
+      var ls = listSheet(l), tb = root.querySelector('.listbtn');
+      root.appendChild(h('div', {class:'backdrop dropbg', onclick: function(){ showLists = false; render(); }}));
+      root.appendChild(ls);
+      ls.style.top = Math.max(8, tb ? tb.getBoundingClientRect().bottom + 6 : 64) + 'px';
+    }
     if (!mode && !homeOn(l)){
       var bc = k.bill ? billsCard(l) : null, old = k.bill && logOpen(l).length ? expenseCard(l) : null;
       var cc = bc || old ? null : k.price && k.who && !hasLog(l) ? costCard(l) : null;
@@ -2741,7 +2747,7 @@
     var tp = (data.templates || []).length ? h('select', {id:'new-tpl', 'aria-label':'Vorlage', onchange: function(e){ newTpl = e.target.value; }},
       [h('option', {value:'', text:'Ohne Vorlage'})].concat(data.templates.map(function(t, ix){ return h('option', {value: String(ix), text:'Vorlage: ' + t.t, selected: newTpl === String(ix)}); }))) : null;
     var archived = data.lists.filter(function(x){ return x.archived; });
-    return h('div', {class:'sheet'}, data.lists.filter(function(x){ return !x.archived; }).map(function(x){
+    return h('div', {class:'sheet drop'}, data.lists.filter(function(x){ return !x.archived; }).map(function(x){
       return h('button', {type:'button', class:'lrow', 'aria-current': String(x === l), onclick: function(){
         data.current = x.id; showLists = false; openId = null; confirmKey = null; changed(); }},
         [h('b', null, [h('i', {class:'ldot', style:'background:' + (ACCENTS[effLook(x).accent || ''] || ACCENTS[''])[1]}), document.createTextNode(x.t)]), h('span', {text: (x.k && x.k !== 'other' && KINDS[x.k] ? KINDS[x.k].t + ' · ' : '') + (x.shared ? 'geteilt · ' : '') + doneOf(x) + '/' + x.items.length})]);

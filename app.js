@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 99;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 100;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -601,7 +601,7 @@
   }
   // Back button closes the topmost open layer instead of leaving the app: one guard history entry while any layer is open.
   var guard = false, dropGuard = false;
-  function layered(){ return !!(viewer || varPick || scanner || aiAdd || picker || editId || billEdit || billing || adding !== null || attFor !== null || openId || linkFor || showLists || mode); }
+  function layered(){ return !!(viewer || varPick || scanner || aiAdd || recEdit || recOpen || picker || editId || billEdit || billing || adding !== null || attFor !== null || openId || linkFor || showLists || mode); }
   function guardHistory(){
     var on = layered();
     try {
@@ -614,6 +614,8 @@
     else if (varPick) varPick = null;
     else if (scanner) stopScanner();
     else if (aiAdd){ aiAdd = null; aiText = ''; }
+    else if (recEdit) recEdit = null;
+    else if (recOpen) recOpen = null;
     else if (detail) detail = null;
     else if (picker){ picker = false; pickQ = ''; }
     else if (editId) editId = null;
@@ -810,6 +812,7 @@
       var files = [];
       l.groups.forEach(function(g){ (g.att || []).forEach(function(a){ if (a.kind === 'file' && !a.n) files.push(a); }); });
       l.items.forEach(function(i){ if (i.ph && !i.ph.n) files.push(i.ph); });
+      Object.keys(l.recipes || {}).forEach(function(id){ (l.recipes[id].ph || []).forEach(function(a){ if (!a.n) files.push(a); }); });
       return Promise.all(files.map(function(a){ return uploadFile(a).catch(function(){}); }));
     }).then(function(){
       var sid = randomId(24), items = {};
@@ -1514,7 +1517,7 @@
       if (out.isReceipt && file && k.bill) return toBill(l, file, job);
       if (!items.length) throw {message: 'nichts erkannt'};
       var title = String(out.title || '').trim().slice(0, 60);
-      var res2 = {title: title, items: withHome(l, items.map(function(x){
+      var res2 = {title: title, own: !!title, file: file && /^image\//.test(file.type || '') ? file : null, items: withHome(l, items.map(function(x){
         var g = l.groups.filter(function(gr){ return x.group && gr.t.toLowerCase() === String(x.group).toLowerCase(); })[0];
         return {n: String(x.name).slice(0, 120), q: x.qty >= 1 ? Math.round(x.qty) : 1, m: x.amount > 0 ? Math.round(x.amount * 100) / 100 : null, u: x.amount > 0 ? normUnit(x.unit) : '',
           note: String(x.note || '').slice(0, 160), g: g ? g.id : ''};
@@ -1548,15 +1551,96 @@
   }
   // Saved recipes: l.recipes.<id> = {t, items: [{n, q, m, u, note, g}]}, shared with the list.
   function saveRecipe(l, t, items){
-    var id = uid('r'), rc = {t: t, items: items.map(function(x){ return {n: x.n, q: x.q, m: x.m, u: x.u || '', note: x.note || '', g: x.g || ''}; })};
+    var id = uid('r'), rc = {t: t, ph: [], items: items.map(function(x){ return {n: x.n, q: x.q || 1, m: x.m || null, u: x.u || '', note: x.note || '', g: x.g || ''}; })};
     l.recipes = l.recipes || {}; l.recipes[id] = rc;
     var p = {}; p['recipes.' + id] = rc; push(l, p);
     return id;
   }
   function openRecipe(l, id){
     var rc = (l.recipes || {})[id]; if (!rc) return;
-    aiAdd = {rid: id, title: rc.t, items: withHome(l, rc.items.map(function(x){ return {n: x.n, q: x.q || 1, m: x.m, u: x.u || '', note: x.note || '', g: x.g || ''}; }), true)};
+    aiAdd = {rid: id, title: rc.t, own: true, items: withHome(l, rc.items.map(function(x){ return {n: x.n, q: x.q || 1, m: x.m, u: x.u || '', note: x.note || '', g: x.g || ''}; }), true)};
     render();
+  }
+  function recAddPhoto(l, id, f){
+    var rc = (l.recipes || {})[id]; if (!f || !rc) return;
+    status = 'Foto wird gespeichert …'; render();
+    prepare(f).then(function(blob){
+      if (blob.size > MAX_FILE) throw {code: 'größer als 5 MB'};
+      var a = {id: randomId(24), kind: 'file', name: 'Foto ' + rc.t, type: blob.type || 'image/jpeg', size: blob.size};
+      return idbPut(a.id, blob).then(function(){ return l.shared ? uploadFile(a) : null; }).then(function(){
+        rc.ph = (rc.ph || []).concat([a]); var p = {}; p['recipes.' + id + '.ph'] = rc.ph; push(l, p); changed('Foto gespeichert');
+      });
+    }).catch(function(err){ status = 'Foto nicht gespeichert (' + aiErr(err) + ').'; render(); });
+  }
+  // Tab "Rezepte": tiles with the first photo; a tap opens the recipe (photos for the preparation, ingredients with stock).
+  function recipeView(l){
+    var rs = l.recipes || {}, ids = Object.keys(rs).sort(function(a, b){ return rs[a].t.localeCompare(rs[b].t, 'de'); });
+    return [h('button', {type:'button', class:'ghost catai', text:'+ Rezept', onclick: function(){ recEdit = {t: '', items: [{n: '', m: null, u: '', q: 1}]}; render(); }}),
+      ids.length ? h('div', {class:'rectiles'}, ids.map(function(id){
+        var rc = rs[id], ph = (rc.ph || [])[0];
+        return h('button', {type:'button', class:'rectile', onclick: function(){ recOpen = id; render(); }}, [
+          ph ? recImg(ph) : h('span', {class:'recph', 'aria-hidden':'true', text: rc.t.charAt(0).toUpperCase()}),
+          h('b', {text: rc.t}), h('small', {text: rc.items.length + ' Zutaten'})]);
+      })) : h('p', {class:'hint', text:'Noch keine Rezepte. Lege eines an oder scanne ein Rezept über „Rezept / Liste (KI)“ und speichere es.'})];
+  }
+  function recImg(a){
+    var img = h('img', {alt:'', 'data-ph': a.id, class:'recimg'});
+    var u = thumbs[a.id];
+    if (u && u !== 'loading') img.src = u;
+    else if (!u){ thumbs[a.id] = 'loading'; fetchFile(a).then(function(b){ thumbs[a.id] = URL.createObjectURL(b);
+      [].forEach.call(document.querySelectorAll('img[data-ph="' + a.id + '"]'), function(x){ x.src = thumbs[a.id]; }); }, function(){ delete thumbs[a.id]; }); }
+    return img;
+  }
+  function recSheet(l){
+    var id = recOpen, rc = (l.recipes || {})[id], close = function(){ recOpen = null; render(); };
+    if (!rc){ recOpen = null; return h('div'); }
+    var pf = h('input', {type:'file', id:'rec-ph', class:'visually-hidden', accept: PHOTO_ACCEPT, onchange: function(e){ recAddPhoto(l, id, e.target.files && e.target.files[0]); }});
+    return h('div', null, [h('div', {class:'backdrop', onclick: close}),
+      h('div', {class:'addsheet', role:'dialog', 'aria-label': rc.t}, [h('div', {class:'add'}, [
+        h('div', {class:'sheethead'}, [h('h3', {text: rc.t}), h('button', {type:'button', class:'ghost', text:'Schließen', onclick: close})]),
+        h('div', {class:'recphotos'}, (rc.ph || []).map(function(a, ix){
+          return h('div', {class:'recphoto'}, [thumb(a), confirmBtn('rcph:' + a.id, '×', 'Weg?', 'attdel', function(){
+            dropFile(a); rc.ph.splice(ix, 1); var p = {}; p['recipes.' + id + '.ph'] = rc.ph; push(l, p); changed('Foto entfernt'); })]);
+        }).concat([h('label', {class:'filepick small', for:'rec-ph', text:'+ Foto'}), pf])),
+        h('h3', {text:'Zutaten'}),
+        h('ul', {class:'recitems'}, rc.items.map(function(x){
+          var hi = homeInfo(l, x.n), amt = x.m > 0 ? String(x.m).replace('.', ',') + (x.u ? ' ' + x.u : '') : x.q > 1 ? x.q + ' Stk.' : '';
+          return h('li', null, [h('span', {text: (amt ? amt + ' ' : '') + x.n}), hi ? h('small', {class:'bscan home-' + (hi.have ? 'ok' : 'out'), text: hi.txt}) : null]);
+        })),
+        h('button', {type:'button', text:'Zutaten auf die Liste', onclick: function(){ recOpen = null; openRecipe(l, id); }}),
+        h('div', {class:'row'}, [h('button', {type:'button', class:'ghost', text:'Bearbeiten', onclick: function(){
+            recEdit = {id: id, t: rc.t, items: rc.items.map(function(x){ return {n: x.n, m: x.m, u: x.u, q: x.q || 1, note: x.note || '', g: x.g || ''}; })}; render(); }}),
+          confirmBtn('rcdel:' + id, 'Rezept löschen', 'Wirklich löschen?', 'danger', function(){
+            (rc.ph || []).forEach(dropFile); delete l.recipes[id]; var p = {}; p['recipes.' + id] = DEL; push(l, p); recOpen = null; changed('Rezept gelöscht'); })])])])]);
+  }
+  function recEditSheet(l){
+    var e = recEdit, close = function(){ recEdit = null; render(); };
+    var nm = h('input', {id:'rce-name', placeholder:'Name des Rezepts', 'aria-label':'Name des Rezepts', value: e.t, maxlength:'60', oninput: function(ev){ e.t = ev.target.value; }});
+    return h('div', null, [h('div', {class:'backdrop', onclick: close}),
+      h('div', {class:'addsheet', role:'dialog', 'aria-label':'Rezept bearbeiten'}, [h('form', {class:'add', onsubmit: function(ev){
+        ev.preventDefault();
+        var t = e.t.trim(), items = e.items.filter(function(x){ return x.n.trim(); });
+        if (!t){ nm.focus(); return; }
+        if (e.id && l.recipes[e.id]){
+          var rc = l.recipes[e.id]; rc.t = t; rc.items = items.map(function(x){ return {n: x.n.trim(), q: x.q || 1, m: x.m || null, u: x.u || '', note: x.note || '', g: x.g || ''}; });
+          var p = {}; p['recipes.' + e.id + '.t'] = rc.t; p['recipes.' + e.id + '.items'] = rc.items; push(l, p); recOpen = e.id;
+        } else recOpen = saveRecipe(l, t, items.map(function(x){ x.n = x.n.trim(); return x; }));
+        recEdit = null; changed('Rezept gespeichert');
+      }}, [
+        h('div', {class:'sheethead'}, [h('h3', {text: e.id ? 'Rezept bearbeiten' : 'Neues Rezept'}), h('button', {type:'button', class:'ghost', text:'Schließen', onclick: close})]),
+        nm,
+        h('div', {class:'brow bhead aibrow', 'aria-hidden':'true'}, [h('span', {text:'Zutat'}), h('span', {text:'Menge'}), h('span', {text:'Einheit'})]),
+        h('ul', {class:'blist'}, e.items.map(function(x, ix){
+          return h('li', null, [h('div', {class:'brow recrow'}, [
+            h('input', {id:'rce-n-' + ix, placeholder:'Zutat', 'aria-label':'Zutat ' + (ix + 1), value: x.n, maxlength:'120', oninput: function(ev){ x.n = ev.target.value; }}),
+            h('input', {id:'rce-m-' + ix, type:'number', inputmode:'decimal', min:'0', step:'any', placeholder:'–', 'aria-label':'Menge ' + (ix + 1), value: x.m > 0 ? String(x.m) : '',
+              oninput: function(ev){ var v = parseFloat(ev.target.value); x.m = v > 0 ? v : null; }}),
+            h('select', {id:'rce-u-' + ix, 'aria-label':'Einheit ' + (ix + 1), onchange: function(ev){ x.u = ev.target.value; }},
+              [h('option', {value:'', text:'–'})].concat(UNITS.map(function(u){ return h('option', {value: u, text: u, selected: x.u === u}); }))),
+            h('button', {type:'button', class:'attdel', 'aria-label':'Zutat entfernen', text:'×', onclick: function(){ e.items.splice(ix, 1); render(); }})])]);
+        })),
+        h('button', {type:'button', class:'ghost', text:'+ Zutat', onclick: function(){ e.items.push({n: '', m: null, u: '', q: 1}); render(); var f = $('rce-n-' + (e.items.length - 1)); if (f) f.focus(); }}),
+        h('button', {type:'submit', text:'Speichern'})])])]);
   }
   function recipeList(l){
     var rs = l.recipes || {}, ids = Object.keys(rs).sort(function(a, b){ return rs[a].t.localeCompare(rs[b].t, 'de'); });
@@ -1569,10 +1653,15 @@
     }))];
   }
   function aiApply(l){
-    var k = kind(l), n = 0;
+    var k = kind(l), n = 0, rg = null;
+    // "In eigene Gruppe": the ingredients of a recipe go into a group named after it
+    if (aiAdd.own && aiAdd.title && aiAdd.items.some(function(x){ return x.on; })){
+      rg = l.groups.filter(function(g){ return g.t.toLowerCase() === aiAdd.title.toLowerCase(); })[0];
+      if (!rg){ rg = {id: uid('g'), t: aiAdd.title}; l.groups.push(rg); push(l, {groups: groupsDoc(l)}); }
+    }
     aiAdd.items.forEach(function(x){
       if (!x.on) return;
-      var g = groupFor(l, x.g || addGroup), ex = k.qty ? openItem(l, x.n) : null;
+      var g = rg || groupFor(l, x.g || addGroup), ex = k.qty ? openItem(l, x.n) : null;
       if (ex){ if (x.q > 1 || !(x.m > 0)) ex.q = qty(ex) + x.q; addAmount(ex, x.m, x.u); if (x.note && !ex.note) ex.note = x.note; pushItem(l, ex); }
       else {
         var c = (l.catalog || {})[catKey(x.n)];
@@ -1740,8 +1829,10 @@
     var p = {}; p['catalog.' + k + '.cat'] = v; push(l, p); changed();
   }
   // Home stock: every remembered entry has a state; "leer" puts it on the list, buying it (tick / receipt) resets it.
-  var homeView = {};
+  // homeView[list id]: true = Zuhause, 'rec' = Rezepte; homeOn = any of the two (they hide the list, progress and receipts).
+  var homeView = {}, recOpen = null, recEdit = null;
   function homeOn(l){ return rem(l) && !!homeView[l.id]; }
+  function recOn(l){ return rem(l) && homeView[l.id] === 'rec'; }
   function homeBought(l, n){
     var k = catKey(n), c = (l.catalog || {})[k];
     if (!c || !c.st) return;
@@ -1947,6 +2038,8 @@
       })),
       a.rid ? h('p', {class:'hint', text:'Gespeichertes Rezept „' + a.title + '“ – was zuhause ist, ist abgewählt.'})
         : recipeSave(l, a),
+      a.title ? h('label', {class:'toggle', for:'ai-own'}, [h('input', {type:'checkbox', id:'ai-own', checked: !!a.own, onchange: function(e){ a.own = e.target.checked; }}),
+        h('span', null, [h('b', {text:'In eigene Gruppe „' + a.title + '“'})])]) : null,
       h('div', {class:'row'}, [h('button', {type:'button', class:'ghost', text:'Zurück', onclick: function(){ aiAdd = {}; render(); }}),
         h('button', {type:'submit', text:'Hinzufügen'})])];
     else {
@@ -1970,7 +2063,8 @@
     var nm = h('input', {id:'rc-name', placeholder:'Name des Rezepts', 'aria-label':'Name des Rezepts', value: a.title || '', maxlength:'60'});
     return h('div', {class:'row'}, [nm, h('button', {type:'button', class:'ghost', text:'Als Rezept speichern', onclick: function(){
       var t = nm.value.trim(); if (!t){ nm.focus(); return; }
-      saveRecipe(l, t, a.items); a.saved = t; save(); render(); toast('Rezept „' + t + '“ gespeichert');
+      var id = saveRecipe(l, t, a.items); a.saved = t; a.title = a.title || t; save(); render(); toast('Rezept „' + t + '“ gespeichert');
+      if (a.file) recAddPhoto(l, id, a.file);
     }})]);
   }
   // Long receipts need more pixels than the 1600 px used for attachments.
@@ -2261,8 +2355,8 @@
       mode ? h('div', {class:'tabs', role:'tablist', 'aria-label':'Bearbeiten'}, Object.keys(MODES).map(function(m){
         return h('button', {type:'button', class:'tab', role:'tab', 'aria-selected': String(m === mode), text: MODES[m], onclick: function(){ setMode(m); }});
       })) : null,
-      !mode && rem(l) ? h('div', {class:'tabs scope', role:'tablist', 'aria-label':'Ansicht'}, [[false, 'Einkaufsliste'], [true, 'Zuhause']].map(function(x){
-        return h('button', {type:'button', class:'tab', role:'tab', 'aria-selected': String(!!homeView[l.id] === x[0]), text: x[1], onclick: function(){ homeView[l.id] = x[0]; render(); }});
+      !mode && rem(l) ? h('div', {class:'tabs scope', role:'tablist', 'aria-label':'Ansicht'}, [[false, 'Einkaufsliste'], [true, 'Zuhause'], ['rec', 'Rezepte']].map(function(x){
+        return h('button', {type:'button', class:'tab', role:'tab', 'aria-selected': String((homeView[l.id] || false) === x[0]), text: x[1], onclick: function(){ homeView[l.id] = x[0]; render(); }});
       })) : null,
       // Zuhause shows neither the progress nor the receipts.
       !mode && homeOn(l) ? null : cnt, !mode && homeOn(l) ? null : bar, (!mode && !homeOn(l)) || mode === 'items' ? h('div', {class:'meta'}, [chips, budget]) : null,
@@ -2289,7 +2383,7 @@
     if (mode === 'konto') root.appendChild(accountSettings());
     if (mode === 'look') root.appendChild(lookSettings());
 
-    if (!mode && homeOn(l)) homeList(l).forEach(function(x){ if (x) root.appendChild(x); });
+    if (!mode && homeOn(l)) (recOn(l) ? recipeView(l) : homeList(l)).forEach(function(x){ if (x) root.appendChild(x); });
     else if (mode !== 'list' && mode !== 'backup' && mode !== 'look' && mode !== 'konto') l.groups.forEach(function(g){
       var all = items.filter(function(i){ return i.g === g.id; });
       var shown = all.filter(function(i){ return (f === 'all' || (f === 'wish' ? i.wish && !i.d : f === 'today' ? !i.d && !!i.due && i.due <= td : (f === 'done') === !!i.d)) && condMatch(l, i) && shopMatch(l, i); })
@@ -2333,6 +2427,8 @@
     if (picker){ var pp = pickerPage(l); root.appendChild(pp); pp.querySelector('.pickbody').scrollTop = pickScroll; }
     if (picker && detail) root.appendChild(detailSheet(l));
     if (aiAdd) root.appendChild(aiSheet(l));
+    else if (recEdit) root.appendChild(recEditSheet(l));
+    else if (recOpen) root.appendChild(recSheet(l));
     if (varPick) root.appendChild(varSheet(l));
     if (scanner){ root.appendChild(scannerSheet()); var sv = $('scan-video'); if (sv && scanner.stream && sv.srcObject !== scanner.stream){ sv.srcObject = scanner.stream; sv.play().catch(function(){}); } }
     root.appendChild(h('div', {class:'status', role:'status', text: status}));

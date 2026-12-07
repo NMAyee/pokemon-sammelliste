@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 108;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 109;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1887,13 +1887,25 @@
   }
   // Home stock: every remembered entry has a state; "leer" puts it on the list, buying it (tick / receipt) resets it.
   // homeView[list id]: true = Zuhause, 'rec' = Rezepte; homeOn = any of the two (they hide the list, progress and receipts).
-  var homeView = {}, recOpen = null, recEdit = null, recPor = {};
+  var homeView = {}, recOpen = null, recEdit = null, recPor = {}, homeRen = null;
   function homeOn(l){ return rem(l) && !!homeView[l.id]; }
   function recOn(l){ return rem(l) && homeView[l.id] === 'rec'; }
   function homeBought(l, n){
     var k = catKey(n), c = (l.catalog || {})[k];
     if (!c || (!c.st && c.sd)) return;
     c.st = ''; c.sd = true; var p = {}; p['catalog.' + k + '.st'] = ''; p['catalog.' + k + '.sd'] = true; push(l, p);
+  }
+  // Renaming moves the entry to its new key; open list entries with the old name follow. An existing name is not overwritten.
+  function renameHome(l, k, t){
+    homeRen = null; t = String(t || '').trim();
+    var cat = l.catalog || {}, c = cat[k], nk = catKey(t);
+    if (!c || !t || t === c.n) return render();
+    if (nk !== k && cat[nk]){ toast('„' + cat[nk].n + '“ gibt es schon'); return render(); }
+    var old = c.n, p = {}; c.n = t;
+    if (nk === k) p['catalog.' + k + '.n'] = t;
+    else { delete cat[k]; cat[nk] = c; p['catalog.' + k] = DEL; p['catalog.' + nk] = c; }
+    l.items.forEach(function(i){ if (!i.bid && i.n === old){ i.n = t; p['items.' + i.id + '.n'] = t; } });
+    push(l, p); changed('Umbenannt in „' + t + '“');
   }
   function setHome(l, k, patch){
     var c = l.catalog[k], p = {};
@@ -2002,7 +2014,10 @@
       var un = h('select', {class:'catsel hu', 'aria-label':'Einheit der Größe ' + c.n, onchange: function(e){ setHome(l, k, z ? {sm: z.m, su: e.target.value, hu: '', hm: hm} : {su: e.target.value}); }},
         ['g', 'kg', 'ml', 'l', 'Stk.'].map(function(u){ return h('option', {value: u, text: u, selected: (z ? z.u : c.su || 'g') === u}); }));
       return h('div', {class:'home st-' + (c.st || 'ok') + (inProd ? ' variant' : '')}, [
-        h('div', {class:'hrow'}, [h('div', {class:'name', text: c.n}),
+        h('div', {class:'hrow'}, [homeRen === k ? h('input', {id:'home-ren', class:'bname', value: c.n, maxlength:'120', 'aria-label':'Neuer Name für ' + c.n,
+            onkeydown: function(e){ if (e.key === 'Enter'){ e.preventDefault(); e.target.blur(); } else if (e.key === 'Escape'){ homeRen = null; render(); } },
+            onblur: function(e){ renameHome(l, k, e.target.value); }})
+          : h('div', {class:'name'}, [document.createTextNode(c.n + ' '), h('button', {type:'button', class:'renbtn', 'aria-label': c.n + ' umbenennen', text:'✎', onclick: function(){ homeRen = k; render(); var f = $('home-ren'); if (f){ f.focus(); f.select(); } }})]),
           confirmBtn('home:' + k, '×', 'Entfernen?', 'attdel', function(){
             delete l.catalog[k]; var p = {}; p['catalog.' + k] = DEL; push(l, p); changed('„' + c.n + '“ entfernt'); })]),
         h('div', {class:'note'}, [cs, pin, on ? h('span', {class:'onlist', text:'auf der Liste'})
@@ -2177,9 +2192,13 @@
       if (!job.bg && scan !== mine) return;
       var out = JSON.parse(res.response.text()), lines = (out.items || []).filter(function(x){ return x && x.name; });
       if (!lines.length) throw {message: 'keine Artikel erkannt'};
+      var used = {};
       var sc = {g: gid, total: typeof out.total === 'number' ? out.total : null, shop: out.shop || '', lines: lines.map(function(x){
-        var m = x.match ? l.items.filter(function(i){ return !i.bid && i.n.toLowerCase() === String(x.match).toLowerCase(); })
-          .sort(function(a, b){ return (b.d ? 1 : 0) - (a.d ? 1 : 0); })[0] : null;
+        // the AI's match first (exact, then loose), else the article or the receipt text itself; ticked entries first, each entry once
+        var free = l.items.filter(function(i){ return !i.bid && !used[i.id]; }).sort(function(a, b){ return (b.d ? 1 : 0) - (a.d ? 1 : 0); });
+        var mt = String(x.match || '').toLowerCase(), m = mt ? free.filter(function(i){ return i.n.toLowerCase() === mt; })[0] || free.filter(function(i){ return sameThing(i.n, mt); })[0] : null;
+        if (!m) m = free.filter(function(i){ return sameThing(i.n, x.name) || x.text && sameThing(i.n, x.text); })[0] || null;
+        if (m) used[m.id] = true;
         // The line amount corrects a missed quantity, e.g. 2.98 at 1.49 per piece = 2.
         var q = x.qty >= 1 ? Math.round(x.qty) : 1, up = x.unitPrice, f = up > 0 && x.lineTotal > 0 ? Math.round(x.lineTotal / up) : 0;
         if (f > q && Math.abs(f * up - x.lineTotal) < 0.02) q = f;

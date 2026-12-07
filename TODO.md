@@ -46,7 +46,7 @@
 - [x] Zuhause: neue Artikel von Hand anlegen (v102)
 
 ## Idee: kommerzielle Nutzung (2026-12-07)
-- [ ] Gemini-Bedingungen: im EWR nur bezahlter Tarif, Gratis-Tarif nicht für Endkunden – Firebase Blaze mit Budget-Limit
+- [x] Gemini-Bedingungen: im EWR nur bezahlter Tarif, Gratis-Tarif nicht für Endkunden – Firebase Blaze mit Budget-Limit (2026-12-07 eingerichtet)
 - [ ] KI-Abo (z. B. 1–2 €/Monat, Play Store oder Stripe), ca. 1 Cent pro KI-Anfrage
 - [ ] Limit pro Nutzer (z. B. 30 KI-Anfragen/Monat gratis) über eigene Cloud Function, die pro Konto zählt
 - [ ] Optional: eigener API-Schlüssel für Technikaffine; Chrome Gemini Nano (on-device) prüfen
@@ -54,6 +54,7 @@
 
 ## Done
 
+- 2026-12-07 Firebase auf Blaze mit vollem Rechnungskonto, Gemini „Preisstufe 1“ (bezahlt), Budget-Warnung gesetzt
 - 2026-12-07 KI weicht bei Überlastung (503/504/Zeitlimit) auf die Ersatz-KI aus, Rezeptfoto am Handy getestet (v95)
 - 2026-12-07 Firestore-Regel `codes` veröffentlicht (Code + QR-Code wurden erstellt, v87)
 

@@ -26,6 +26,13 @@
 - [ ] Zuhause ohne Fortschritt und Belege – am Handy testen (v82)
 - [ ] Offen: Menge zuhause beim Einkauf automatisch erhöhen? (Abhaken + Abrechnen dürfen nicht doppelt zählen)
 
+## Idee: kommerzielle Nutzung (2026-12-07)
+- [ ] Gemini-Bedingungen: im EWR nur bezahlter Tarif, Gratis-Tarif nicht für Endkunden – Firebase Blaze mit Budget-Limit
+- [ ] KI-Abo (z. B. 1–2 €/Monat, Play Store oder Stripe), ca. 1 Cent pro KI-Anfrage
+- [ ] Limit pro Nutzer (z. B. 30 KI-Anfragen/Monat gratis) über eigene Cloud Function, die pro Konto zählt
+- [ ] Optional: eigener API-Schlüssel für Technikaffine; Chrome Gemini Nano (on-device) prüfen
+- [ ] Datenschutzerklärung, Hinweis „Fotos gehen an Google“
+
 ## Done
 
 - 2026-12-07 Firestore-Regel `codes` veröffentlicht (Code + QR-Code wurden erstellt, v87)

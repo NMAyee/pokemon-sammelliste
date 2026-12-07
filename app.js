@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 103;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 104;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1553,9 +1553,7 @@
   }
   function homeInfo(l, n){
     if (!rem(l)) return null;
-    var cat = l.catalog || {}, c = cat[catKey(n)], all = Object.keys(cat).map(function(k){ return cat[k]; });
-    var vs = c ? [c] : all.filter(function(v){ return v.pr && sameThing(v.pr, n); });
-    if (!vs.length) vs = all.filter(function(v){ return sameThing(v.n, n); });
+    var cat = l.catalog || {}, vs = Object.keys(cat).map(function(k){ return cat[k]; }).filter(function(v){ return sameThing(v.n, n) || v.pr && sameThing(v.pr, n); });
     if (!vs.length) return null;
     var da = vs.filter(function(v){ return v.st !== 'out' && homeCnt(v) !== 0; });
     if (!da.length) return {have: false, txt: 'zuhause leer'};
@@ -3077,8 +3075,10 @@
         changed(); }});
     var k = kind(l), q = k.qty ? qty(i) : 1, each = q > 1 && k.price && typeof i.p === 'number' ? q + ' × ' + euro(i.p) : '', who = k.who ? i.a : '', due = k.due && i.due && !(i.d && i.rep) ? i.due : '', cond = k.cond ? [i.zs, i.sel].filter(Boolean).join(' · ') : '', shp = k.shop ? i.sh || '' : '', ctg = k.shop && rem(l) && lsGet(KEY + ':bycat:' + l.id) === '1' ? catOf(l, i.n) : '', wsh = k.wish && i.wish && !i.d, subs = k.due ? i.sub || [] : [], rp = k.due && i.rep ? repText(i.rep) + (i.d && i.nx ? ' · wieder ' + dueText(i.nx) : '') + (i.rot && i.rot.length > 1 ? ' · ' + (i.d ? 'dann ' + nextTurn(i) : 'abwechselnd') : '') : '',
       pr = k.pri && i.pri && !i.d ? ['', 'hoch', 'mittel', 'niedrig'][i.pri] : '';
+    // open shopping entries say what is already at home (only when something is there)
+    var hi = k.shop && rem(l) && !i.d ? homeInfo(l, i.n) : null; if (hi && !hi.have && hi.txt === 'zuhause leer') hi = null;
     var txt = h('div', {class:'txt'}, [h('div', {class:'name'}, [q > 1 ? h('span', {class:'qty', text: q + '×'}) : null, k.qty && amtText(i) ? h('span', {class:'amt', text: amtText(i)}) : null, document.createTextNode(i.n)]),
-      i.note || who || each || due || cond || rp || pr || subs.length || shp || wsh || ctg || i.vr ? h('div', {class:'note'}, [i.vr ? h('span', {class:'ctg', text: '→ ' + i.vr}) : null, ctg ? h('span', {class:'ctg', text: ctg}) : null, wsh ? h('span', {class:'wish', text:'★ gewünscht'}) : null,
+      i.note || who || each || due || cond || rp || pr || subs.length || shp || wsh || ctg || i.vr || hi ? h('div', {class:'note'}, [hi ? h('span', {class:'home-' + (hi.have ? 'ok' : 'low'), text: hi.txt}) : null, i.vr ? h('span', {class:'ctg', text: '→ ' + i.vr}) : null, ctg ? h('span', {class:'ctg', text: ctg}) : null, wsh ? h('span', {class:'wish', text:'★ gewünscht'}) : null,
         shp ? h('span', {class:'shop', text: shp}) : null,
         cond ? h('span', {class:'cond', text: cond}) : null,
         pr ? h('span', {class:'pri p' + i.pri, text: pr}) : null,

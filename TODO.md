@@ -54,6 +54,7 @@
 
 ## Done
 
+- 2026-12-07 v102–v114 am Handy geprüft: Zuhause (anlegen, umbenennen, Stück mit Komma, 1 Kauf = n Stk., Produkt-Auswahl, kompakte Liste, Da zuerst/Vorhanden), Vorrat gelb/grün auf der Liste, Abrechnen (Zeilen zuordnen, alles für Zahler), Listen-Dropdown
 - 2026-12-07 Firebase auf Blaze mit vollem Rechnungskonto, Gemini „Preisstufe 1“ (bezahlt), Budget-Warnung gesetzt
 - 2026-12-07 KI weicht bei Überlastung (503/504/Zeitlimit) auf die Ersatz-KI aus, Rezeptfoto am Handy getestet (v95)
 - 2026-12-07 Firestore-Regel `codes` veröffentlicht (Code + QR-Code wurden erstellt, v87)

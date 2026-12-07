@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 114;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 115;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -601,7 +601,7 @@
   }
   // Back button closes the topmost open layer instead of leaving the app: one guard history entry while any layer is open.
   var guard = false, dropGuard = false;
-  function layered(){ return !!(viewer || varPick || scanner || aiAdd || recEdit || recOpen || homeEdit || picker || editId || billEdit || billing || adding !== null || attFor !== null || openId || linkFor || showLists || mode); }
+  function layered(){ return !!(viewer || varPick || scanner || aiAdd || recEdit || recOpen || homeEdit || cook || picker || editId || billEdit || billing || adding !== null || attFor !== null || openId || linkFor || showLists || mode); }
   function guardHistory(){
     var on = layered();
     try {
@@ -615,6 +615,7 @@
     else if (scanner) stopScanner();
     else if (aiAdd){ aiAdd = null; aiText = ''; }
     else if (recEdit) recEdit = null;
+    else if (cook) cook = null;
     else if (homeEdit) homeEdit = null;
     else if (recOpen) recOpen = null;
     else if (detail) detail = null;
@@ -1664,10 +1665,63 @@
           return h('li', null, [h('span', {text: (amt ? amt + ' ' : '') + x.n}), hi ? h('small', {class:'bscan ' + homeCls(hi), text: hi.txt}) : null]);
         })),
         h('button', {type:'button', text:'Zutaten auf die Liste', onclick: function(){ recOpen = null; openRecipe(l, id, ps.por); }}),
+        rem(l) ? h('button', {type:'button', class:'ghost', text:'Gekocht – vom Vorrat abziehen', onclick: function(){ openCook(l, id, ps.por); }}) : null,
         h('div', {class:'row'}, [h('button', {type:'button', class:'ghost', text:'Bearbeiten', onclick: function(){
             recEdit = {id: id, t: rc.t, por: rc.por || 2, items: rc.items.map(function(x){ return {n: x.n, m: x.m, u: x.u, q: x.q || 1, note: x.note || '', g: x.g || ''}; })}; render(); }}),
           confirmBtn('rcdel:' + id, 'Rezept löschen', 'Wirklich löschen?', 'danger', function(){
             (rc.ph || []).forEach(dropFile); delete l.recipes[id]; var p = {}; p['recipes.' + id] = DEL; push(l, p); recOpen = null; changed('Rezept gelöscht'); })])])])]);
+  }
+  // Pieces to take off for an ingredient: Stk. directly, g/ml through the size of one piece; 0 when it cannot be worked out.
+  function piecesFor(c, m, u){
+    var nb = BASE[u || ''] || BASE[''], z = homeSize(c), zb = z && BASE[z.u || ''];
+    if (!(m > 0)) return 1;
+    if (nb[0] === 'stk' || nb[0] === 'pkg') return m;
+    return zb && zb[0] === nb[0] && z.m > 0 ? Math.round(m * nb[1] / (z.m * zb[1]) * 100) / 100 : 0;
+  }
+  function openCook(l, id, por){
+    var rc = l.recipes[id], f = (por || rc.por || 2) / (rc.por || 2), cat = l.catalog || {}, keys = Object.keys(cat);
+    cook = {id: id, por: por, rows: rc.items.map(function(x){
+      var m = scaleAmt(x.m, x.u, f), cand = keys.filter(function(k){ return sameThing(cat[k].n, x.n) || cat[k].pr && sameThing(cat[k].pr, x.n); });
+      var k = cand.filter(function(k){ return knownHome(cat[k]); })[0] || cand[0] || '';
+      return {n: x.n, m: m, u: x.u, k: k, x: k ? piecesFor(cat[k], m, x.u) : 0, on: !!k};
+    })};
+    recOpen = null; render();
+  }
+  function cookSheet(l){
+    var rc = (l.recipes || {})[cook.id], cat = l.catalog || {}, close = function(){ cook = null; render(); };
+    if (!rc){ cook = null; return h('div'); }
+    var all = Object.keys(cat).sort(function(a, b){ return cat[a].n.localeCompare(cat[b].n, 'de'); });
+    return h('div', null, [h('div', {class:'backdrop', onclick: close}),
+      h('div', {class:'addsheet', role:'dialog', 'aria-label':'Gekocht: ' + rc.t}, [h('form', {class:'add', onsubmit: function(ev){
+        ev.preventDefault();
+        var n = 0, low = [];
+        cook.rows.forEach(function(r){
+          var c = r.on && r.k && cat[r.k]; if (!c || !(r.x > 0)) return;
+          var cur = homeCnt(c); if (cur === null) return;
+          var v = Math.max(0, Math.round((cur - r.x) * 100) / 100), pt = countPatch(c, v), p = {};
+          if (v === 0){ pt.st = 'out'; pt.sd = false; }
+          for (var fl in pt){ c[fl] = pt[fl]; p['catalog.' + r.k + '.' + fl] = pt[fl]; }
+          push(l, p); n++;
+          var b = belowMin(l, r.k); if (b) low.push(b);
+        });
+        cook = null;
+        changed(n + (n === 1 ? ' Zutat' : ' Zutaten') + ' vom Vorrat abgezogen' + (low.length ? ' – auf die Liste: ' + low.join(', ') : ''));
+      }}, [
+        h('div', {class:'sheethead'}, [h('h3', {text:'Gekocht: ' + rc.t}), h('button', {type:'button', class:'ghost', text:'Schließen', onclick: close})]),
+        h('p', {class:'hint', text:'Prüfen, was abgezogen wird – Artikel und Stück lassen sich ändern. Ohne Häkchen bleibt der Vorrat, wie er ist.'}),
+        h('ul', {class:'blist'}, cook.rows.map(function(r, ix){
+          var c = r.k && cat[r.k], cur = c ? homeCnt(c) : null;
+          var cb = h('input', {type:'checkbox', id:'ck-' + ix, checked: r.on, onchange: function(e){ r.on = e.target.checked; }});
+          var sel = h('select', {class:'catsel', 'aria-label':'Artikel zuhause für ' + r.n, onchange: function(e){ r.k = e.target.value; r.x = r.k ? piecesFor(cat[r.k], r.m, r.u) : 0; r.on = !!r.k; render(); }},
+            [h('option', {value:'', text:'nicht im Vorrat'})].concat(all.map(function(k){ return h('option', {value: k, text: cat[k].n, selected: r.k === k}); })));
+          var xin = h('input', {class:'hmin', type:'number', inputmode:'decimal', min:'0', step:'any', value: r.x > 0 ? String(r.x) : '', placeholder:'0', 'aria-label':'Stück abziehen ' + r.n,
+            oninput: function(e){ var v = parseFloat(String(e.target.value).replace(',', '.')); r.x = v > 0 ? v : 0; }});
+          var amt = r.m > 0 ? String(r.m).replace('.', ',') + (r.u ? ' ' + r.u : '') : '';
+          return h('li', null, [h('label', {class:'bn', for: cb.id}, [cb, h('span', {text: (amt ? amt + ' ' : '') + r.n}),
+              h('small', {class:'bscan', text: !c ? 'nicht im Vorrat' : cur === null ? 'Stück zuhause unbekannt – erst in Zuhause eintragen' : 'zuhause: ' + String(cur).replace('.', ',') + ' Stk.' + (homeSize(c) ? ' à ' + sizeText(homeSize(c)) : '')})]),
+            h('div', {class:'cookrow'}, [sel, h('span', {class:'hlab', text:'−'}), xin, h('span', {class:'hlab', text:'Stk.'})])]);
+        })),
+        h('button', {type:'submit', text:'Vom Vorrat abziehen'})])])]);
   }
   function recEditSheet(l){
     var e = recEdit, close = function(){ recEdit = null; render(); };
@@ -1888,7 +1942,7 @@
   }
   // Home stock: every remembered entry has a state; "leer" puts it on the list, buying it (tick / receipt) resets it.
   // homeView[list id]: true = Zuhause, 'rec' = Rezepte; homeOn = any of the two (they hide the list, progress and receipts).
-  var homeView = {}, recOpen = null, recEdit = null, recPor = {}, homeRen = null, homeEdit = null, homePr = null;
+  var homeView = {}, recOpen = null, recEdit = null, recPor = {}, homeRen = null, homeEdit = null, homePr = null, cook = null;
   function homeOn(l){ return rem(l) && !!homeView[l.id]; }
   function recOn(l){ return rem(l) && homeView[l.id] === 'rec'; }
   function homeBought(l, n){
@@ -1911,7 +1965,19 @@
   function setHome(l, k, patch){
     var c = l.catalog[k], p = {};
     for (var f in patch){ c[f] = patch[f]; p['catalog.' + k + '.' + f] = patch[f]; }
-    push(l, p); changed();
+    push(l, p);
+    var low = 'hm' in patch || 'min' in patch ? belowMin(l, k) : '';
+    changed(low ? '„' + low + '“ ist unter dem Mindestbestand – auf die Liste gesetzt' : '');
+  }
+  // Minimum stock (catalog.<key>.min, pieces): below it the article goes on the shopping list by itself, once.
+  function belowMin(l, k){
+    var c = (l.catalog || {})[k], n = c && homeCnt(c);
+    if (!c || !(c.min > 0) || n === null || n >= c.min || openItem(l, c.n)) return '';
+    var g = l.groups.filter(function(x){ return x.id === c.g; })[0] || l.groups[0];
+    if (!g){ g = {id: uid('g'), t: 'Allgemein'}; l.groups.push(g); push(l, {groups: groupsDoc(l)}); }
+    var ni = {id: uid('i'), g: g.id, n: c.n, note: 'Mindestbestand ' + c.min + ' Stk.', p: typeof c.p === 'number' ? c.p : null, d: false, o: Date.now(), a: '', q: 1};
+    l.items.push(ni); pushItem(l, ni); logAct(l, 'add', [ni.n]);
+    return c.n;
   }
   // Stock at home: hm = pieces, sm + su = size of one piece (e.g. 2 × 1 l). Older entries kept a total amount in hm + hu.
   // At home for sure: pieces counted, 'Wenig', or confirmed (sd) by Da, ticking, a receipt or adding it by hand.
@@ -2039,6 +2105,8 @@
           : h('button', {type:'button', class:'tolist', text:'+ auf die Liste', onclick: function(){ takeOver(l, c); }})]),
         h('div', {class:'hrow'}, [h('div', {class:'stepper'}, [h('button', {type:'button', text:'−', 'aria-label':'weniger', onclick: function(){ step(-1); }}), amt,
             h('button', {type:'button', text:'+', 'aria-label':'mehr', onclick: function(){ step(1); }}), h('span', {class:'hlab', text:'Stk. à'}), szIn, un]),
+          h('label', {class:'pkl'}, [document.createTextNode('Mindestens '), h('input', {class:'hmin', type:'number', inputmode:'decimal', min:'0', step:'any', value: c.min > 0 ? String(c.min) : '', placeholder:'–',
+            'aria-label':'Mindestbestand ' + c.n, onchange: function(e){ var v = parseFloat(e.target.value); setHome(l, k, {min: v > 0 ? v : null}); }}), document.createTextNode(' Stk.')]),
           h('label', {class:'pkl'}, [document.createTextNode('1 Kauf = '), h('input', {class:'hmin', type:'number', inputmode:'numeric', min:'1', step:'1', value: c.pk > 1 ? String(c.pk) : '', placeholder:'1',
             'aria-label':'Stück pro Kauf ' + c.n, onchange: function(e){ var v = parseInt(e.target.value, 10); setHome(l, k, {pk: v > 1 ? v : null}); }}), document.createTextNode(' Stk.')]),
           h('div', {class:'stock', role:'group', 'aria-label':'Vorrat ' + c.n}, order.map(function(o){
@@ -2580,6 +2648,7 @@
     if (picker && detail) root.appendChild(detailSheet(l));
     if (aiAdd) root.appendChild(aiSheet(l));
     else if (recEdit) root.appendChild(recEditSheet(l));
+    else if (cook) root.appendChild(cookSheet(l));
     else if (recOpen) root.appendChild(recSheet(l));
     if (varPick) root.appendChild(varSheet(l));
     if (scanner){ root.appendChild(scannerSheet()); var sv = $('scan-video'); if (sv && scanner.stream && sv.srcObject !== scanner.stream){ sv.srcObject = scanner.stream; sv.play().catch(function(){}); } }

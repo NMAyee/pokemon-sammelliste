@@ -8,45 +8,30 @@
 
 ## Konto und Verbinden (2026-12-07)
 - [ ] v84 am Handy testen: Schalter „Mit … teilen“, doppelte Liste am zweiten Handy aufräumen
-- [ ] Google-Anmeldung am PC prüfen (dieselben Listen, Verbindung übernommen)
 - [ ] Verbinden per Code am Handy testen (beide Handys + PC) (v86)
 - [ ] QR-Code scannen testen: Screenshot am PC mit der App scannen oder zweites Handy (v87)
-- [x] Eigener Reiter Bearbeiten → Konto (Anmeldung, Name, Verbinden), Code und Link schließbar (v88)
-  - [x] am Handy testen (Häkchen-Fix v89)
 
 ## Ideen 2 (Brainstorming 2026-12-04)
 - [ ] Paket D am Handy testen: Verlauf, Vorlagen, Archiv (v71)
-- [ ] Rechnung über Foto erkennen / Foto-PDF öffnet Abrechnen – am Handy testen (v75)
-- [ ] Rechnung: Anzahl aus Zeilenbetrag, Rabatt-Zeile – am Handy testen (v76)
-- [ ] Abrechnen: Speichern wartet auf die Rechnung – am Handy testen (v77)
-- [ ] Abrechnen als neue Gruppe mit Rechnung – am Handy testen (v78)
-- [ ] Abrechnen: falsche Bon-Zuordnung per Häkchen lösen – am Handy testen (v79)
-- [ ] Zuhause sortieren und gemerkte Namen beim Rechnungsscan – am Handy testen (v80)
-- [ ] Zuhause: Filter-Chips, Kategorie-Filter – am Handy testen (v81)
-- [ ] Zuhause ohne Fortschritt und Belege – am Handy testen (v82)
-- [x] Offen: Menge zuhause beim Einkauf automatisch erhöhen? → nur das Abrechnen zählt Stück dazu, Abhaken setzt nur „Da“ (v98)
 
 ## KI im Hintergrund (2026-12-07)
-- [x] KI-Fenster (Mit KI hinzufügen, Foto erkennen, Rechnung) im Hintergrund weiterlaufen lassen, Chip oben, Haken wenn fertig, Benachrichtigung (v96)
-  - [ ] am Handy testen (auch mit App im Hintergrund)
 
 ## Oberbegriffe und Vorrat (2026-12-07)
-- [x] Rechnung: Listeneintrag als Oberbegriff („Milch“ → „Guten Morgen Milch“), echter Artikel gemerkt und verknüpft, kein eigenes „Milch“ (v97)
-- [x] Neue gemerkte Artikel von der Liste (Rezept, Eintippen) starten als „Leer“, erst Abhaken/Rechnung setzt „Da“ (v97)
-- [x] Zuhause ohne Preise: Stück + Größe pro Stück; Abrechnen hat Feld „Größe“ (KI liest sie vom Bon) und zählt die Stück dazu (v98)
-  - [ ] beim Einkauf testen
 
 ## Rezepte (2026-12-07)
-- [x] Rezepte speichern (geteilt mit der Liste), unter „Rezept / Liste (KI)“ wieder öffnen; Vorschau zeigt, was zuhause ist, Vorhandenes abgewählt (v99)
+
+## Ideen 3 (Brainstorming 2026-12-07)
+- [x] Rezept „Gekocht“: Zutaten vom Vorrat abziehen, Artikel und Stück vorher anpassbar (v115)
   - [ ] am Handy testen
-- [x] Reiter „Rezepte“: Rezepte von Hand anlegen und bearbeiten, Fotos für die Zubereitung, Zutaten mit Vorrat; Zutaten in eigene Gruppe (v100)
+- [x] Mindestbestand pro Artikel: darunter automatisch auf die Liste (v115)
   - [ ] am Handy testen
-- [x] Portionenrechner: KI liest die Portionen, Vorschau, Rezeptansicht und Bearbeiten mit Portionen, Mengen umgerechnet auf die Liste (v101)
-  - [x] am Handy testen
-- [x] Zuhause: neue Artikel von Hand anlegen (v102)
+- [ ] Wochenplan: Rezepte auf Tage legen, eine Einkaufsliste für die Woche (Zutaten zusammengezählt, Vorrat abgezogen)
+- [ ] „Was kann ich kochen?“: Rezepte nach Vorrat sortiert („fehlt nur: …“), optional KI-Vorschläge aus dem Vorrat
+- [ ] Reihenfolge im Laden: Kategorien pro Geschäft in Gang-Reihenfolge sortieren
+- [ ] Push-Nachrichten über Cloud Function (andere Person fügt hinzu, „Ich bin im Geschäft“) – braucht Firebase CLI + Deploy
+- [ ] KI-Scans auf dem Server (Cloud Function), laufen auch bei geschlossener App weiter – braucht Firebase CLI + Deploy
 
 ## Idee: kommerzielle Nutzung (2026-12-07)
-- [x] Gemini-Bedingungen: im EWR nur bezahlter Tarif, Gratis-Tarif nicht für Endkunden – Firebase Blaze mit Budget-Limit (2026-12-07 eingerichtet)
 - [ ] KI-Abo (z. B. 1–2 €/Monat, Play Store oder Stripe), ca. 1 Cent pro KI-Anfrage
 - [ ] Limit pro Nutzer (z. B. 30 KI-Anfragen/Monat gratis) über eigene Cloud Function, die pro Konto zählt
 - [ ] Optional: eigener API-Schlüssel für Technikaffine; Chrome Gemini Nano (on-device) prüfen
@@ -54,6 +39,32 @@
 
 ## Done
 
+- 2026-12-07 Google-Anmeldung am PC prüfen (dieselben Listen, Verbindung übernommen)
+- 2026-12-07 Rechnung über Foto erkennen / Foto-PDF öffnet Abrechnen – am Handy testen (v75)
+- 2026-12-07 Rechnung: Anzahl aus Zeilenbetrag, Rabatt-Zeile – am Handy testen (v76)
+- 2026-12-07 Abrechnen: Speichern wartet auf die Rechnung – am Handy testen (v77)
+- 2026-12-07 Abrechnen als neue Gruppe mit Rechnung – am Handy testen (v78)
+- 2026-12-07 Abrechnen: falsche Bon-Zuordnung per Häkchen lösen – am Handy testen (v79)
+- 2026-12-07 Zuhause sortieren und gemerkte Namen beim Rechnungsscan – am Handy testen (v80)
+- 2026-12-07 Zuhause: Filter-Chips, Kategorie-Filter – am Handy testen (v81)
+- 2026-12-07 Zuhause ohne Fortschritt und Belege – am Handy testen (v82)
+- 2026-12-07 KI-Fenster (Mit KI hinzufügen, Foto erkennen, Rechnung) im Hintergrund weiterlaufen lassen, Chip oben, Haken wenn fertig, Benachrichtigung (v96)
+- 2026-12-07 am Handy testen (auch mit App im Hintergrund)
+- 2026-12-07 Zuhause ohne Preise: Stück + Größe pro Stück; Abrechnen hat Feld „Größe“ (KI liest sie vom Bon) und zählt die Stück dazu (v98)
+- 2026-12-07 beim Einkauf testen
+- 2026-12-07 Rezepte speichern (geteilt mit der Liste), unter „Rezept / Liste (KI)“ wieder öffnen; Vorschau zeigt, was zuhause ist, Vorhandenes abgewählt (v99)
+- 2026-12-07 am Handy testen
+- 2026-12-07 Reiter „Rezepte“: Rezepte von Hand anlegen und bearbeiten, Fotos für die Zubereitung, Zutaten mit Vorrat; Zutaten in eigene Gruppe (v100)
+- 2026-12-07 am Handy testen
+- 2026-12-07 Eigener Reiter Bearbeiten → Konto (Anmeldung, Name, Verbinden), Code und Link schließbar (v88)
+- 2026-12-07 am Handy testen (Häkchen-Fix v89)
+- 2026-12-07 Offen: Menge zuhause beim Einkauf automatisch erhöhen? → nur das Abrechnen zählt Stück dazu, Abhaken setzt nur „Da“ (v98)
+- 2026-12-07 Rechnung: Listeneintrag als Oberbegriff („Milch“ → „Guten Morgen Milch“), echter Artikel gemerkt und verknüpft, kein eigenes „Milch“ (v97)
+- 2026-12-07 Neue gemerkte Artikel von der Liste (Rezept, Eintippen) starten als „Leer“, erst Abhaken/Rechnung setzt „Da“ (v97)
+- 2026-12-07 Portionenrechner: KI liest die Portionen, Vorschau, Rezeptansicht und Bearbeiten mit Portionen, Mengen umgerechnet auf die Liste (v101)
+- 2026-12-07 am Handy testen
+- 2026-12-07 Zuhause: neue Artikel von Hand anlegen (v102)
+- 2026-12-07 Gemini-Bedingungen: im EWR nur bezahlter Tarif, Gratis-Tarif nicht für Endkunden – Firebase Blaze mit Budget-Limit (2026-12-07 eingerichtet)
 - 2026-12-07 v102–v114 am Handy geprüft: Zuhause (anlegen, umbenennen, Stück mit Komma, 1 Kauf = n Stk., Produkt-Auswahl, kompakte Liste, Da zuerst/Vorhanden), Vorrat gelb/grün auf der Liste, Abrechnen (Zeilen zuordnen, alles für Zahler), Listen-Dropdown
 - 2026-12-07 Firebase auf Blaze mit vollem Rechnungskonto, Gemini „Preisstufe 1“ (bezahlt), Budget-Warnung gesetzt
 - 2026-12-07 KI weicht bei Überlastung (503/504/Zeitlimit) auf die Ersatz-KI aus, Rezeptfoto am Handy getestet (v95)

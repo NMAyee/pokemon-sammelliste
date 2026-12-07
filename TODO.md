@@ -35,6 +35,7 @@
 
 ## Done
 
+- 2026-12-07 KI weicht bei Überlastung (503/504/Zeitlimit) auf die Ersatz-KI aus, Rezeptfoto am Handy getestet (v95)
 - 2026-12-07 Firestore-Regel `codes` veröffentlicht (Code + QR-Code wurden erstellt, v87)
 
 - 2026-12-07 Sync: gemerkte Artikel feldweise (kein Überschreiben von Vorrat/Kategorie), Anhang-Uploads wiederholen, Sync-Status mit Offline/wartend/zuletzt (v73)

@@ -1,6 +1,6 @@
 # Nika-Liste (Repo pokemon-sammelliste)
 
-Abhakbare Listen (mehrere, z. B. Pokémon-Spiele, andere Sammlungen) als installierbare Web-App (PWA) auf GitHub Pages: https://nmayee.github.io/pokemon-sammelliste/
+Abhakbare Listen (mehrere, z. B. Pokémon-Spiele, andere Sammlungen) als installierbare Web-App (PWA) auf GitHub Pages: https://nmayeee.github.io/pokemon-sammelliste/ (Repo `NMAyeee/pokemon-sammelliste`, privates Konto; bis 2026-12-09 unter `NMAyee` = https://nmayee.github.io/pokemon-sammelliste/, keine Weiterleitung)
 
 Die Daten liegen nur im Browser-Speicher des Handys (`localStorage`, Schlüssel `sammelliste:data`; die alte Einzelliste unter `pkmn-sammelliste:state` wird beim ersten Start übernommen und bleibt liegen), nicht im Repo. Backup: in der App unter „Bearbeiten“ → „Backup kopieren“ / „Backup laden“.
 
@@ -24,6 +24,7 @@ Link in **Chrome** öffnen → Menü (⋮) → **App installieren** (oder „Zum
 ## Geteilte Listen (Firebase)
 
 - Firebase-Projekt `nika-c3127` (Konto des Users): anonyme Anmeldung + Firestore (Region Europa). Konfiguration steht in `app.js` (`FB_CONFIG`, öffentlich – geschützt wird über die Regeln).
+- Umzug 2026-12-09: Alle Einträge unten mit `nmayee.github.io` brauchen zusätzlich `nmayeee.github.io` (beide API-Schlüssel, autorisierte Domains in Firebase Auth, reCAPTCHA-Enterprise-Schlüssel). Browser-Daten (`localStorage`, IndexedDB) hängen an der Domain und ziehen nicht mit – vorher Backup aus der alten App oder mit Google anmelden.
 - API-Schlüssel in der Google Cloud Console auf `https://nmayee.github.io/*` und die Firebase-APIs eingeschränkt (2026-12-01); lokale Tests über localhost gehen damit nicht mehr. GitHub-Secret-Alarm dazu: Won't fix.
 - Abrechnung (2026-12-07): Blaze mit vollem Rechnungskonto, Gemini API Preisstufe 1 (bezahlt, ca. 1 Cent pro Scan), Budget-Warnung in der Cloud Console. Das Startguthaben der Testversion zahlt die Gemini API nicht.
 - Zwei API-Schlüssel (2026-12-07): „Nika Anmeldung“ (`FB_CONFIG.apiKey`, Websites `nmayee.github.io` + `nika-c3127.firebaseapp.com`, APIs Identity Toolkit, Token Service, Firestore, Installations, App Check) für Anmeldung und Listen; der alte Schlüssel (`AI_KEY`, eigene Firebase-App „ai“) nur für die KI, weil sich die Gemini API in neuen Schlüsseln nur mit Dienstkonto freigeben lässt. Den alten Schlüssel nicht über das Formular speichern, sonst fällt die Gemini-Freigabe weg. GitHub-Secret-Alarm zum neuen Schlüssel (2026-12-07): Won't fix.

@@ -2,6 +2,10 @@
 
 ## App
 
+## Umzug nach NMAyeee (2026-12-09)
+- [ ] Domain `nmayeee.github.io` eintragen: beide API-Schlüssel, Firebase Auth autorisierte Domains, reCAPTCHA-Schlüssel
+- [ ] Alte App: Backup kopieren bzw. mit Google anmelden, dann neue App von nmayeee.github.io installieren
+
 ## Ideen (Brainstorming 2026-12-04)
 
 - [ ] Sync später: Gruppen einzeln speichern (2), alle Listen über verbundene Handys + Cloud-Sicherung (3), Link erneuern (4), alte Belege auslagern (5), Persönliches syncen (7)

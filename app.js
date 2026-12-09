@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 116;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 117;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -2626,13 +2626,13 @@
       if (lat.length){
         var lk = l.id + '/__later', lc = !!collapsed[lk], ll = h('div', {class:'list'});
         lat.forEach(function(i){ ll.appendChild(row(l, i)); });
-        root.appendChild(h('section', {class:'latersec'}, [h('h2', null, [h('button', {type:'button', class:'gtoggle', 'aria-expanded': String(!lc), onclick: function(){
+        grid.appendChild(h('section', {class:'latersec'}, [h('h2', null, [h('button', {type:'button', class:'gtoggle', 'aria-expanded': String(!lc), onclick: function(){
           if (lc) delete collapsed[lk]; else collapsed[lk] = true; lsSet(KEY + ':collapsed', JSON.stringify(collapsed)); render();
         }}, [h('span', {class:'caret', 'aria-hidden':'true', text: lc ? '▸' : '▾'}), h('span', {text:'Später kaufen'})]), h('span', {text: String(lat.length)})]),
           lc ? null : h('p', {class:'pickhelp', text:'Nach rechts wischen holt einen Artikel zurück auf die Liste.'}), lc ? null : ll]));
       }
     }
-    if (!mode && !homeOn(l)){ var often = oftenSection(l); if (often) root.appendChild(often); }
+    if (!mode && !homeOn(l)){ var often = oftenSection(l); if (often) grid.appendChild(often); }
     if (!mode && !homeOn(l) && ((done && k.clear) || (k.bill && (done || RECAPTCHA_KEY)))) root.appendChild(h('div', {class:'clearrow'}, [
       !k.bill || !(done || RECAPTCHA_KEY) ? null : h('button', {type:'button', class:'billbtn', text: done ? 'Einkauf abrechnen (' + done + ')' : 'Rechnung abrechnen', onclick: function(){ billing = true; scan = null; billVals = {}; status = ''; render(); }}),
       !k.clear || !done ? null : confirmBtn('clear', 'Erledigte entfernen (' + done + ')',

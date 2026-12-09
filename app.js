@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 121;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 122;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -2045,16 +2045,23 @@
       autoProd(l).then(function(n){ toast(n ? n + ' Artikel verknüpft' : 'Nichts zum Zusammenfassen gefunden'); render(); }, function(err){ toast('Nicht zusammengefasst (' + aiErr(err) + ')'); render(); });
     }}));
     var homeOf = function(k){ var p = cat[k].pr && prods[cat[k].pr.toLowerCase()]; return p ? cat[p.keys.slice().sort(stRank)[0]].cat : cat[k].cat; };
-    var prodBlock = function(p){
-      var vs = p.keys.slice().sort(stRank), cs = vs.map(function(k){ return cat[k]; });
+    // Product head (name, sorts, total, "+ egal welche"), shared by the detailed and the compact list.
+    var prodHead = function(p, cls){
+      var cs = p.keys.map(function(k){ return cat[k]; });
       var known = cs.filter(function(c){ return homeCnt(c) !== null; }), total = known.length ? known.reduce(function(s, c){ return s + homeCnt(c); }, 0) : null;
       var allOut = cs.every(function(c){ return c.st === 'out'; }), anyLow = cs.some(function(c){ return c.st; });
       var onGen = l.items.some(function(i){ return !i.d && i.gen && i.n.toLowerCase() === p.n.toLowerCase(); });
-      return h('div', {class:'prod' + (allOut ? ' st-out' : '')}, [
-        h('div', {class:'prodhead'}, [h('div', drag(p.keys[0], {class:'name'}), [h('b', {text: p.n}), h('span', {class:'pmeta', text: ' · ' + cs.length + ' Sorten' +
+      return {out: allOut, el: h('div', {class: cls}, [h('div', drag(p.keys[0], {class:'name'}), [h('b', {text: p.n}), h('span', {class:'pmeta', text: ' · ' + cs.length + ' Sorten' +
           (total !== null ? ' · ' + String(Math.round(total * 100) / 100).replace('.', ',') + ' Stk. gesamt' : '') + (allOut ? ' · leer' : anyLow ? ' · knapp' : '')})]),
-          onGen ? h('span', {class:'onlist', text:'egal welche: auf der Liste'}) : h('button', {type:'button', class:'tolist', text:'+ egal welche', onclick: function(){ addGeneric(l, p.n); }})])
-      ].concat(vs.filter(fm).map(function(k){ return homeRow(k, true); })));
+        onGen ? h('span', {class:'onlist', text:'egal welche: auf der Liste'}) : h('button', {type:'button', class:'tolist', text:'+ egal welche', onclick: function(){ addGeneric(l, p.n); }})])};
+    };
+    var prodBlock = function(p){
+      var hd = prodHead(p, 'prodhead');
+      return h('div', {class:'prod' + (hd.out ? ' st-out' : '')}, [hd.el].concat(p.keys.slice().sort(stRank).filter(fm).map(function(k){ return homeRow(k, true); })));
+    };
+    var compactProd = function(p){
+      var hd = prodHead(p, 'prodhead cphead');
+      return h('div', {class:'cprod' + (hd.out ? ' st-out' : '')}, [hd.el].concat(p.keys.slice().sort(stRank).filter(fm).map(function(k){ return compactRow(k, true); })));
     };
     // Drag and drop to another category, only with a mouse (on the phone a long press stays "edit").
     var fine = !!(window.matchMedia && matchMedia('(pointer:fine)').matches);
@@ -2094,7 +2101,9 @@
           if (d.slice(0, 5) === 'home:' && cat[k]) moveCat(k, cn); }} : null,
         empty ? [h('h2', null, [h('span', {text: cn || 'Ohne Kategorie'}), h('span', {text: 'leer'})]), h('div', {class:'empty', text:'Hierher ziehen'})]
         : [h('h2', null, [h('span', {text: cn || 'Ohne Kategorie'}), h('span', {text: knapp + ' knapp'})]),
-        h('div', {class:'list'}, compact ? single.concat([].concat.apply([], blocks.map(function(p){ return p.keys.filter(fm); }))).sort(stRank).map(compactRow)
+        // Compact: a product sorts by its first sort, its sorts are indented below the head.
+        h('div', {class:'list'}, compact ? blocks.map(function(p){ return {k: p.keys.filter(fm).sort(stRank)[0], p: p}; }).concat(single.map(function(k){ return {k: k}; }))
+            .sort(function(a, b){ return stRank(a.k, b.k); }).map(function(u){ return u.p ? compactProd(u.p) : compactRow(u.k, false); })
           : blocks.map(prodBlock).concat(single.map(function(k){ return homeRow(k, false); })))]);
       return {n: n, el: sec};
     }).filter(Boolean).sort(function(a, b){ return b.n - a.n; }).map(function(x){ return x.el; });
@@ -2151,11 +2160,11 @@
       l.cats = (l.cats || []).concat([t]); push(l, {cats: l.cats}); changed('Kategorie „' + t + '“ angelegt');
     }}, [nc, h('button', {type:'submit', text:'Kategorie anlegen'})]);
     if (!sections.some(function(s){ return !s.classList.contains('emptycat'); })) sections = [h('p', {class:'hint', text:'Nichts passt zu diesem Filter.'})];
-    function compactRow(k){
+    function compactRow(k, inProd){
       var c = cat[k], n = homeCnt(c), z = homeSize(c), long = false, timer = null, stop = function(){ clearTimeout(timer); };
       var open = function(){ long = true; homeEdit = k; render(); };
       var amt = n !== null && n > 0 ? String(Math.round(n * 100) / 100).replace('.', ',') + ' Stk.' + (z ? ' à ' + sizeText(z) : '') : c.st === 'out' ? 'leer' : c.st === 'low' ? 'wenig' : knownHome(c) ? 'da' : '?';
-      return h('button', drag(k, {type:'button', class:'hcomp st-' + (c.st || (knownHome(c) ? 'ok' : 'unk')), 'aria-label': c.n + ', ' + amt + ' – lange drücken zum Ändern',
+      return h('button', drag(k, {type:'button', class:'hcomp st-' + (c.st || (knownHome(c) ? 'ok' : 'unk')) + (inProd ? ' cvar' : ''), 'aria-label': c.n + ', ' + amt + ' – lange drücken zum Ändern',
         onclick: function(){ if (long){ long = false; return; } },
         oncontextmenu: function(ev){ ev.preventDefault(); stop(); if (!long) open(); },
         onpointerdown: function(){ long = false; stop(); timer = setTimeout(open, 550); }, onpointerup: stop, onpointerleave: stop, onpointercancel: stop}),

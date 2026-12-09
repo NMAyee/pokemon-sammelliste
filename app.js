@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 128;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 129;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1847,7 +1847,7 @@
     'Tiefkühl': 'tiefkühl tk eis eiswürfel eiscreme speiseeis vanilleeis schokoeis erdbeereis eislutscher pommes fischstäbchen pizza gefroren',
     'Vorrat & Konserven': 'nudeln pasta spaghetti penne fusilli lasagne reis mehl zucker salz pfeffer öl olivenöl rapsöl essig gewürz zimt paprikapulver currypulver gurkerl essiggurke dose konserve bohnen linsen kichererbsen thunfisch tomatenmark passata sugo ketchup senf mayonnaise mayo honig marmelade konfitüre nutella müsli haferflocken cornflakes brühe suppe backpulver hefe germ vanillezucker grieß couscous quinoa polenta sauce soße',
     'Süßes & Snacks': 'schokolade schoko chips keks kekse gummibärchen bonbon süßigkeit riegel popcorn nüsse erdnüsse salzstangen waffel kuchen torte praline snack cracker',
-    'Getränke': 'wasser mineral saft limo limonade cola fanta sprite bier wein sekt prosecco eistee energy monster red_bull spritzer sirup getränk kombucha smoothie radler schnaps gin rum vodka whisky kaffee tee kakao früchtetee kräutertee schwarztee',
+    'Getränke': 'wasser mineral vöslauer römerquelle gasteiner waldquelle preblauer juvina gießhübler alpquell evian volvic pellegrino gerolsteiner saft limo limonade cola fanta sprite bier wein sekt prosecco eistee energy monster red_bull spritzer sirup getränk kombucha smoothie radler schnaps gin rum vodka whisky kaffee tee kakao früchtetee kräutertee schwarztee',
     'Drogerie': 'shampoo spülung duschgel duschbad seife zahnpasta zahncreme zahnbürste zahnseide deo deodorant creme lotion lippenpflege labello rasier tampon binden slipeinlagen windeln feuchttücher wattepads wattestäbchen taschentücher sonnencreme haarspray pflaster corega tabletten vitamin medikament parfum nagellack kosmetik',
     'Haushalt': 'spülmittel geschirrspül spültabs waschmittel weichspüler reiniger putzmittel schwamm müllsack müllbeutel sackerl alufolie frischhaltefolie backpapier küchenrolle küchenpapier klopapier toilettenpapier glühbirne batterie kerze servietten entkalker'
   };
@@ -2094,7 +2094,8 @@
       var rest = localCat(l, none), done = none.length - rest.length;
       if (!rest.length || !RECAPTCHA_KEY){ changed(); toast(done + ' Artikel einsortiert' + (rest.length ? ', ' + rest.length + ' unbekannt' : '')); return; }
       save(); e.target.disabled = true; e.target.textContent = done + ' einsortiert, KI macht ' + rest.length + ' …';
-      autoCat(l, rest).then(function(n){ toast((done + n) + ' Artikel einsortiert'); }, function(err){ toast(done + ' einsortiert, Rest nicht (' + aiErr(err) + ')'); render(); });
+      autoCat(l, rest).then(function(n){ toast((done + n) + ' Artikel einsortiert' + (n < rest.length ? ', KI kennt ' + (rest.length - n) + ' nicht' : '')); render(); },
+        function(err){ toast(done + ' einsortiert, Rest nicht (' + aiErr(err) + ')'); render(); });
     }})] : [];
     var prods = products(l), prodNames = Object.keys(prods).map(function(x){ return prods[x].n; });
     var allPr = keys.map(function(k){ return (cat[k].pr || '').trim(); }).filter(function(x, i, a){ return x && a.map(function(y){ return y.toLowerCase(); }).indexOf(x.toLowerCase()) === i; }).sort(function(a, b){ return a.localeCompare(b, 'de'); });

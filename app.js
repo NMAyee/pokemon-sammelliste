@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 134;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 135;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -2271,7 +2271,9 @@
     // To the shopping list: a sort adds its product with the sort as note, anything else itself.
     function toList(k, head){
       var c = cat[k], p = c.pr && prods[c.pr.toLowerCase()];
-      if (p) addGeneric(l, p.n, head ? '' : c.n); else takeOver(l, c);
+      // the note drops the product word: "Apfel Pink Lady" under Apfel → "Pink Lady" ("Hafermilch" stays whole)
+      var s = p && c.n.replace(new RegExp('(^|\\s)' + p.n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=\\s|$)', 'i'), ' ').replace(/\s+/g, ' ').trim();
+      if (p) addGeneric(l, p.n, head ? '' : s || c.n); else takeOver(l, c);
     }
     homeDrop = {l: l, fn: toList};
     // Compact rows on the phone: swipe left or right = to the shopping list (with a mouse: double click or drag onto the tab).

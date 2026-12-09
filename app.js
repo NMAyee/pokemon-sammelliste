@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 122;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 123;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -158,9 +158,11 @@
     memberDone[l.shared] = true;
     var p = {}; p['members.' + fb.uid] = memberEntry(); push(l, p);
   }
+  // Each name once; the own name is left out, too (the same person on another device).
   function others(l){
-    var m = l.members || {}, me = myUid();
-    return Object.keys(m).filter(function(k){ return k !== me; }).map(function(k){ return (m[k] && m[k].name) || 'Ohne Namen'; });
+    var m = l.members || {}, me = myUid(), mine = (data.nick || '').toLowerCase(), seen = {};
+    return Object.keys(m).filter(function(k){ return k !== me; }).map(function(k){ return (m[k] && m[k].name) || 'Ohne Namen'; })
+      .filter(function(n){ var x = n.toLowerCase(); if (seen[x] || (mine && x === mine)) return false; seen[x] = true; return true; });
   }
   function seenText(x){
     var ms = typeof x === 'number' ? x : x && (x.toMillis ? x.toMillis() : x.seconds ? x.seconds * 1000 : 0);
@@ -2947,7 +2949,12 @@
     requestRender();
   }
   function afterAuth(){
-    var u = fb.auth.currentUser;
+    var u = fb.auth.currentUser, old = fb.user && fb.user.isAnonymous && fb.uid !== u.uid ? fb.uid : '';
+    // Signing in to an account used before replaces this device's anonymous id: its nameless member entries go.
+    if (old) data.lists.forEach(function(l){
+      if (!l.shared || !(l.members || {})[old]) return;
+      delete l.members[old]; var p = {}; p['members.' + old] = DEL; push(l, p);
+    });
     fb.user = u; fb.uid = u.uid; data.uid = u.uid;
     data.account = u.isAnonymous ? null : {uid: u.uid, name: u.displayName || '', email: u.email || ''};
     if (data.account && !data.nick && u.displayName) data.nick = u.displayName.split(' ')[0];
@@ -3269,7 +3276,10 @@
     keys.sort(function(a, b){ return (a === me ? -1 : b === me ? 1 : 0); });
     return h('ul', {class:'members', 'aria-label':'Mitglieder'}, keys.map(function(k){
       var name = (m[k] && m[k].name) || 'Ohne Namen', seen = seenText(m[k] && m[k].seen);
-      return h('li', null, [h('b', {text: name + (k === me ? ' (du)' : '') + (k === l.owner ? ' · Admin' : '')}), seen ? h('span', {text: 'zuletzt ' + seen}) : null]);
+      // Nameless entries are mostly old device ids (e.g. before a sign-in) and can be removed.
+      var drop = k !== me && !(m[k] && m[k].name) ? confirmBtn('member:' + k, '×', 'Entfernen?', 'attdel', function(){
+        delete m[k]; var p = {}; p['members.' + k] = DEL; push(l, p); changed('Eintrag „Ohne Namen“ entfernt'); }) : null;
+      return h('li', null, [h('b', {text: name + (k === me ? ' (du)' : '') + (k === l.owner ? ' · Admin' : '')}), seen ? h('span', {text: 'zuletzt ' + seen}) : null, drop]);
     }));
   }
 

@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 136;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 137;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1635,6 +1635,12 @@
       });
       enough = tot >= amt - 1e-9 ? true : sure ? false : null;
     }
+    // three or more sorts at home: only the sum, not every sort
+    if (da.length > 2){
+      var cnt = da.map(homeCnt).filter(function(x){ return x !== null; }), sum = cnt.reduce(function(s, x){ return s + x; }, 0);
+      return {have: true, enough: enough, txt: 'zuhause: ' + (cnt.length ? String(Math.round(sum * 100) / 100).replace('.', ',') + (cnt.length < da.length ? '+' : '') + ' Stk. in ' : '') +
+        da.length + ' Sorten' + (enough === false && need ? ' – zu wenig' : '')};
+    }
     return {have: true, enough: enough, txt: 'zuhause: ' + da.map(function(v){
       var k = homeCnt(v), z = homeSize(v);
       return (vs.length > 1 || v.n.toLowerCase() !== n.trim().toLowerCase() ? v.n + ' ' : '') + (k !== null ? String(Math.round(k * 100) / 100).replace('.', ',') + ' Stk.' + (z ? ' à ' + sizeText(z) : '') : v.st === 'low' ? 'wenig' : 'da');
@@ -2270,9 +2276,10 @@
         .concat(p.keys.slice().sort(stRank).filter(fm).map(function(k){ return compactRow(k, true); })));
     };
     // To the shopping list: a sort adds its product with the sort as note, anything else itself.
-    function toList(k, head){
+    // exact: the article itself, not its product (swipe to the left).
+    function toList(k, head, exact){
       // a product set on the article counts even with only one sort so far
-      var c = cat[k], p = c.pr && (prods[c.pr.toLowerCase()] || {n: c.pr.trim()});
+      var c = cat[k], p = !exact && c.pr && (prods[c.pr.toLowerCase()] || {n: c.pr.trim()});
       // the note drops the product word: "Apfel Pink Lady" under Apfel → "Pink Lady" ("Hafermilch" stays whole)
       var s = p && c.n.replace(new RegExp('(^|\\s)' + p.n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=\\s|$)', 'i'), ' ').replace(/\s+/g, ' ').trim();
       if (p) addGeneric(l, p.n, head ? '' : s || c.n); else takeOver(l, c);
@@ -2280,10 +2287,12 @@
     homeDrop = {l: l, fn: toList};
     // Compact rows on the phone: swipe left or right = to the shopping list (with a mouse: double click or drag onto the tab).
     // Touch and pen swipe; a mouse drags to a category instead, so for touch and pen the row is not draggable.
-    function slide(el, inProd, act, cancel){
-      if (fine) el.addEventListener('dblclick', function(e){ e.preventDefault(); if (cancel) cancel(); act(); });
+    // act(dir): 'r' = swiped right (or double click), 'l' = left; labels = {r, l} shown behind the row.
+    function slide(el, inProd, act, cancel, labels){
+      labels = labels || {r: 'Auf die Einkaufsliste', l: 'Auf die Einkaufsliste'};
+      if (fine) el.addEventListener('dblclick', function(e){ e.preventDefault(); if (cancel) cancel(); act('r'); });
       var x0 = 0, y0 = 0, dx = 0, w = 0, on = false, mouse = false;
-      var wrap = h('div', {class:'hswipe' + (inProd ? ' cvar' : '')}, [h('div', {class:'hbg', 'aria-hidden':'true'}, [h('span', {text:'Auf die Einkaufsliste'})]), el]);
+      var wrap = h('div', {class:'hswipe' + (inProd ? ' cvar' : '')}, [h('div', {class:'hbg', 'aria-hidden':'true'}, [h('span', {class:'r', text: labels.r}), h('span', {class:'l', text: labels.l})]), el]);
       el.addEventListener('pointerdown', function(e){
         mouse = e.pointerType === 'mouse';
         var d = e.target.closest && e.target.closest('[draggable]'); if (d && fine) d.draggable = mouse;
@@ -2301,7 +2310,7 @@
         if (!on) return;
         on = false; blockUntil = Date.now() + 400;
         el.classList.remove('dragging'); el.style.transform = ''; wrap.classList.remove('armed');
-        if (e.type !== 'pointercancel' && Math.abs(dx) > w * 0.35) act();
+        if (e.type !== 'pointercancel' && Math.abs(dx) > w * 0.35) act(dx > 0 ? 'r' : 'l');
       };
       el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
       return wrap;
@@ -2412,7 +2421,8 @@
         onclick: function(){ if (long){ long = false; return; } },
         oncontextmenu: function(ev){ ev.preventDefault(); stop(); if (!long) open(); },
         onpointerdown: function(){ long = false; stop(); timer = setTimeout(open, 550); }, onpointerup: stop, onpointerleave: stop, onpointercancel: stop}),
-        [h('i', {class:'hdot', 'aria-hidden':'true'}), h('span', {class:'hn', text: c.n}), h('span', {class:'ha', text: amt})]), inProd, function(){ toList(k); }, stop);
+        [h('i', {class:'hdot', 'aria-hidden':'true'}), h('span', {class:'hn', text: c.n}), h('span', {class:'ha', text: amt})]), inProd,
+        function(dir){ toList(k, false, dir === 'l'); }, stop, c.pr ? {r: 'Produkt auf die Liste', l: 'Genau diese Sorte'} : null);
     }
     var tog = h('button', {type:'button', class:'ghost catai', text: compact ? 'Ausführliche Liste' : 'Kompakte Liste', onclick: function(){ lsSet(KEY + ':homecompact', compact ? '0' : '1'); render(); }});
     if (homeEdit && !cat[homeEdit]) homeEdit = null;

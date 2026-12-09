@@ -103,6 +103,8 @@ input[type="checkbox"]:active{transform:scale(.88)}
 .hswipe>.dragging{transition:none}
 .hbg{position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-end;padding:0 16px;background:var(--ok);color:#fff;font:800 13px "Nunito Sans",system-ui,sans-serif;opacity:.6}
 .hswipe.right .hbg{justify-content:flex-start}
+.hbg .r,.hswipe.right .hbg .l{display:none}
+.hswipe.right .hbg .r{display:inline}
 .hswipe.armed .hbg{opacity:1}
 .hswipe.cvar{margin-left:22px;border-top:0;border-left:3px solid var(--line);border-radius:0 8px 8px 0}
 .hswipe.cvar>.hcomp.cvar{width:100%;margin-left:0;border-left:0;border-radius:0}

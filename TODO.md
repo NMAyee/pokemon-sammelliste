@@ -1,4 +1,4 @@
-# Pokémon-Sammelliste – TODO
+# Nika-Liste – TODO
 
 ## App
 - [ ] PC/Tablet-Paket testen (v140): Eingabefeld, Knöpfe beim Überfahren, Ziehen, Mehrfachauswahl, Seitenleisten, Kachel-Leiste

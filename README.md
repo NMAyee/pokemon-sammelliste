@@ -1,6 +1,6 @@
-# Nika-Liste (Repo pokemon-sammelliste)
+# Nika-Liste (Repo nika-liste, bis 2026-12-09 pokemon-sammelliste)
 
-Abhakbare Listen (mehrere, z. B. Pokémon-Spiele, andere Sammlungen) als installierbare Web-App (PWA) auf GitHub Pages: https://nmayeee.github.io/pokemon-sammelliste/ (Repo `NMAyeee/pokemon-sammelliste`, privates Konto; bis 2026-12-09 unter `NMAyee` = https://nmayee.github.io/pokemon-sammelliste/, keine Weiterleitung)
+Abhakbare Listen (mehrere, z. B. Pokémon-Spiele, andere Sammlungen) als installierbare Web-App (PWA) auf GitHub Pages: https://nmayeee.github.io/nika-liste/ (Repo `NMAyeee/nika-liste`, privates Konto; bis 2026-12-09 `/pokemon-sammelliste/` – gleiche Domain, die Browser-Daten bleiben, die App muss neu installiert werden; bis 2026-12-09 unter `NMAyee` = https://nmayee.github.io/pokemon-sammelliste/, keine Weiterleitung)
 
 Die Daten liegen nur im Browser-Speicher des Handys (`localStorage`, Schlüssel `sammelliste:data`; die alte Einzelliste unter `pkmn-sammelliste:state` wird beim ersten Start übernommen und bleibt liegen), nicht im Repo. Backup: in der App unter „Bearbeiten“ → „Backup kopieren“ / „Backup laden“.
 

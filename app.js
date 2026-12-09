@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 137;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 138;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -2290,7 +2290,8 @@
     // act(dir): 'r' = swiped right (or double click), 'l' = left; labels = {r, l} shown behind the row.
     function slide(el, inProd, act, cancel, labels){
       labels = labels || {r: 'Auf die Einkaufsliste', l: 'Auf die Einkaufsliste'};
-      if (fine) el.addEventListener('dblclick', function(e){ e.preventDefault(); if (cancel) cancel(); act('r'); });
+      // Shift + double click = like swiping left (the exact sort)
+      if (fine) el.addEventListener('dblclick', function(e){ e.preventDefault(); if (cancel) cancel(); act(e.shiftKey ? 'l' : 'r'); });
       var x0 = 0, y0 = 0, dx = 0, w = 0, on = false, mouse = false;
       var wrap = h('div', {class:'hswipe' + (inProd ? ' cvar' : '')}, [h('div', {class:'hbg', 'aria-hidden':'true'}, [h('span', {class:'r', text: labels.r}), h('span', {class:'l', text: labels.l})]), el]);
       el.addEventListener('pointerdown', function(e){

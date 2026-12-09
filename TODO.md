@@ -1,6 +1,7 @@
 # Pokémon-Sammelliste – TODO
 
 ## App
+- [ ] 2–3 Spalten am PC/Tablet testen: Abhaken, Wischen, Sortieren, Bearbeiten-Modus (v116)
 
 ## Umzug nach NMAyeee (2026-12-09)
 - [ ] Domain `nmayeee.github.io` eintragen: beide API-Schlüssel, Firebase Auth autorisierte Domains, reCAPTCHA-Schlüssel

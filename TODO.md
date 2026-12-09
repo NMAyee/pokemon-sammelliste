@@ -9,8 +9,8 @@
 - [x] Sorten-Vorschläge über gemeinsame Wörter (v134)
 
 ## Umzug nach NMAyeee (2026-12-09)
-- [ ] Domain `nmayeee.github.io` eintragen: beide API-Schlüssel, Firebase Auth autorisierte Domains, reCAPTCHA-Schlüssel
-- [ ] Alte App: Backup kopieren bzw. mit Google anmelden, dann neue App von nmayeee.github.io installieren
+- [x] Domain `nmayeee.github.io` eintragen: beide API-Schlüssel, Firebase Auth autorisierte Domains, reCAPTCHA-Schlüssel
+- [x] Alte App: Backup kopieren bzw. mit Google anmelden, dann neue App von nmayeee.github.io installieren
 
 ## Ideen (Brainstorming 2026-12-04)
 

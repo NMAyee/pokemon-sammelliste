@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 138;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 139;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1196,19 +1196,28 @@
     render();
   }
   function closePicker(){ try { history.back(); } catch(e){ picker = false; render(); } }
+  // Each tile also carries cat (category), c (times bought), t (last bought) and on (on the list) for sorting and filters.
   function pickEntries(l){
-    var map = {}, out = [];
-    var put = function(n, g, p){
+    var map = {}, out = [], cat = l.catalog || {};
+    var put = function(n, g, p, c){
       var k = (n || '').trim().toLowerCase(); if (!k) return;
-      if (!map[k]){ map[k] = {n: n.trim(), g: g, p: typeof p === 'number' ? p : null}; out.push(map[k]); }
+      if (!map[k]){ map[k] = {n: n.trim(), g: g, p: typeof p === 'number' ? p : null, cat: c ? c.cat || '' : catOf(l, n), c: c ? c.c || 0 : 0, t: c ? c.t || 0 : 0}; out.push(map[k]); }
     };
     var prods = products(l);
-    var putP = function(pr, g){ var k = 'p:' + pr.toLowerCase(); if (!map[k]){ map[k] = {n: prods[pr.toLowerCase()].n, g: g, p: null, prod: true}; out.push(map[k]); } };
-    catSorted(l).forEach(function(c){ if (c.pr && prods[c.pr.toLowerCase()]) putP(c.pr, c.g); else put(c.n, c.g, c.p); });
+    var putP = function(pr, g, c){
+      var k = 'p:' + pr.toLowerCase();
+      if (!map[k]){ map[k] = {n: prods[pr.toLowerCase()].n, g: g, p: null, prod: true, cat: c ? c.cat || '' : '', c: 0, t: 0}; out.push(map[k]); }
+      if (c){ map[k].c += c.c || 0; map[k].t = Math.max(map[k].t, c.t || 0); if (!map[k].cat) map[k].cat = c.cat || ''; }
+    };
+    catSorted(l).forEach(function(c){ if (c.pr && prods[c.pr.toLowerCase()]) putP(c.pr, c.g, c); else put(c.n, c.g, c.p, c); });
     l.items.forEach(function(i){
       if (i.d) return;
       var pr = i.gen ? i.n : prodOf(l, i.n) && prodOf(l, i.n).n;
       if (pr && prods[pr.toLowerCase()]) putP(pr, i.g); else put(i.n, i.g, i.p);
+    });
+    out.forEach(function(e){
+      var vs = e.prod ? variants(l, e.n).map(function(c){ return c.n.toLowerCase(); }) : [];
+      e.on = l.items.some(function(i){ return !i.d && !i.later && (i.n.toLowerCase() === e.n.toLowerCase() || vs.indexOf(i.n.toLowerCase()) >= 0); });
     });
     return out;
   }
@@ -1237,7 +1246,7 @@
       var vs = variants(l, e.n), onP = l.items.filter(function(i){ return !i.d && !i.later && (i.n.toLowerCase() === e.n.toLowerCase() || vs.some(function(c){ return c.n.toLowerCase() === i.n.toLowerCase(); })); });
       return h('button', {type:'button', class:'tile' + (onP.length ? ' on' : ''), 'aria-label': e.n + ', ' + vs.length + ' Sorten', onclick: function(){ varPick = {pr: e.n}; render(); }},
         [h('span', {class:'tl', 'aria-hidden':'true', text: e.n.charAt(0).toUpperCase()}), h('span', {class:'tn', text: e.n}),
-         h('span', {class:'tq', text: vs.length + ' Sorten'})]);
+         h('span', {class:'ts', text: vs.length === 1 ? '1 Sorte' : vs.length + ' Sorten'})]);
     }
     var ex = isNew ? null : openItem(l, e.n), long = false, timer = null;
     var stop = function(){ clearTimeout(timer); };
@@ -1254,19 +1263,36 @@
   }
   function pickerPage(l){
     var body = h('div', {class:'pickbody'});
+    // Sort, filters and grouping per phone: s = c (often) / n (name) / t (last bought), f = '' / on / off, c = category ('~' = none), bc = by category
+    var po = {s: 'c', f: '', c: '', bc: false}; try { var sv = JSON.parse(lsGet(KEY + ':pick') || '{}'); for (var x in sv) po[x] = sv[x]; } catch(e){}
+    var setPo = function(k, v){ po[k] = v; lsSet(KEY + ':pick', JSON.stringify(po)); render(); };
+    var cats = rem(l) ? catList(l) : [];
+    var pill = function(label, k, opts){ return h('select', {class:'condsel', 'aria-label': label, onchange: function(e){ setPo(k, e.target.value); }},
+      opts.map(function(o){ return h('option', {value: o[0], text: o[1], selected: String(po[k]) === o[0]}); })); };
+    var opts = h('div', {class:'chips pickopts', role:'group', 'aria-label':'Sortieren und filtern'}, [
+      pill('Sortieren', 's', [['c', '↕ Häufig gekauft'], ['n', '↕ Name A–Z'], ['t', '↕ Zuletzt gekauft']]),
+      pill('Filter', 'f', [['', 'Alle'], ['on', 'Auf der Liste'], ['off', 'Nicht auf der Liste']]),
+      cats.length ? pill('Kategorie', 'c', [['', 'Alle Kategorien']].concat(cats.map(function(c){ return [c, c]; }), [['~', 'Ohne Kategorie']])) : null,
+      cats.length ? h('button', {class:'chip', type:'button', 'aria-pressed': String(!!po.bc), text:'Nach Kategorie', onclick: function(){ setPo('bc', !po.bc); }}) : null]);
     var fill = function(){
       body.textContent = '';
       var q = pickQ.trim().toLowerCase(), all = pickEntries(l);
-      var ents = all.filter(function(e){ return !q || e.n.toLowerCase().indexOf(q) >= 0; });
+      var ents = all.filter(function(e){ return (!q || e.n.toLowerCase().indexOf(q) >= 0) && (!po.f || (po.f === 'on') === e.on)
+        && (!po.c || !cats.length || (po.c === '~' ? cats.indexOf(e.cat) < 0 : e.cat === po.c)); });
+      ents.sort(function(a, b){ return po.s === 'n' ? a.n.localeCompare(b.n, 'de') : po.s === 't' ? (b.t || 0) - (a.t || 0) || a.n.localeCompare(b.n, 'de') : 0; });
       if (q && !all.some(function(e){ return e.n.toLowerCase() === q; }))
         body.appendChild(h('div', {class:'tiles'}, [tile(l, {n: pickQ.trim(), g: addGroup, p: null}, true)]));
       var ids = l.groups.map(function(g){ return g.id; }), grid = body.appendChild(h('div', {class:'groups'}));
-      l.groups.forEach(function(g, gi){
-        var es = ents.filter(function(e){ return (ids.indexOf(e.g) >= 0 ? e.g : ids[0]) === g.id; });
-        if (!es.length) return;
-        grid.appendChild(h('section', {class:'pickgrp'}, [h('h2', null, [h('span', {text: g.t}), h('span', {text: String(es.length)})]),
-          h('div', {class:'tiles'}, es.map(function(e){ return tile(l, e); }))]));
+      // sections: the list's groups, or the categories (largest first, like Zuhause)
+      var secs = po.bc && cats.length ? cats.concat(['']).map(function(c){ return {t: c || 'Ohne Kategorie', es: ents.filter(function(e){ return c ? e.cat === c : cats.indexOf(e.cat) < 0; })}; })
+          .sort(function(a, b){ return b.es.length - a.es.length; })
+        : l.groups.map(function(g){ return {t: g.t, es: ents.filter(function(e){ return (ids.indexOf(e.g) >= 0 ? e.g : ids[0]) === g.id; })}; });
+      secs.forEach(function(sc){
+        if (!sc.es.length) return;
+        grid.appendChild(h('section', {class:'pickgrp'}, [h('h2', null, [h('span', {text: sc.t}), h('span', {text: String(sc.es.length)})]),
+          h('div', {class:'tiles'}, sc.es.map(function(e){ return tile(l, e); }))]));
       });
+      if (all.length && !ents.length && !q) body.appendChild(h('p', {class:'pickhint', text:'Nichts passt zu diesem Filter.'}));
       if (!all.length && !q) body.appendChild(h('p', {class:'pickhint', text:'Noch keine Einträge – tippe oben einen Namen ein. Mit „Einträge merken“ (Bearbeiten → Liste) erscheinen hier alle bekannten Einträge.'}));
     };
     var search = h('input', {id:'pick-q', type:'search', placeholder:'Suchen oder neu …', 'aria-label':'Suchen oder neuen Eintrag', value: pickQ,
@@ -1287,6 +1313,7 @@
         h('button', {type:'button', class:'editbtn on', text:'✓ Fertig', onclick: closePicker})]),
       search,
       aiTools(),
+      opts,
       h('p', {class:'pickhelp', text:'Tippen = auf die Liste / wieder runter · lange drücken = Anzahl, Person, Notiz'}),
       body]);
   }
@@ -2025,7 +2052,8 @@
   function products(l){
     var cat = l.catalog || {}, out = {};
     Object.keys(cat).forEach(function(k){ var pr = (cat[k].pr || '').trim(); if (pr) (out[pr.toLowerCase()] = out[pr.toLowerCase()] || {n: pr, keys: []}).keys.push(k); });
-    Object.keys(out).forEach(function(x){ if (out[x].keys.length < 2) delete out[x]; });
+    // one sort is enough (v139), unless that sort is named like the product itself
+    Object.keys(out).forEach(function(x){ if (out[x].keys.length < 2 && cat[out[x].keys[0]].n.trim().toLowerCase() === x) delete out[x]; });
     return out;
   }
   function prodOf(l, n){ var c = (l.catalog || {})[catKey(n)], ps = products(l); return c && c.pr && ps[c.pr.toLowerCase()] ? ps[c.pr.toLowerCase()] : null; }

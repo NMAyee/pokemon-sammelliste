@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 135;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 136;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -2033,7 +2033,8 @@
       if (sorte){ var ns = !ex.note || ex.note === any ? [] : ex.note.split(', '); if (ns.indexOf(sorte) < 0) ns.push(sorte); ex.note = ns.join(', '); }
       pushItem(l, ex);
     } else {
-      var v = variants(l, pr)[0], g = groupFor(l, v && v.g);
+      var cc = l.catalog || {}, v = variants(l, pr)[0] || Object.keys(cc).map(function(x){ return cc[x]; }).filter(function(c){ return (c.pr || '').toLowerCase() === pr.toLowerCase(); })[0];
+      var g = groupFor(l, v && v.g);
       ex = {id: uid('i'), g: g.id, n: pr, note: sorte || any, p: null, d: false, o: Date.now(), a: '', q: 1, gen: true};
       l.items.push(ex); pushItem(l, ex); logAct(l, 'add', [ex.n]);
     }
@@ -2270,7 +2271,8 @@
     };
     // To the shopping list: a sort adds its product with the sort as note, anything else itself.
     function toList(k, head){
-      var c = cat[k], p = c.pr && prods[c.pr.toLowerCase()];
+      // a product set on the article counts even with only one sort so far
+      var c = cat[k], p = c.pr && (prods[c.pr.toLowerCase()] || {n: c.pr.trim()});
       // the note drops the product word: "Apfel Pink Lady" under Apfel → "Pink Lady" ("Hafermilch" stays whole)
       var s = p && c.n.replace(new RegExp('(^|\\s)' + p.n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=\\s|$)', 'i'), ' ').replace(/\s+/g, ' ').trim();
       if (p) addGeneric(l, p.n, head ? '' : s || c.n); else takeOver(l, c);

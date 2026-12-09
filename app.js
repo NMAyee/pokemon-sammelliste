@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 115;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 116;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -2604,7 +2604,8 @@
     if (mode === 'look') root.appendChild(lookSettings());
 
     if (!mode && homeOn(l)) (recOn(l) ? recipeView(l) : homeList(l)).forEach(function(x){ if (x) root.appendChild(x); });
-    else if (mode !== 'list' && mode !== 'backup' && mode !== 'look' && mode !== 'konto') l.groups.forEach(function(g){
+    // Groups sit in their own container: 2–3 columns on wide screens (CSS), one column on the phone.
+    else if (mode !== 'list' && mode !== 'backup' && mode !== 'look' && mode !== 'konto'){ var grid = root.appendChild(h('div', {class:'groups'})); l.groups.forEach(function(g){
       var all = items.filter(function(i){ return i.g === g.id; });
       var shown = all.filter(function(i){ return (f === 'all' || (f === 'wish' ? i.wish && !i.d : f === 'today' ? !i.d && !!i.due && i.due <= td : (f === 'done') === !!i.d)) && condMatch(l, i) && shopMatch(l, i); })
         .sort(function(a, b){ return (a.d ? 1 : 0) - (b.d ? 1 : 0) || (byCat ? catRank(l, a.n) - catRank(l, b.n) : 0) || (k.pri ? (a.pri || 9) - (b.pri || 9) : 0) || (k.due ? (a.due || '9') < (b.due || '9') ? -1 : (a.due || '9') > (b.due || '9') ? 1 : 0 : 0); });
@@ -2613,11 +2614,11 @@
       if (!shown.length) list.appendChild(h('div', {class:'empty', text: !all.length ? 'Noch keine Einträge.' :
         filter === 'done' ? 'Noch nichts erledigt.' : 'Alles erledigt.'}));
       var closed = !mode && !!collapsed[l.id + '/' + g.id];
-      root.appendChild(h('section', null,
+      grid.appendChild(h('section', null,
         mode === 'groups' ? [groupHead(l, g, all.length), attEditor(l, g)]
         : mode === 'items' ? [plainTitle(g, all), list]
         : [groupTitle(l, g, all, closed), k.progress ? groupBar(all) : null, closed ? null : attRow(g), closed ? null : list]));
-    });
+    }); }
 
     if (mode === 'groups') root.appendChild(groupAdd(l));
     if (!mode && !homeOn(l) && k.shop){

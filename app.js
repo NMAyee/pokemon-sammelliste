@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 133;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 134;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1950,6 +1950,33 @@
       return pn.toLowerCase().split(/[^a-zäöüß0-9]+/).some(function(w){ return w.length >= 4 && n.indexOf(w + ' ') >= 0; });
     })[0] || '';
   }
+  // Sort suggestions without AI: articles without product that share a word ("Monster Mango", "Monster Ultra" → Monster)
+  // or end with the same thing ("Hafermilch", "Sojamilch" → Milch; the end must be a keyword or another article).
+  // Also an existing product, when guessProd finds it. Each article goes to its biggest group; groups need 2 sorts.
+  var PROD_STOP = ['bio', 'frisch', 'groß', 'gross', 'klein', 'light', 'zero', 'extra', 'natur', 'classic', 'original', 'packung', 'stück', 'mini', 'maxi', 'family', 'vegan', 'neue', 'neu'];
+  function suggestProds(l){
+    var cat = l.catalog || {}, pool = Object.keys(cat).filter(function(k){ return !cat[k].pr; }), ps = products(l), cand = {};
+    var heads = {}; catWords().forEach(function(x){ if (x.w.length >= 4 && x.w.indexOf(' ') < 0) heads[x.w] = 1; });
+    pool.forEach(function(k){ var n = cat[k].n.toLowerCase(); if (n.indexOf(' ') < 0 && n.length >= 4) heads[n] = 1; });
+    var add = function(w, k){ (cand[w] = cand[w] || {}); cand[w][k] = 1; };
+    pool.forEach(function(k){
+      var raw = cat[k].n.toLowerCase().split(/[^a-zäöüß0-9]+/).filter(Boolean), ws = raw.filter(function(w){ return w.length >= 4 && PROD_STOP.indexOf(w) < 0; });
+      if (raw.length > 1) ws.forEach(function(w){ add(w, k); });
+      ws.forEach(function(w){ Object.keys(heads).forEach(function(hw){ if (w !== hw && w.length > hw.length && w.slice(-hw.length) === hw) add(hw, k); }); });
+      var ep = guessProd(l, k); if (ep) add('\u0001' + ep, k);
+    });
+    // biggest group first; an article named like the product itself ("Milch") is not a sort of it
+    var order = Object.keys(cand).sort(function(a, b){ return Object.keys(cand[b]).length - Object.keys(cand[a]).length || b.length - a.length; }), taken = {}, out = [];
+    order.forEach(function(w){
+      var isOld = w.charAt(0) === '\u0001', name = isOld ? w.slice(1) : w;
+      var ks = Object.keys(cand[w]).filter(function(k){ return !taken[k] && cat[k].n.toLowerCase() !== name.toLowerCase(); });
+      if (ks.length < (isOld ? 1 : 2)) return;
+      ks.forEach(function(k){ taken[k] = 1; });
+      var spell = isOld ? name : (pool.map(function(k){ return cat[k].n; }).filter(function(n){ return n.toLowerCase() === name; })[0] || name.charAt(0).toUpperCase() + name.slice(1));
+      out.push({n: spell, keys: ks, old: isOld && !!ps[name.toLowerCase()]});
+    });
+    return out;
+  }
   // Local pass first; returns the keys it could not place (those may still go to the AI).
   function localCat(l, keys){
     var cat = l.catalog || {}, p = {}, rest = [];
@@ -2065,6 +2092,38 @@
   // homeView[list id]: true = Zuhause, 'rec' = Rezepte; homeOn = any of the two (they hide the list, progress and receipts).
   var homeView = {}, recOpen = null, recEdit = null, recPor = {}, homeRen = null, homeEdit = null, homePr = null, cook = null;
   var homeDrop = null;   // {l, fn}: Zuhause article dropped on the "Einkaufsliste" tab (set by homeList)
+  var prodPick = null;   // {l, groups: [{n, old, keys, on}]}: sort suggestions without AI, ticked ones become sorts of n
+  function prodPickSheet(l){
+    var cat = l.catalog || {}, gs = prodPick.groups, close = function(){ prodPick = null; render(); };
+    var apply = function(){
+      var p = {}, n = 0;
+      gs.forEach(function(g){
+        var pr = g.n.trim().slice(0, 40); if (!pr) return;
+        g.on.forEach(function(k){ if (cat[k] && !cat[k].pr){ cat[k].pr = pr; p['catalog.' + k + '.pr'] = pr; n++; } });
+      });
+      prodPick = null;
+      if (n){ push(l, p); changed(); toast(n + ' Sorten verknüpft'); } else render();
+    };
+    return h('div', null, [h('div', {class:'backdrop', onclick: close}),
+      h('div', {class:'addsheet', role:'dialog', 'aria-label':'Sorten zusammenfassen'}, [h('div', {class:'add'}, [
+        h('div', {class:'sheethead'}, [h('h3', {text:'Sorten zusammenfassen'}), h('button', {type:'button', class:'ghost', text:'Schließen', onclick: close})]),
+        h('p', {class:'hint', text: gs.length ? 'Ohne KI gefunden – Produktname änderbar, abwählen, was nicht dazugehört:' : 'Ohne KI nichts gefunden.'}),
+        h('div', {class:'catpick'}, [].concat.apply([], gs.map(function(g, gi){
+          return [h('input', {class:'prodname', value: g.n, maxlength:'40', 'aria-label':'Produktname', oninput: function(e){ g.n = e.target.value; }}),
+            g.old ? h('small', {class:'hint', text:'vorhandenes Produkt'}) : null]
+            .concat(g.keys.map(function(k, ki){
+              var id = 'pp-' + gi + '-' + ki;
+              return h('label', {class:'catpickrow', for: id}, [h('span', {text: cat[k].n}), h('input', {type:'checkbox', id: id, checked: g.on.indexOf(k) >= 0, onchange: function(e){
+                g.on = g.on.filter(function(x){ return x !== k; }); if (e.target.checked) g.on.push(k); }})]);
+            }));
+        }))),
+        gs.length ? h('button', {type:'button', text:'Übernehmen', onclick: apply}) : null,
+        RECAPTCHA_KEY ? h('button', {type:'button', class:'ghost', text: gs.length ? 'Übernehmen, Rest mit KI zusammenfassen' : 'Mit KI zusammenfassen', onclick: function(e){
+          if (gs.length) apply(); else prodPick = null;
+          var b = e.target; b.disabled = true; b.textContent = 'KI fasst zusammen …';
+          autoProd(l).then(function(n){ toast(n ? n + ' Artikel von der KI verknüpft' : 'KI hat nichts gefunden'); render(); }, function(err){ toast('Nicht zusammengefasst (' + aiErr(err) + ')'); render(); });
+        }}) : null])])]);
+  }
   var catPick = null;    // {l, keys}: the articles of one "einsortieren" run; unknown ones on top, the sorted ones below to check
   function catPickSheet(l){
     var cat = l.catalog || {}, all = catPick.keys.filter(function(k){ return cat[k]; }), cats = catList(l);
@@ -2185,9 +2244,9 @@
       }).concat([pill('Nach Kategorie filtern', ':homecat', hc, [['', 'Alle Kategorien']].concat(cats.map(function(x){ return [x, x]; }), [['~', 'Ohne Kategorie']])),
         pill('Sortieren', ':homesort', hs, [['st', '↕ Da zuerst'], ['out', '↕ Leer zuerst'], ['name', '↕ Name A–Z'], ['hm', '↕ Menge, wenig zuerst'], ['new', '↕ Zuletzt gekauft'], ['often', '↕ Am häufigsten gekauft']])])));
     top.splice(1, 0, newForm);
-    if (RECAPTCHA_KEY && keys.length > 1) top.push(h('button', {type:'button', class:'ghost catai', text:'Sorten von der KI zusammenfassen', onclick: function(e){
-      e.target.disabled = true; e.target.textContent = 'KI fasst zusammen …';
-      autoProd(l).then(function(n){ toast(n ? n + ' Artikel verknüpft' : 'Nichts zum Zusammenfassen gefunden'); render(); }, function(err){ toast('Nicht zusammengefasst (' + aiErr(err) + ')'); render(); });
+    // Suggestions without AI first, in a sheet to check; the AI only from there.
+    if (keys.length > 1) top.push(h('button', {type:'button', class:'ghost catai', text:'Sorten zusammenfassen', onclick: function(){
+      prodPick = {l: l, groups: suggestProds(l).map(function(g){ return {n: g.n, old: g.old, keys: g.keys, on: g.keys.slice()}; })}; render();
     }}));
     var homeOf = function(k){ var p = cat[k].pr && prods[cat[k].pr.toLowerCase()]; return p ? cat[p.keys.slice().sort(stRank)[0]].cat : cat[k].cat; };
     // Product head (name, sorts, total, "+ egal welche"), shared by the detailed and the compact list.
@@ -2357,7 +2416,7 @@
       h('div', {class:'addsheet', role:'dialog', 'aria-label': cat[homeEdit].n}, [h('div', {class:'add'}, [
         h('div', {class:'sheethead'}, [h('h3', {text: cat[homeEdit].n}), h('button', {type:'button', class:'ghost', text:'Fertig', onclick: function(){ homeEdit = null; render(); }})]),
         h('div', {class:'list'}, [homeRow(homeEdit, false)])])])]) : null;
-    return top.concat([h('datalist', {id:'prod-names'}, prodNames.map(function(n){ return h('option', {value: n}); }))], [h('div', {class:'groups'}, sections)], [tog, add, sheet, catPick && catPick.l === l ? catPickSheet(l) : null]);
+    return top.concat([h('datalist', {id:'prod-names'}, prodNames.map(function(n){ return h('option', {value: n}); }))], [h('div', {class:'groups'}, sections)], [tog, add, sheet, catPick && catPick.l === l ? catPickSheet(l) : null, prodPick && prodPick.l === l ? prodPickSheet(l) : null]);
   }
   // ---------- Barcode: live camera + BarcodeDetector, name from Open Food Facts, then the prefilled + sheet
   var BD = window.BarcodeDetector, scanner = null;

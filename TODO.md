@@ -6,7 +6,7 @@
 ## Ohne KI (2026-12-09)
 - [x] Kategorien per Stichwort + eigene Zuordnungen (v128)
 - [x] Einfacher Text / Diktat per Regeln, KI nur als Rückfall (v132)
-- [ ] Sorten-Vorschläge über gemeinsame Wörter
+- [x] Sorten-Vorschläge über gemeinsame Wörter (v134)
 
 ## Umzug nach NMAyeee (2026-12-09)
 - [ ] Domain `nmayeee.github.io` eintragen: beide API-Schlüssel, Firebase Auth autorisierte Domains, reCAPTCHA-Schlüssel

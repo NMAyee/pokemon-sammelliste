@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 127;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 128;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1837,9 +1837,77 @@
   function catList(l){ return CATS.concat((l.cats || []).filter(function(c){ return CATS.indexOf(c) < 0; })); }
   function catOf(l, n){ var c = (l.catalog || {})[catKey(n)]; return c && c.cat || ''; }
   function catRank(l, n){ var c = catOf(l, n), ix = catList(l).indexOf(c); return c && ix >= 0 ? ix : 999; }
-  // New articles are sorted into a category by the AI in small batches (1.5 s after the last one).
+  // Categories without AI: keywords per default category; the longest keyword in the name wins.
+  // Keywords up to 3 letters count only as a whole word ("eis" must not hit "Reis").
+  var CAT_WORDS = {
+    'Obst & Gemüse': 'obst gemüse apfel äpfel banane birne orange zitrone limette mandarine clementine traube weintraube beere erdbeer himbeer heidelbeer brombeer kiwi mango ananas melone wassermelone pfirsich marille nektarine pflaume zwetschke kirsche avocado tomate paradeiser gurke paprika zucchini karotte möhre kartoffel erdäpfel zwiebel knoblauch salat spinat brokkoli karfiol blumenkohl kohl kraut lauch porree sellerie radieschen rettich kürbis pilz champignon ingwer petersilie schnittlauch basilikum kräuter rucola fenchel spargel aubergine melanzani granatapfel feige dattel',
+    'Brot & Gebäck': 'brot semmel weckerl brötchen toast baguette gebäck croissant kipferl laugen brezel ciabatta knäckebrot wrap krapfen striezel bagel',
+    'Kühlregal': 'milch joghurt jogurt topfen quark käse butter rahm sahne schlagobers obers sauerrahm crème_fraîche creme_fraiche mozzarella feta gouda parmesan frischkäse ei eier aufstrich hummus tofu margarine pudding kefir buttermilch skyr gnocchi',
+    'Fleisch & Fisch': 'fleisch faschiertes hackfleisch huhn hühner hähnchen hendl pute truthahn rind schwein kalb lamm steak schnitzel wurst würstel schinken salami speck leberkäse lachs forelle garnelen fisch kebab',
+    'Tiefkühl': 'tiefkühl tk eis eiswürfel eiscreme speiseeis vanilleeis schokoeis erdbeereis eislutscher pommes fischstäbchen pizza gefroren',
+    'Vorrat & Konserven': 'nudeln pasta spaghetti penne fusilli lasagne reis mehl zucker salz pfeffer öl olivenöl rapsöl essig gewürz zimt paprikapulver currypulver gurkerl essiggurke dose konserve bohnen linsen kichererbsen thunfisch tomatenmark passata sugo ketchup senf mayonnaise mayo honig marmelade konfitüre nutella müsli haferflocken cornflakes brühe suppe backpulver hefe germ vanillezucker grieß couscous quinoa polenta sauce soße',
+    'Süßes & Snacks': 'schokolade schoko chips keks kekse gummibärchen bonbon süßigkeit riegel popcorn nüsse erdnüsse salzstangen waffel kuchen torte praline snack cracker',
+    'Getränke': 'wasser mineral saft limo limonade cola fanta sprite bier wein sekt prosecco eistee energy monster red_bull spritzer sirup getränk kombucha smoothie radler schnaps gin rum vodka whisky kaffee tee kakao früchtetee kräutertee schwarztee',
+    'Drogerie': 'shampoo spülung duschgel duschbad seife zahnpasta zahncreme zahnbürste zahnseide deo deodorant creme lotion lippenpflege labello rasier tampon binden slipeinlagen windeln feuchttücher wattepads wattestäbchen taschentücher sonnencreme haarspray pflaster corega tabletten vitamin medikament parfum nagellack kosmetik',
+    'Haushalt': 'spülmittel geschirrspül spültabs waschmittel weichspüler reiniger putzmittel schwamm müllsack müllbeutel sackerl alufolie frischhaltefolie backpapier küchenrolle küchenpapier klopapier toilettenpapier glühbirne batterie kerze servietten entkalker'
+  };
+  var catWordList = null;
+  function catWords(){
+    // "_" in the list above stands for a space inside a keyword
+    if (!catWordList){ catWordList = []; Object.keys(CAT_WORDS).forEach(function(c){ CAT_WORDS[c].split(' ').forEach(function(w){ catWordList.push({w: w.replace(/_/g, ' '), c: c}); }); }); }
+    return catWordList;
+  }
+  function hasWord(name, w){
+    if (w.length > 3) return name.indexOf(w) >= 0;
+    return (' ' + name.replace(/[^a-zäöüß]+/g, ' ') + ' ').indexOf(' ' + w + ' ') >= 0;
+  }
+  function kwOf(name){
+    var best = null; name = name.toLowerCase();
+    catWords().forEach(function(x){ if (hasWord(name, x.w) && (!best || x.w.length > best.w.length)) best = x; });
+    return best;
+  }
+  // Own assignments win: the same name in any list, a sort of the same product, then what the user did with
+  // articles sharing the keyword (e.g. all "…milch" under "Getränke"); the keyword's default category last.
+  function guessCat(l, k){
+    var cat = l.catalog || {}, c = cat[k], cats = catList(l), ok = function(x){ return x && cats.indexOf(x) >= 0 ? x : ''; };
+    var all = [].concat.apply([], data.lists.map(function(x){ var cc = x.catalog || {}; return Object.keys(cc).map(function(y){ return cc[y]; }); }))
+      .filter(function(x){ return x && x !== c && x.cat; });
+    var same = all.filter(function(x){ return x.n.toLowerCase() === c.n.toLowerCase() && ok(x.cat); })[0];
+    if (same) return same.cat;
+    var pr = (c.pr || '').toLowerCase(), sib = pr && Object.keys(cat).map(function(y){ return cat[y]; }).filter(function(x){ return x !== c && x.cat && (x.pr || '').toLowerCase() === pr && ok(x.cat); })[0];
+    if (sib) return sib.cat;
+    var kw = kwOf(c.n);
+    if (!kw) return '';
+    var votes = {}, nv = 0;
+    all.forEach(function(x){ var m = kwOf(x.n); if (m && m.w === kw.w && ok(x.cat)){ votes[x.cat] = (votes[x.cat] || 0) + 1; nv++; } });
+    var top = Object.keys(votes).sort(function(a, b){ return votes[b] - votes[a]; })[0];
+    if (top && votes[top] >= 2 && votes[top] * 2 > nv) return top;
+    return ok(kw.c);
+  }
+  // A known product whose name is a word of the article or the end of one ("Hafermilch" → Milch, "Monster Mango" → Monster …).
+  function guessProd(l, k){
+    var n = ' ' + l.catalog[k].n.toLowerCase().replace(/[^a-zäöüß0-9]+/g, ' ') + ' ', ps = products(l);
+    return Object.keys(ps).map(function(x){ return ps[x].n; }).filter(function(pn){
+      return pn.toLowerCase().split(/[^a-zäöüß0-9]+/).some(function(w){ return w.length >= 4 && n.indexOf(w + ' ') >= 0; });
+    })[0] || '';
+  }
+  // Local pass first; returns the keys it could not place (those may still go to the AI).
+  function localCat(l, keys){
+    var cat = l.catalog || {}, p = {}, rest = [];
+    keys.forEach(function(k){
+      var c = cat[k]; if (!c) return;
+      if (!c.pr){ var pr = guessProd(l, k); if (pr && pr.toLowerCase() !== c.n.toLowerCase()){ c.pr = pr; p['catalog.' + k + '.pr'] = pr; } }
+      if (c.cat) return;
+      var g = guessCat(l, k);
+      if (g){ c.cat = g; p['catalog.' + k + '.cat'] = g; } else rest.push(k);
+    });
+    if (Object.keys(p).length) push(l, p);
+    return rest;
+  }
+  // New articles: local guess at once; what stays open goes to the AI in small batches (1.5 s after the last one).
   var catQueue = {}, catTimer = null;
   function queueCat(l, k){
+    if (!localCat(l, [k]).length) return;
     if (!RECAPTCHA_KEY || Date.now() < aiCoolUntil) return;
     (catQueue[l.id] = catQueue[l.id] || {})[k] = 1;
     clearTimeout(catTimer);
@@ -2021,9 +2089,12 @@
     }}, [ni, h('button', {type:'submit', text:'Anlegen'})]);
     if (!keys.length) return [newForm, h('p', {class:'hint', text:'Noch keine gemerkten Einträge. Alles, was du einkaufst, erscheint hier – oder lege oben einen an.'})];
     var order = [['out', 'Leer'], ['low', 'Wenig'], ['', 'Da']], none = keys.filter(function(k){ return !cat[k].cat; });
-    var top = none.length && RECAPTCHA_KEY ? [h('button', {type:'button', class:'ghost catai', text: none.length + ' ohne Kategorie – von der KI einsortieren lassen', onclick: function(e){
-      e.target.disabled = true; e.target.textContent = 'KI sortiert ein …';
-      autoCat(l, none).then(function(n){ toast(n + ' Artikel einsortiert'); }, function(err){ toast('Nicht einsortiert (' + aiErr(err) + ')'); render(); });
+    // Local first (keywords, own assignments); only the unknown rest goes to the AI.
+    var top = none.length ? [h('button', {type:'button', class:'ghost catai', text: none.length + ' ohne Kategorie – einsortieren', onclick: function(e){
+      var rest = localCat(l, none), done = none.length - rest.length;
+      if (!rest.length || !RECAPTCHA_KEY){ changed(); toast(done + ' Artikel einsortiert' + (rest.length ? ', ' + rest.length + ' unbekannt' : '')); return; }
+      save(); e.target.disabled = true; e.target.textContent = done + ' einsortiert, KI macht ' + rest.length + ' …';
+      autoCat(l, rest).then(function(n){ toast((done + n) + ' Artikel einsortiert'); }, function(err){ toast(done + ' einsortiert, Rest nicht (' + aiErr(err) + ')'); render(); });
     }})] : [];
     var prods = products(l), prodNames = Object.keys(prods).map(function(x){ return prods[x].n; });
     var allPr = keys.map(function(k){ return (cat[k].pr || '').trim(); }).filter(function(x, i, a){ return x && a.map(function(y){ return y.toLowerCase(); }).indexOf(x.toLowerCase()) === i; }).sort(function(a, b){ return a.localeCompare(b, 'de'); });

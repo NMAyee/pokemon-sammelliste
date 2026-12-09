@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 124;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 125;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -2077,9 +2077,9 @@
       if (p) addGeneric(l, p.n, head ? '' : c.n); else takeOver(l, c);
     }
     homeDrop = {l: l, fn: toList};
-    // Compact rows on the phone: swipe left or right = to the shopping list (with a mouse: drag onto the tab).
+    // Compact rows on the phone: swipe left or right = to the shopping list (with a mouse: double click or drag onto the tab).
     function slide(el, inProd, act, cancel){
-      if (fine) return el;
+      if (fine){ el.addEventListener('dblclick', function(e){ e.preventDefault(); if (cancel) cancel(); act(); }); return el; }
       var x0 = 0, y0 = 0, dx = 0, w = 0, on = false;
       var wrap = h('div', {class:'hswipe' + (inProd ? ' cvar' : '')}, [h('div', {class:'hbg', 'aria-hidden':'true'}, [h('span', {text:'Auf die Einkaufsliste'})]), el]);
       el.addEventListener('pointerdown', function(e){ x0 = e.clientX; y0 = e.clientY; dx = 0; on = false; w = el.offsetWidth || 300; });

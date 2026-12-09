@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 119;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 120;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -2029,7 +2029,7 @@
       return hs === 'name' ? byName(a, b) : hs === 'hm' ? hmOf(a) - hmOf(b) || byName(a, b) : hs === 'new' ? (cat[b].t || 0) - (cat[a].t || 0) || byName(a, b)
         : hs === 'often' ? (cat[b].c || 0) - (cat[a].c || 0) || byName(a, b) : hs === 'out' ? stOf(b) - stOf(a) || byName(a, b) : stOf(a) - stOf(b) || byName(a, b); };
     // Filter per phone: stock state or "on the list", plus one category ('~' = without category).
-    var compact = lsGet(KEY + ':homecompact') === '1';
+    var compact = lsGet(KEY + ':homecompact') !== '0';
     var hf = lsGet(KEY + ':homef') || 'have', hc = lsGet(KEY + ':homecat') || '';
     var fm = function(k){ var c = cat[k]; return hf === 'have' ? c.st !== 'out' : hf === 'out' ? c.st === 'out' : hf === 'low' ? c.st === 'low' : hf === 'ok' ? knownHome(c) && !c.st : hf === 'list' ? !!openItem(l, c.n) : true; };
     var pill = function(label, key, val, opts){ return h('select', {class:'condsel', 'aria-label': label, onchange: function(e){ lsSet(KEY + key, e.target.value); render(); }},
@@ -2051,11 +2051,25 @@
       var allOut = cs.every(function(c){ return c.st === 'out'; }), anyLow = cs.some(function(c){ return c.st; });
       var onGen = l.items.some(function(i){ return !i.d && i.gen && i.n.toLowerCase() === p.n.toLowerCase(); });
       return h('div', {class:'prod' + (allOut ? ' st-out' : '')}, [
-        h('div', {class:'prodhead'}, [h('div', {class:'name'}, [h('b', {text: p.n}), h('span', {class:'pmeta', text: ' · ' + cs.length + ' Sorten' +
+        h('div', {class:'prodhead'}, [h('div', drag(p.keys[0], {class:'name'}), [h('b', {text: p.n}), h('span', {class:'pmeta', text: ' · ' + cs.length + ' Sorten' +
           (total !== null ? ' · ' + String(Math.round(total * 100) / 100).replace('.', ',') + ' Stk. gesamt' : '') + (allOut ? ' · leer' : anyLow ? ' · knapp' : '')})]),
           onGen ? h('span', {class:'onlist', text:'egal welche: auf der Liste'}) : h('button', {type:'button', class:'tolist', text:'+ egal welche', onclick: function(){ addGeneric(l, p.n); }})])
       ].concat(vs.filter(fm).map(function(k){ return homeRow(k, true); })));
     };
+    // Drag and drop to another category, only with a mouse (on the phone a long press stays "edit").
+    var fine = !!(window.matchMedia && matchMedia('(pointer:fine)').matches);
+    function drag(k, attrs){
+      if (fine){ attrs.draggable = 'true'; attrs.ondragstart = function(e){ e.stopPropagation(); e.dataTransfer.setData('text/plain', 'home:' + k); e.dataTransfer.effectAllowed = 'move'; }; }
+      return attrs;
+    }
+    // A product moves with all its sorts, otherwise it would stay where its first sort is.
+    function moveCat(k, cn){
+      var p = cat[k].pr && prods[cat[k].pr.toLowerCase()], ks = p ? p.keys : [k], pt = {};
+      if (ks.every(function(x){ return (cat[x].cat || '') === cn; })) return;
+      ks.forEach(function(x){ cat[x].cat = cn; pt['catalog.' + x + '.cat'] = cn; });
+      push(l, pt); changed('„' + (p ? p.n : cat[k].n) + '“ → ' + (cn || 'Ohne Kategorie'));
+    }
+    // Categories with the most entries come first.
     var sections = cats.concat(['']).filter(function(cn){ return !hc || (hc === '~' ? !cn : cn === hc); }).map(function(cn){
       var inCat = function(k){ var hk = homeOf(k); return cn ? hk === cn : cats.indexOf(hk) < 0; };
       var single = keys.filter(function(k){ return inCat(k) && fm(k) && !(cat[k].pr && prods[cat[k].pr.toLowerCase()]); }).sort(stRank);
@@ -2063,10 +2077,17 @@
         .sort(function(a, b){ return stRank(a.keys.slice().sort(stRank)[0], b.keys.slice().sort(stRank)[0]); });
       if (!single.length && !blocks.length) return null;
       var knapp = single.concat([].concat.apply([], blocks.map(function(p){ return p.keys; }))).filter(function(k){ return cat[k].st; }).length;
-      return h('section', null, [h('h2', null, [h('span', {text: cn || 'Ohne Kategorie'}), h('span', {text: knapp + ' knapp'})]),
+      var n = single.length + blocks.reduce(function(s, p){ return s + p.keys.filter(fm).length; }, 0);
+      var sec = h('section', fine ? {
+        ondragover: function(e){ e.preventDefault(); e.dataTransfer.dropEffect = 'move'; sec.classList.add('dropon'); },
+        ondragleave: function(e){ if (!sec.contains(e.relatedTarget)) sec.classList.remove('dropon'); },
+        ondrop: function(e){ e.preventDefault(); sec.classList.remove('dropon'); var d = e.dataTransfer.getData('text/plain'), k = d.slice(5);
+          if (d.slice(0, 5) === 'home:' && cat[k]) moveCat(k, cn); }} : null,
+        [h('h2', null, [h('span', {text: cn || 'Ohne Kategorie'}), h('span', {text: knapp + ' knapp'})]),
         h('div', {class:'list'}, compact ? single.concat([].concat.apply([], blocks.map(function(p){ return p.keys.filter(fm); }))).sort(stRank).map(compactRow)
           : blocks.map(prodBlock).concat(single.map(function(k){ return homeRow(k, false); })))]);
-    });
+      return {n: n, el: sec};
+    }).filter(Boolean).sort(function(a, b){ return b.n - a.n; }).map(function(x){ return x.el; });
     function homeRow(k, inProd){
       var c = cat[k], on = !!openItem(l, c.n);
       // Product: a real choice list of all products in use, plus "Neues Produkt …" (then a text field)
@@ -2098,7 +2119,7 @@
         h('div', {class:'hrow'}, [homeRen === k ? h('input', {id:'home-ren', class:'bname', value: c.n, maxlength:'120', 'aria-label':'Neuer Name für ' + c.n,
             onkeydown: function(e){ if (e.key === 'Enter'){ e.preventDefault(); e.target.blur(); } else if (e.key === 'Escape'){ homeRen = null; render(); } },
             onblur: function(e){ renameHome(l, k, e.target.value); }})
-          : h('div', {class:'name'}, [document.createTextNode(c.n + ' '), h('button', {type:'button', class:'renbtn', 'aria-label': c.n + ' umbenennen', text:'✎', onclick: function(){ homeRen = k; render(); var f = $('home-ren'); if (f){ f.focus(); f.select(); } }})]),
+          : h('div', drag(k, {class:'name'}), [document.createTextNode(c.n + ' '), h('button', {type:'button', class:'renbtn', 'aria-label': c.n + ' umbenennen', text:'✎', onclick: function(){ homeRen = k; render(); var f = $('home-ren'); if (f){ f.focus(); f.select(); } }})]),
           confirmBtn('home:' + k, '×', 'Entfernen?', 'attdel', function(){
             delete l.catalog[k]; var p = {}; p['catalog.' + k] = DEL; push(l, p); changed('„' + c.n + '“ entfernt'); })]),
         h('div', {class:'note'}, [cs, pin, on ? h('span', {class:'onlist', text:'auf der Liste'})
@@ -2124,10 +2145,10 @@
       var c = cat[k], n = homeCnt(c), z = homeSize(c), long = false, timer = null, stop = function(){ clearTimeout(timer); };
       var open = function(){ long = true; homeEdit = k; render(); };
       var amt = n !== null && n > 0 ? String(Math.round(n * 100) / 100).replace('.', ',') + ' Stk.' + (z ? ' à ' + sizeText(z) : '') : c.st === 'out' ? 'leer' : c.st === 'low' ? 'wenig' : knownHome(c) ? 'da' : '?';
-      return h('button', {type:'button', class:'hcomp st-' + (c.st || (knownHome(c) ? 'ok' : 'unk')), 'aria-label': c.n + ', ' + amt + ' – lange drücken zum Ändern',
+      return h('button', drag(k, {type:'button', class:'hcomp st-' + (c.st || (knownHome(c) ? 'ok' : 'unk')), 'aria-label': c.n + ', ' + amt + ' – lange drücken zum Ändern',
         onclick: function(){ if (long){ long = false; return; } },
         oncontextmenu: function(ev){ ev.preventDefault(); stop(); if (!long) open(); },
-        onpointerdown: function(){ long = false; stop(); timer = setTimeout(open, 550); }, onpointerup: stop, onpointerleave: stop, onpointercancel: stop},
+        onpointerdown: function(){ long = false; stop(); timer = setTimeout(open, 550); }, onpointerup: stop, onpointerleave: stop, onpointercancel: stop}),
         [h('i', {class:'hdot', 'aria-hidden':'true'}), h('span', {class:'hn', text: c.n}), h('span', {class:'ha', text: amt})]);
     }
     var tog = h('button', {type:'button', class:'ghost catai', text: compact ? 'Ausführliche Liste' : 'Kompakte Liste', onclick: function(){ lsSet(KEY + ':homecompact', compact ? '0' : '1'); render(); }});

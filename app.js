@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 117;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 118;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1258,12 +1258,12 @@
       var ents = all.filter(function(e){ return !q || e.n.toLowerCase().indexOf(q) >= 0; });
       if (q && !all.some(function(e){ return e.n.toLowerCase() === q; }))
         body.appendChild(h('div', {class:'tiles'}, [tile(l, {n: pickQ.trim(), g: addGroup, p: null}, true)]));
-      var ids = l.groups.map(function(g){ return g.id; });
+      var ids = l.groups.map(function(g){ return g.id; }), grid = body.appendChild(h('div', {class:'groups'}));
       l.groups.forEach(function(g, gi){
         var es = ents.filter(function(e){ return (ids.indexOf(e.g) >= 0 ? e.g : ids[0]) === g.id; });
         if (!es.length) return;
-        body.appendChild(h('h2', null, [h('span', {text: g.t}), h('span', {text: String(es.length)})]));
-        body.appendChild(h('div', {class:'tiles'}, es.map(function(e){ return tile(l, e); })));
+        grid.appendChild(h('section', {class:'pickgrp'}, [h('h2', null, [h('span', {text: g.t}), h('span', {text: String(es.length)})]),
+          h('div', {class:'tiles'}, es.map(function(e){ return tile(l, e); }))]));
       });
       if (!all.length && !q) body.appendChild(h('p', {class:'pickhint', text:'Noch keine Einträge – tippe oben einen Namen ein. Mit „Einträge merken“ (Bearbeiten → Liste) erscheinen hier alle bekannten Einträge.'}));
     };
@@ -2136,7 +2136,7 @@
       h('div', {class:'addsheet', role:'dialog', 'aria-label': cat[homeEdit].n}, [h('div', {class:'add'}, [
         h('div', {class:'sheethead'}, [h('h3', {text: cat[homeEdit].n}), h('button', {type:'button', class:'ghost', text:'Fertig', onclick: function(){ homeEdit = null; render(); }})]),
         h('div', {class:'list'}, [homeRow(homeEdit, false)])])])]) : null;
-    return top.concat([h('datalist', {id:'prod-names'}, prodNames.map(function(n){ return h('option', {value: n}); }))], sections, [tog, add, sheet]);
+    return top.concat([h('datalist', {id:'prod-names'}, prodNames.map(function(n){ return h('option', {value: n}); }))], [h('div', {class:'groups'}, sections)], [tog, add, sheet]);
   }
   // ---------- Barcode: live camera + BarcodeDetector, name from Open Food Facts, then the prefilled + sheet
   var BD = window.BarcodeDetector, scanner = null;

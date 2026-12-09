@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 118;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 119;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -3336,6 +3336,8 @@
     // After the hold, the browser must not start scrolling: cancel the touch moves ourselves.
     el.addEventListener('touchmove', function(e){ if (armed || sorting) e.preventDefault(); }, {passive: false});
     el.addEventListener('pointermove', function(e){
+      // A mouse also moves without a pressed button (hover): only a drag counts.
+      if (e.pointerType === 'mouse' && !e.buttons) return;
       var mx = e.clientX - x0, my = e.clientY - y0;
       if (sorting){ moveSort(my); return; }
       if (armed){ if (Math.abs(my) > 8){ clearTimeout(later); try { el.setPointerCapture(e.pointerId); } catch(err){} startSort(); moveSort(my); } return; }

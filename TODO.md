@@ -1,6 +1,7 @@
 # Pokémon-Sammelliste – TODO
 
 ## App
+- [ ] PC/Tablet-Paket testen (v140): Eingabefeld, Knöpfe beim Überfahren, Ziehen, Mehrfachauswahl, Seitenleisten, Kachel-Leiste
 - [ ] 2–3 Spalten am PC/Tablet testen: Abhaken, Wischen, Sortieren, Bearbeiten-Modus (v116)
 
 ## Ohne KI (2026-12-09)

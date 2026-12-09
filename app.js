@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 139;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 140;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1865,8 +1865,14 @@
       rg = l.groups.filter(function(g){ return g.t.toLowerCase() === aiAdd.title.toLowerCase(); })[0];
       if (!rg){ rg = {id: uid('g'), t: aiAdd.title}; l.groups.push(rg); push(l, {groups: groupsDoc(l)}); }
     }
-    aiAdd.items.forEach(function(x){
-      if (!x.on) return;
+    n = addParsed(l, aiAdd.items.filter(function(x){ return x.on; }), rg);
+    aiAdd = null; aiText = ''; picker = false;
+    changed(); toast(n + (n === 1 ? ' Eintrag' : ' Einträge') + ' hinzugefügt');
+  }
+  // Entries {n, q, m, u, note, g} onto the list (same name already open: amount/count added); rg = one group for all.
+  function addParsed(l, items, rg){
+    var k = kind(l), n = 0;
+    items.forEach(function(x){
       var g = rg || groupFor(l, x.g || addGroup), ex = k.qty ? openItem(l, x.n) : null;
       if (ex){ if (x.q > 1 || !(x.m > 0)) ex.q = qty(ex) + x.q; addAmount(ex, x.m, x.u); if (x.note && !ex.note) ex.note = x.note; pushItem(l, ex); }
       else {
@@ -1877,8 +1883,7 @@
       remember(l, {n: x.n, p: null, g: g.id});
       n++;
     });
-    aiAdd = null; aiText = ''; picker = false;
-    changed(); toast(n + (n === 1 ? ' Eintrag' : ' Einträge') + ' hinzugefügt');
+    return n;
   }
   var MIC = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2z"/></svg>';
   function micBtn(label, onclick){
@@ -2937,7 +2942,9 @@
 
     if (!mode && homeOn(l)) (recOn(l) ? recipeView(l) : homeList(l)).forEach(function(x){ if (x) root.appendChild(x); });
     // Groups sit in their own container: 2–3 columns on wide screens (CSS), one column on the phone.
-    else if (mode !== 'list' && mode !== 'backup' && mode !== 'look' && mode !== 'konto'){ var grid = root.appendChild(h('div', {class:'groups'})); l.groups.forEach(function(g){
+    else if (mode !== 'list' && mode !== 'backup' && mode !== 'look' && mode !== 'konto'){
+      if (!mode) root.appendChild(quickAdd(l));
+      var grid = root.appendChild(h('div', {class:'groups'})); l.groups.forEach(function(g){
       var all = items.filter(function(i){ return i.g === g.id; });
       var shown = all.filter(function(i){ return (f === 'all' || (f === 'wish' ? i.wish && !i.d : f === 'today' ? !i.d && !!i.due && i.due <= td : (f === 'done') === !!i.d)) && condMatch(l, i) && shopMatch(l, i); })
         .sort(function(a, b){ return (a.d ? 1 : 0) - (b.d ? 1 : 0) || (byCat ? catRank(l, a.n) - catRank(l, b.n) : 0) || (k.pri ? (a.pri || 9) - (b.pri || 9) : 0) || (k.due ? (a.due || '9') < (b.due || '9') ? -1 : (a.due || '9') > (b.due || '9') ? 1 : 0 : 0); });
@@ -2946,7 +2953,7 @@
       if (!shown.length) list.appendChild(h('div', {class:'empty', text: !all.length ? 'Noch keine Einträge.' :
         filter === 'done' ? 'Noch nichts erledigt.' : 'Alles erledigt.'}));
       var closed = !mode && !!collapsed[l.id + '/' + g.id];
-      grid.appendChild(h('section', null,
+      grid.appendChild(h('section', mode ? null : groupDrop(l, g),
         mode === 'groups' ? [groupHead(l, g, all.length), attEditor(l, g)]
         : mode === 'items' ? [plainTitle(g, all), list]
         : [groupTitle(l, g, all, closed), k.progress ? groupBar(all) : null, closed ? null : attRow(g), closed ? null : list]));
@@ -2971,8 +2978,12 @@
       done + (done === 1 ? ' Eintrag' : ' Einträge') + ' wirklich entfernen?', 'clearbtn', function(){
         dropItems(l, l.items.filter(function(i){ return i.d && !i.bid && !(k.due && i.rep); }), 'Erledigte entfernt');
       })]));
+    wideLayout(l, root);
+    document.body.classList.toggle('pickopen', !!picker);
     if (!mode && !viewer && !picker) root.appendChild(h('button', {type:'button', class:'fab', 'aria-label':'Eintrag hinzufügen', text:'+',
       onclick: k.tiles ? openPicker : function(){ openAdd(''); }}));
+    Object.keys(sel).forEach(function(id){ if (!l.items.some(function(x){ return x.id === id; })) delete sel[id]; });
+    if (!mode && Object.keys(sel).length) root.appendChild(selBar(l));
     if (adding !== null) root.appendChild(addSheet(l));
     if (editId && !mode){ var es = editSheet(l); if (es) root.appendChild(es); }
     if (attFor !== null) root.appendChild(attSheet(l));
@@ -3075,7 +3086,7 @@
       if (closed) delete collapsed[key]; else collapsed[key] = true;
       lsSet(KEY + ':collapsed', JSON.stringify(collapsed)); render();
     }}, [h('span', {class:'caret', 'aria-hidden':'true', text: closed ? '▸' : '▾'}), h('span', {text: g.t})]);
-    return h('h2', null, [toggle, h('span', {class:'gright'}, [
+    return h('h2', MOUSE.matches ? {draggable:'true', title:'Ziehen: Gruppe verschieben', ondragstart: dragStart('group:' + g.id)} : null, [toggle, h('span', {class:'gright'}, [
       h('span', {class: kind(l).progress && all.length && all.every(function(i){ return i.d; }) ? 'gfull' : null,
         text: (closed && n ? n + (n === 1 ? ' Anhang · ' : ' Anhänge · ') : '') + groupCount(l, all)}),
       h('button', {type:'button', class:'gadd', 'aria-label':'Anhang zu ' + g.t + ' hinzufügen', text:'+', onclick: function(){ attFor = g.id; status = ''; render(); }})])]);
@@ -3573,6 +3584,103 @@
     }));
   }
 
+  // PC / tablet. WIDE (≥ 1200 px): lists on the left, cards on the right, tile page as a side panel.
+  var mq = function(q){ try { return window.matchMedia(q); } catch(e){ return {matches: false}; } };
+  var WIDE = mq('(min-width:1200px)'), MOUSE = mq('(pointer:fine)');
+  try { WIDE.addEventListener('change', function(){ render(); }); } catch(e){}
+  // Typing field above the groups (shown from 900 px): "2 l Milch, Brot" + Enter, read like "Text ohne KI".
+  function quickAdd(l){
+    var cat = l.catalog || {};
+    var inp = h('input', {id:'quick-add', list:'quick-names', autocomplete:'off', placeholder:'Eintrag hinzufügen – z. B. 2 l Milch, Brot', 'aria-label':'Eintrag hinzufügen', maxlength:'300'});
+    return h('form', {class:'quickadd', onsubmit: function(e){
+      e.preventDefault(); var t = inp.value.trim(); if (!t) return;
+      var items = parseList(l, t) || [{n: t.slice(0, 120), q: 1, m: null, u: '', note: '', g: ''}];
+      var n = addParsed(l, items);
+      changed(); toast(n === 1 ? '„' + items[0].n + '“ hinzugefügt' : n + ' Einträge hinzugefügt');
+      var f = $('quick-add'); if (f) f.focus();
+    }}, [inp, h('datalist', {id:'quick-names'}, Object.keys(cat).map(function(k){ return h('option', {value: cat[k].n}); })),
+      h('button', {type:'submit', text:'Hinzufügen'})]);
+  }
+  function listNav(l){
+    return h('nav', {class:'lside', 'aria-label':'Listen'}, [h('h3', {text:'Listen'})].concat(data.lists.filter(function(x){ return !x.archived; }).map(function(x){
+      return h('button', {type:'button', class:'lrow', 'aria-current': String(x === l), onclick: function(){ data.current = x.id; openId = null; confirmKey = null; sel = {}; changed(); }},
+        [h('b', null, [h('i', {class:'ldot', style:'background:' + (ACCENTS[effLook(x).accent || ''] || ACCENTS[''])[1]}), document.createTextNode(x.t)]),
+         h('span', {text: doneOf(x) + '/' + x.items.length})]);
+    }), [h('button', {type:'button', class:'ghost', text:'+ Neue Liste · Archiv', onclick: function(){ showLists = true; render(); }})]));
+  }
+  // Moves the rendered page into three columns; only flow content is there yet (sheets come later in render).
+  function wideLayout(l, root){
+    root.classList.toggle('wide3', WIDE.matches);
+    if (!WIDE.matches) return;
+    var main = h('div', {class:'wmain'}), side = h('aside', {class:'wside', 'aria-label':'Übersicht'});
+    [].slice.call(root.childNodes).forEach(function(c){ (c.classList && c.classList.contains('costs') ? side : main).appendChild(c); });
+    [].forEach.call(main.querySelectorAll('.groups > .often, .groups > .latersec'), function(c){ side.appendChild(c); });
+    root.appendChild(listNav(l)); root.appendChild(main);
+    if (side.children.length) root.appendChild(side);
+  }
+  // Drag with the mouse: an entry (grip ⠿) onto another group or before another entry; a group by its title.
+  function groupDrop(l, g){
+    if (!MOUSE.matches) return null;
+    var on = function(e){ e.preventDefault(); e.currentTarget.classList.add('dropon'); };
+    return {'data-g': g.id, ondragover: on, ondragleave: function(e){ if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.classList.remove('dropon'); },
+      ondrop: function(e){
+        e.preventDefault(); e.currentTarget.classList.remove('dropon');
+        var d = e.dataTransfer.getData('text/plain');
+        if (d.slice(0, 6) === 'group:'){
+          var src = l.groups.filter(function(x){ return x.id === d.slice(6); })[0];
+          if (!src || src === g) return;
+          l.groups = l.groups.filter(function(x){ return x !== src; }); l.groups.splice(l.groups.indexOf(g), 0, src);
+          push(l, {groups: groupsDoc(l)}); return changed('Gruppe „' + src.t + '“ verschoben');
+        }
+        if (d.slice(0, 5) !== 'item:') return;
+        var it = l.items.filter(function(x){ return x.id === d.slice(5); })[0]; if (!it) return;
+        var before = e.target.closest && e.target.closest('.swipe'), ids = [].map.call(e.currentTarget.querySelectorAll('.swipe[data-id]'), function(x){ return x.dataset.id; })
+          .filter(function(id){ return id !== it.id; });
+        var at = before && before.dataset.id !== it.id ? ids.indexOf(before.dataset.id) : -1;
+        if (at < 0) ids.push(it.id); else ids.splice(at, 0, it.id);
+        if (it.g !== g.id){ it.g = g.id; it.later = false; pushItem(l, it); }
+        saveOrder(l, ids);
+      }};
+  }
+  function dragStart(data){ return function(e){ e.stopPropagation(); e.dataTransfer.setData('text/plain', data); e.dataTransfer.effectAllowed = 'move'; }; }
+  // Several entries at once: Ctrl/Cmd click toggles one, Shift click a range; a bar at the bottom acts on all.
+  var sel = {}, selLast = null;
+  function selClick(l, i, e){
+    if (!(e.ctrlKey || e.metaKey || e.shiftKey) || mode) return false;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.shiftKey && selLast){
+      var ids = [].map.call(document.querySelectorAll('.swipe[data-id]'), function(x){ return x.dataset.id; }), a = ids.indexOf(selLast), b = ids.indexOf(i.id);
+      if (a >= 0 && b >= 0) ids.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(function(id){ sel[id] = true; });
+    } else if (sel[i.id]) delete sel[i.id]; else sel[i.id] = true;
+    selLast = i.id; render(); return true;
+  }
+  function selBar(l){
+    var its = l.items.filter(function(x){ return sel[x.id]; }), k = kind(l), done = function(msg){ sel = {}; changed(); toast(msg); };
+    return h('div', {class:'selbar', role:'toolbar', 'aria-label':'Auswahl'}, [h('b', {text: its.length + ' ausgewählt'}),
+      h('button', {type:'button', text:'Abhaken', onclick: function(){
+        var p = {}; its.forEach(function(x){ x.d = true; p['items.' + x.id + '.d'] = true; if (rem(l)) homeBought(l, x.n); });
+        push(l, p); logAct(l, 'done', its.map(function(x){ return x.n; })); done(its.length + ' abgehakt'); }}),
+      k.shop ? h('button', {type:'button', text:'Später', onclick: function(){ its.forEach(function(x){ x.later = !x.later; pushItem(l, x); }); done(its.length + ' verschoben'); }}) : null,
+      h('select', {'aria-label':'In Gruppe verschieben', onchange: function(e){
+        var gid = e.target.value; if (!gid) return;
+        its.forEach(function(x){ x.g = gid; x.later = false; pushItem(l, x); }); done(its.length + ' verschoben'); }},
+        [h('option', {value:'', text:'In Gruppe …'})].concat(l.groups.map(function(g){ return h('option', {value: g.id, text: g.t}); }))),
+      h('button', {type:'button', class:'danger', text:'Löschen', onclick: function(){ sel = {}; dropItems(l, its, its.length + ' gelöscht'); }}),
+      h('button', {type:'button', class:'ghost', text:'Aufheben', onclick: function(){ sel = {}; render(); }})]);
+  }
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && Object.keys(sel).length){ sel = {}; render(); } });
+  // Mouse: small buttons on the row (edit, later, delete) and the grip to drag it.
+  function hoverActs(l, i){
+    if (mode || !MOUSE.matches) return null;
+    var b = function(t, lab, fn, cls){ return h('button', {type:'button', class: cls || null, 'aria-label': lab + ' ' + i.n, title: lab, text: t,
+      onclick: function(e){ e.preventDefault(); e.stopPropagation(); fn(); }}); };
+    return h('span', {class:'hacts', onpointerdown: function(e){ e.stopPropagation(); }}, [
+      b('✎', 'Ändern', function(){ editId = i.id; status = ''; render(); }),
+      kind(l).shop ? b(i.later ? '↑' : '↓', i.later ? 'Jetzt kaufen' : 'Später kaufen', function(){ i.later = !i.later; pushItem(l, i); changed(); toast(i.later ? '„' + i.n + '“ auf später verschoben' : '„' + i.n + '“ wieder auf der Liste'); }) : null,
+      b('×', 'Löschen', function(){ dropItems(l, [i], '„' + i.n + '“ gelöscht'); }, 'hdel'),
+      h('span', {class:'grip', draggable:'true', title:'Ziehen: andere Gruppe oder Reihenfolge', 'aria-hidden':'true', text:'⠿', ondragstart: dragStart('item:' + i.id),
+        onpointerdown: function(e){ e.stopPropagation(); }, onclick: function(e){ e.preventDefault(); e.stopPropagation(); }})]);
+  }
   function row(l, i){
     if (mode === 'items' && openId === i.id) return editForm(l, i);
     var cb = h('input', {type:'checkbox', id:'c-' + i.id, checked: i.d,
@@ -3617,7 +3725,9 @@
       kids.push(h('button', {class:'del', type:'button', 'aria-label': i.n + ' entfernen', text:'×',
         onclick: function(e){ e.preventDefault(); dropItems(l, [i], '„' + i.n + '“ gelöscht'); }}));
     }
-    var el = h('label', {class:'item' + (i.d ? ' done' : ''), for: 'c-' + i.id}, kids);
+    kids.push(hoverActs(l, i));
+    var el = h('label', {class:'item' + (i.d ? ' done' : '') + (sel[i.id] ? ' sel' : ''), for: 'c-' + i.id}, kids);
+    el.addEventListener('click', function(e){ selClick(l, i, e); });
     return mode ? el : gestures(l, i, el);
   }
   // Swipe left past 40 % of the row deletes it in one go (slides out, collapses, "Rückgängig" in the toast). A long

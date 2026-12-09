@@ -3,6 +3,11 @@
 ## App
 - [ ] 2–3 Spalten am PC/Tablet testen: Abhaken, Wischen, Sortieren, Bearbeiten-Modus (v116)
 
+## Ohne KI (2026-12-09)
+- [x] Kategorien per Stichwort + eigene Zuordnungen (v128)
+- [ ] Einfacher Text / Diktat per Regeln, KI nur als Rückfall
+- [ ] Sorten-Vorschläge über gemeinsame Wörter
+
 ## Umzug nach NMAyeee (2026-12-09)
 - [ ] Domain `nmayeee.github.io` eintragen: beide API-Schlüssel, Firebase Auth autorisierte Domains, reCAPTCHA-Schlüssel
 - [ ] Alte App: Backup kopieren bzw. mit Google anmelden, dann neue App von nmayeee.github.io installieren

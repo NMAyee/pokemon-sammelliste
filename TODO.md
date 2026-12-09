@@ -5,7 +5,7 @@
 
 ## Ohne KI (2026-12-09)
 - [x] Kategorien per Stichwort + eigene Zuordnungen (v128)
-- [ ] Einfacher Text / Diktat per Regeln, KI nur als Rückfall
+- [x] Einfacher Text / Diktat per Regeln, KI nur als Rückfall (v132)
 - [ ] Sorten-Vorschläge über gemeinsame Wörter
 
 ## Umzug nach NMAyeee (2026-12-09)

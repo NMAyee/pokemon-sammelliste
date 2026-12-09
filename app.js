@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 131;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 132;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1495,10 +1495,69 @@
     if (!(job && job.bg)){ aiAdd = null; aiText = ''; adding = null; picker = false; billing = true; }
     scanReceipt(l, file, l.groups[0] && l.groups[0].id, false, job);
   }
-  function aiRead(l, file, job){
+  // Simple lists without AI: "2 l Milch, Brot und 500 g Mehl", one entry per line, or dictated ("zwei Liter Milch Brot").
+  // Returns null when the text looks like more (recipe, long sentences): then the AI reads it.
+  var NUMS = {ein: 1, eine: 1, einen: 1, einem: 1, zwei: 2, drei: 3, vier: 4, 'fünf': 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, 'zwölf': 12,
+    zwanzig: 20, halb: 0.5, halbe: 0.5, halben: 0.5, halbes: 0.5, einhalb: 0.5, eineinhalb: 1.5, anderthalb: 1.5};
+  var UNIT_WORDS = {g: 'g', gr: 'g', gramm: 'g', kg: 'kg', kilo: 'kg', kilogramm: 'kg', ml: 'ml', milliliter: 'ml', l: 'l', liter: 'l', stk: 'Stk.', 'stück': 'Stk.'};
+  var PACKS = /^(pkg|packung|packungen|pack|packerl|dose|dosen|flasche|flaschen|becher|glas|gläser|netz|kiste|kisten|sack|tray|beutel|tüte|tüten|sackerl)$/;
+  function parseList(l, text){
+    if (text.length > 800 || /zubereitung|portion|rezept|backofen|vorheizen|minuten|°c|\bgrad\b|https?:\/\/|www\./i.test(text)) return null;
+    var cat = l.catalog || {}, known = function(w){ return !!cat[catKey(w)] || !!kwOf(w); };
+    var parts = text.replace(/(\d),(\d)/g, '$1.$2').replace(/\(([^)]*)\)/g, ' ($1)').split(/\n|[,;]|\s+(?:und|sowie|plus)\s+/i), out = [];
+    for (var pi = 0; pi < parts.length; pi++){
+      var s = parts[pi].replace(/^\s*(?:[-*•–]|\d+[.)])\s+/, '').trim(), note = '';
+      s = s.replace(/^(?:wir |ich )?(?:brauche[n]?|kaufe[n]?|hole[n]?|besorge[n]?)\b/i, '').replace(/^(?:\s*(?:noch|bitte|auch)\b)+/i, '')
+        .replace(/\s+(?:kaufen|holen|besorgen|mitnehmen)\s*$/i, '').replace(/[.!?]+$/, '').trim();
+      s = s.replace(/\(([^)]*)\)/, function(m, x){ note = x.trim(); return ''; }).trim();
+      if (!s) continue;
+      var w = s.split(/\s+/);
+      if (w.length > 5) return null;
+      // amount in front ("2 l", "500g", "zwei Liter", "2x"), or behind ("Mehl 500 g", "Milch x2")
+      var m = null, u = '', q = 1, num = function(x){ x = x.toLowerCase(); if (NUMS[x] !== undefined) return NUMS[x]; x = x.replace(',', '.').replace('½', '.5');
+        if (/^\d+\/\d+$/.test(x)){ var f = x.split('/'); return f[0] / f[1]; } return /^\d*\.?\d+$/.test(x) ? parseFloat(x) : null; };
+      var glued = function(x){ var r = /^(\d+(?:[.,]\d+)?)(g|gr|kg|ml|l|x)$/i.exec(x); return r ? [r[1], r[2].toLowerCase()] : null; };
+      var front = function(){
+        var gl = glued(w[0]), n = gl ? num(gl[0]) : num(w[0]), un = gl ? gl[1] : null, used = 1;
+        if (n === null || w.length < 2) return 0;
+        var nx = w[1].toLowerCase().replace(/\.$/, '');
+        if (!un && (UNIT_WORDS[nx] || PACKS.test(nx) || nx === 'x')){ un = nx; used = 2; }
+        if (un === 'x' || (un && PACKS.test(un))) q = Math.max(1, Math.round(n));
+        else if (un){ m = n; u = UNIT_WORDS[un]; }
+        else if (!(n === 1 && /^ein/i.test(w[0]))){ m = n; u = 'Stk.'; }
+        return used;
+      };
+      var used = front();
+      if (used) w = w.slice(used);
+      else if (w.length > 1){
+        // behind: "Mehl 500 g" / "Milch 2 l" / "Milch x2" / "Milch 2x"
+        var last = w[w.length - 1].toLowerCase().replace(/\.$/, ''), prev = w[w.length - 2], gl2 = glued(last), xr = /^x(\d+)$/.exec(last);
+        if (xr){ q = +xr[1]; w = w.slice(0, -1); }
+        else if (gl2 && num(gl2[0]) !== null){ if (gl2[1] === 'x') q = Math.max(1, Math.round(num(gl2[0]))); else { m = num(gl2[0]); u = UNIT_WORDS[gl2[1]]; } w = w.slice(0, -1); }
+        else if (UNIT_WORDS[last] && num(prev) !== null && w.length > 2){ m = num(prev); u = UNIT_WORDS[last]; w = w.slice(0, -2); }
+        else if (num(last) !== null){ m = num(last); u = 'Stk.'; w = w.slice(0, -1); }
+      }
+      if (!w.length) continue;
+      // dictated without commas: "Milch Brot Butter" = three articles when each word alone is known and the whole is not
+      var group = [w.join(' ')];
+      if (w.length > 1 && !cat[catKey(w.join(' '))] && w.every(known)) group = w;
+      group.forEach(function(nm, gi){
+        var single = cat[catKey(nm)] || Object.keys(cat).map(function(k){ return cat[k]; }).filter(function(c){ return c.n.indexOf(' ') < 0 && nm.indexOf(' ') < 0 && stem(c.n.toLowerCase()) === stem(nm.toLowerCase()); })[0];
+        var n = single ? single.n : nm.charAt(0).toUpperCase() + nm.slice(1);
+        var gr = single && l.groups.filter(function(x){ return x.id === single.g; })[0];
+        out.push({n: n.slice(0, 120), q: gi ? 1 : q, m: gi ? null : m, u: gi ? '' : u || '', note: gi ? '' : note.slice(0, 160), g: gr ? gr.id : ''});
+      });
+    }
+    return out.length ? out : null;
+  }
+  // ai: true = skip the local reading ("Doch mit KI lesen").
+  function aiRead(l, file, job, ai){
     var text = job && job.bg ? '' : aiText.trim();
     if (!text && !file) return;
     var k = kind(l), cat = l.catalog || {};
+    var loc = !file && !ai && !(job && job.bg) ? parseList(l, text) : null;
+    if (loc){ aiAdd = {title: '', own: false, por0: null, por: null, file: null, local: true, items: withHome(l, loc, false)}; render(); return; }
+    if (!RECAPTCHA_KEY){ aiAdd = {err: 'Nicht erkannt – bitte als Liste schreiben, z. B. „2 l Milch, Brot, 500 g Mehl“.'}; render(); return; }
     job = job || newJob(l, file ? 'Foto' : 'Rezept / Liste');
     if (!job.bg){ aiAdd = {busy: true, job: job}; render(); }
     var prompt = (file && k.bill ? 'Ist es ein Kassenbon oder eine Rechnung über einen erledigten Einkauf, setze nur isReceipt = true und items leer. ' : '') +
@@ -2363,7 +2422,10 @@
     var close = function(){ aiAdd = null; aiText = ''; render(); };
     var a = aiAdd, body;
     if (a.busy) body = [h('p', {class:'hint', text:'KI liest …'}), a.job ? bgBtn(function(){ toBackground(a.job); aiAdd = null; aiText = ''; render(); }) : null];
-    else if (a.items) body = [a.por0 ? porRow(a, function(){ applyPor(a); render(); }, !a.rid) : null, h('p', {class:'hint', text: a.title ? '„' + a.title + '“ – abwählen, was nicht auf die Liste soll:' : 'Abwählen, was nicht auf die Liste soll:'}),
+    else if (a.items) body = [a.por0 ? porRow(a, function(){ applyPor(a); render(); }, !a.rid) : null,
+      a.local ? h('div', {class:'row'}, [h('p', {class:'hint', text:'Ohne KI erkannt.'}),
+        RECAPTCHA_KEY ? h('button', {type:'button', class:'ghost', text:'Doch mit KI lesen', onclick: function(){ aiRead(l, null, null, true); }}) : null]) : null,
+      h('p', {class:'hint', text: a.title ? '„' + a.title + '“ – abwählen, was nicht auf die Liste soll:' : 'Abwählen, was nicht auf die Liste soll:'}),
       h('div', {class:'brow bhead aibrow', 'aria-hidden':'true'}, [h('span', {text:'Menge'}), h('span', {text:'Einheit'}), h('span', {text:'Packungen'})]),
       h('ul', {class:'blist'}, a.items.map(function(x, ix){
         var cb = h('input', {type:'checkbox', id:'ai-' + ix, checked: x.on, onchange: function(){ x.on = cb.checked; }});

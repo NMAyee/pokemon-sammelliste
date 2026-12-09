@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 132;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 133;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -2216,12 +2216,18 @@
     }
     homeDrop = {l: l, fn: toList};
     // Compact rows on the phone: swipe left or right = to the shopping list (with a mouse: double click or drag onto the tab).
+    // Touch and pen swipe; a mouse drags to a category instead, so for touch and pen the row is not draggable.
     function slide(el, inProd, act, cancel){
-      if (fine){ el.addEventListener('dblclick', function(e){ e.preventDefault(); if (cancel) cancel(); act(); }); return el; }
-      var x0 = 0, y0 = 0, dx = 0, w = 0, on = false;
+      if (fine) el.addEventListener('dblclick', function(e){ e.preventDefault(); if (cancel) cancel(); act(); });
+      var x0 = 0, y0 = 0, dx = 0, w = 0, on = false, mouse = false;
       var wrap = h('div', {class:'hswipe' + (inProd ? ' cvar' : '')}, [h('div', {class:'hbg', 'aria-hidden':'true'}, [h('span', {text:'Auf die Einkaufsliste'})]), el]);
-      el.addEventListener('pointerdown', function(e){ x0 = e.clientX; y0 = e.clientY; dx = 0; on = false; w = el.offsetWidth || 300; });
+      el.addEventListener('pointerdown', function(e){
+        mouse = e.pointerType === 'mouse';
+        var d = e.target.closest && e.target.closest('[draggable]'); if (d && fine) d.draggable = mouse;
+        x0 = e.clientX; y0 = e.clientY; dx = 0; on = false; w = el.offsetWidth || 300;
+      });
       el.addEventListener('pointermove', function(e){
+        if (mouse || (e.pointerType !== 'touch' && !e.buttons)) return;
         var mx = e.clientX - x0, my = e.clientY - y0;
         if (!on && Math.abs(mx) > 16 && Math.abs(mx) > Math.abs(my) * 1.5){ on = true; if (cancel) cancel(); el.classList.add('dragging'); try { el.setPointerCapture(e.pointerId); } catch(err){} }
         if (!on) return;
@@ -3571,8 +3577,8 @@
     // After the hold, the browser must not start scrolling: cancel the touch moves ourselves.
     el.addEventListener('touchmove', function(e){ if (armed || sorting) e.preventDefault(); }, {passive: false});
     el.addEventListener('pointermove', function(e){
-      // A mouse also moves without a pressed button (hover): only a drag counts.
-      if (e.pointerType === 'mouse' && !e.buttons) return;
+      // A mouse or pen also moves without touching (hover): only a drag counts.
+      if (e.pointerType !== 'touch' && !e.buttons) return;
       var mx = e.clientX - x0, my = e.clientY - y0;
       if (sorting){ moveSort(my); return; }
       if (armed){ if (Math.abs(my) > 8){ clearTimeout(later); try { el.setPointerCapture(e.pointerId); } catch(err){} startSort(); moveSort(my); } return; }

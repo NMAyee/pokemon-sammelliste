@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 120;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 121;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -2059,7 +2059,14 @@
     // Drag and drop to another category, only with a mouse (on the phone a long press stays "edit").
     var fine = !!(window.matchMedia && matchMedia('(pointer:fine)').matches);
     function drag(k, attrs){
-      if (fine){ attrs.draggable = 'true'; attrs.ondragstart = function(e){ e.stopPropagation(); e.dataTransfer.setData('text/plain', 'home:' + k); e.dataTransfer.effectAllowed = 'move'; }; }
+      if (!fine) return attrs;
+      attrs.draggable = 'true';
+      attrs.ondragstart = function(e){
+        e.stopPropagation(); e.dataTransfer.setData('text/plain', 'home:' + k); e.dataTransfer.effectAllowed = 'move';
+        // Empty categories appear only while dragging; a DOM change inside dragstart would cancel the drag.
+        setTimeout(function(){ document.body.classList.add('homedrag'); }, 0);
+      };
+      attrs.ondragend = function(){ document.body.classList.remove('homedrag'); };
       return attrs;
     }
     // A product moves with all its sorts, otherwise it would stay where its first sort is.
@@ -2075,15 +2082,18 @@
       var single = keys.filter(function(k){ return inCat(k) && fm(k) && !(cat[k].pr && prods[cat[k].pr.toLowerCase()]); }).sort(stRank);
       var blocks = Object.keys(prods).filter(function(x){ return inCat(prods[x].keys[0]) && prods[x].keys.some(fm); }).map(function(x){ return prods[x]; })
         .sort(function(a, b){ return stRank(a.keys.slice().sort(stRank)[0], b.keys.slice().sort(stRank)[0]); });
-      if (!single.length && !blocks.length) return null;
+      var empty = !single.length && !blocks.length;
+      if (empty && !fine) return null;
       var knapp = single.concat([].concat.apply([], blocks.map(function(p){ return p.keys; }))).filter(function(k){ return cat[k].st; }).length;
-      var n = single.length + blocks.reduce(function(s, p){ return s + p.keys.filter(fm).length; }, 0);
-      var sec = h('section', fine ? {
+      var n = empty ? -1 : single.length + blocks.reduce(function(s, p){ return s + p.keys.filter(fm).length; }, 0);
+      var sec = h('section', fine ? {class: empty ? 'emptycat' : null,
         ondragover: function(e){ e.preventDefault(); e.dataTransfer.dropEffect = 'move'; sec.classList.add('dropon'); },
         ondragleave: function(e){ if (!sec.contains(e.relatedTarget)) sec.classList.remove('dropon'); },
-        ondrop: function(e){ e.preventDefault(); sec.classList.remove('dropon'); var d = e.dataTransfer.getData('text/plain'), k = d.slice(5);
+        ondrop: function(e){ e.preventDefault(); sec.classList.remove('dropon'); document.body.classList.remove('homedrag');
+          var d = e.dataTransfer.getData('text/plain'), k = d.slice(5);
           if (d.slice(0, 5) === 'home:' && cat[k]) moveCat(k, cn); }} : null,
-        [h('h2', null, [h('span', {text: cn || 'Ohne Kategorie'}), h('span', {text: knapp + ' knapp'})]),
+        empty ? [h('h2', null, [h('span', {text: cn || 'Ohne Kategorie'}), h('span', {text: 'leer'})]), h('div', {class:'empty', text:'Hierher ziehen'})]
+        : [h('h2', null, [h('span', {text: cn || 'Ohne Kategorie'}), h('span', {text: knapp + ' knapp'})]),
         h('div', {class:'list'}, compact ? single.concat([].concat.apply([], blocks.map(function(p){ return p.keys.filter(fm); }))).sort(stRank).map(compactRow)
           : blocks.map(prodBlock).concat(single.map(function(k){ return homeRow(k, false); })))]);
       return {n: n, el: sec};
@@ -2140,7 +2150,7 @@
       e.preventDefault(); var t = nc.value.trim(); if (!t || catList(l).indexOf(t) >= 0) return;
       l.cats = (l.cats || []).concat([t]); push(l, {cats: l.cats}); changed('Kategorie „' + t + '“ angelegt');
     }}, [nc, h('button', {type:'submit', text:'Kategorie anlegen'})]);
-    if (!sections.some(Boolean)) sections = [h('p', {class:'hint', text:'Nichts passt zu diesem Filter.'})];
+    if (!sections.some(function(s){ return !s.classList.contains('emptycat'); })) sections = [h('p', {class:'hint', text:'Nichts passt zu diesem Filter.'})];
     function compactRow(k){
       var c = cat[k], n = homeCnt(c), z = homeSize(c), long = false, timer = null, stop = function(){ clearTimeout(timer); };
       var open = function(){ long = true; homeEdit = k; render(); };

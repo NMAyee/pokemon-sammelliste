@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 130;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 131;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -2006,22 +2006,24 @@
   // homeView[list id]: true = Zuhause, 'rec' = Rezepte; homeOn = any of the two (they hide the list, progress and receipts).
   var homeView = {}, recOpen = null, recEdit = null, recPor = {}, homeRen = null, homeEdit = null, homePr = null, cook = null;
   var homeDrop = null;   // {l, fn}: Zuhause article dropped on the "Einkaufsliste" tab (set by homeList)
-  var catPick = null;    // {l, keys}: articles the local guess did not know, shown to be sorted in by hand
+  var catPick = null;    // {l, keys}: the articles of one "einsortieren" run; unknown ones on top, the sorted ones below to check
   function catPickSheet(l){
-    var cat = l.catalog || {}, keys = catPick.keys.filter(function(k){ return cat[k] && !cat[k].cat; });
+    var cat = l.catalog || {}, all = catPick.keys.filter(function(k){ return cat[k]; }), cats = catList(l);
+    var open = all.filter(function(k){ return !cat[k].cat; }), done = all.filter(function(k){ return cat[k].cat; });
     var close = function(){ catPick = null; render(); };
-    if (!keys.length){ catPick = null; return null; }
+    if (!all.length){ catPick = null; return null; }
+    var rowOf = function(k){
+      return h('label', {class:'catpickrow'}, [h('span', {text: cat[k].n}), h('select', {class:'catsel', 'aria-label':'Kategorie von ' + cat[k].n, onchange: function(e){ setCat(l, k, e.target.value); }},
+        [h('option', {value:'', text:'Kategorie …'})].concat(cats.map(function(x){ return h('option', {value: x, text: x, selected: cat[k].cat === x}); })))]);
+    };
     return h('div', null, [h('div', {class:'backdrop', onclick: close}),
       h('div', {class:'addsheet', role:'dialog', 'aria-label':'Kategorien zuordnen'}, [h('div', {class:'add'}, [
-        h('div', {class:'sheethead'}, [h('h3', {text: keys.length + ' unbekannt'}), h('button', {type:'button', class:'ghost', text:'Fertig', onclick: close})]),
-        h('p', {class:'hint', text:'Kategorie selbst wählen – was offen bleibt, kann die KI einsortieren.'}),
-        h('div', {class:'catpick'}, keys.map(function(k){
-          return h('label', {class:'catpickrow'}, [h('span', {text: cat[k].n}), h('select', {class:'catsel', 'aria-label':'Kategorie von ' + cat[k].n, onchange: function(e){ if (e.target.value) setCat(l, k, e.target.value); }},
-            [h('option', {value:'', text:'Kategorie …'})].concat(catList(l).map(function(x){ return h('option', {value: x, text: x}); })))]);
-        })),
-        RECAPTCHA_KEY ? h('button', {type:'button', text:'Rest mit KI einsortieren (' + keys.length + ')', onclick: function(e){
+        h('div', {class:'sheethead'}, [h('h3', {text:'Einsortieren'}), h('button', {type:'button', class:'ghost', text:'Fertig', onclick: close})]),
+        h('div', {class:'catpick'}, (open.length ? [h('h4', {text: open.length + ' unbekannt'})].concat(open.map(rowOf)) : [])
+          .concat(done.length ? [h('h4', {text: done.length + ' einsortiert – bei Bedarf ändern'})].concat(done.map(rowOf)) : [])),
+        open.length && RECAPTCHA_KEY ? h('button', {type:'button', text:'Unbekannte mit KI einsortieren (' + open.length + ')', onclick: function(e){
           e.target.disabled = true; e.target.textContent = 'KI sortiert ein …';
-          autoCat(l, keys).then(function(n){ catPick = null; toast(n + ' von ' + keys.length + ' einsortiert'); render(); },
+          autoCat(l, open).then(function(n){ toast(n + ' von ' + open.length + ' einsortiert'); render(); },
             function(err){ toast('Nicht einsortiert (' + aiErr(err) + ')'); render(); });
         }}) : null])])]);
   }
@@ -2098,9 +2100,9 @@
     var order = [['out', 'Leer'], ['low', 'Wenig'], ['', 'Da']], none = keys.filter(function(k){ return !cat[k].cat; });
     // Local first (keywords, own assignments); the unknown rest opens a sheet: pick by hand, or hand it to the AI.
     var top = none.length ? [h('button', {type:'button', class:'ghost catai', text: none.length + ' ohne Kategorie – einsortieren', onclick: function(){
-      var rest = localCat(l, none), done = none.length - rest.length;
-      catPick = rest.length ? {l: l, keys: rest} : null;
-      changed(); if (done) toast(done + ' Artikel einsortiert');
+      var rest = localCat(l, none);
+      catPick = {l: l, keys: none};
+      changed(); toast((none.length - rest.length) + ' von ' + none.length + ' ohne KI einsortiert');
     }})] : [];
     var prods = products(l), prodNames = Object.keys(prods).map(function(x){ return prods[x].n; });
     var allPr = keys.map(function(k){ return (cat[k].pr || '').trim(); }).filter(function(x, i, a){ return x && a.map(function(y){ return y.toLowerCase(); }).indexOf(x.toLowerCase()) === i; }).sort(function(a, b){ return a.localeCompare(b, 'de'); });

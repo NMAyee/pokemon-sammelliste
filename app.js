@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 140;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 141;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -3601,22 +3601,34 @@
     }}, [inp, h('datalist', {id:'quick-names'}, Object.keys(cat).map(function(k){ return h('option', {value: cat[k].n}); })),
       h('button', {type:'submit', text:'Hinzufügen'})]);
   }
+  // Lists on the left, with "Bearbeiten" (the header's button is hidden then); folds to a narrow strip (per device).
   function listNav(l){
-    return h('nav', {class:'lside', 'aria-label':'Listen'}, [h('h3', {text:'Listen'})].concat(data.lists.filter(function(x){ return !x.archived; }).map(function(x){
+    var folded = lsGet(KEY + ':navc') === '1', fold = function(){ lsSet(KEY + ':navc', folded ? '0' : '1'); render(); };
+    var edit = mode ? h('button', {type:'button', class:'editbtn on', 'aria-pressed':'true', title:'Fertig', text: folded ? '✓' : '✓ Fertig', onclick: function(){ setMode(''); }})
+      : h('button', {type:'button', class:'editbtn', 'aria-pressed':'false', title:'Bearbeiten', text: folded ? '✎' : 'Bearbeiten', onclick: function(){ setMode('items'); }});
+    if (folded) return h('nav', {class:'lside folded', 'aria-label':'Listen'}, [
+      h('button', {type:'button', class:'navfold', title:'Listen zeigen', 'aria-label':'Listen zeigen', text:'»', onclick: fold}), edit]);
+    return h('nav', {class:'lside', 'aria-label':'Listen'}, [h('div', {class:'navhead'}, [h('h3', {text:'Listen'}),
+      h('button', {type:'button', class:'navfold', title:'Einklappen', 'aria-label':'Listen einklappen', text:'«', onclick: fold})]), edit]
+      .concat(data.lists.filter(function(x){ return !x.archived; }).map(function(x){
       return h('button', {type:'button', class:'lrow', 'aria-current': String(x === l), onclick: function(){ data.current = x.id; openId = null; confirmKey = null; sel = {}; changed(); }},
         [h('b', null, [h('i', {class:'ldot', style:'background:' + (ACCENTS[effLook(x).accent || ''] || ACCENTS[''])[1]}), document.createTextNode(x.t)]),
          h('span', {text: doneOf(x) + '/' + x.items.length})]);
     }), [h('button', {type:'button', class:'ghost', text:'+ Neue Liste · Archiv', onclick: function(){ showLists = true; render(); }})]));
   }
-  // Moves the rendered page into three columns; only flow content is there yet (sheets come later in render).
+  // Wide page: lists | (header across the whole width, below it the content and the cards on the right).
+  // The header never shares its width with the cards, so its buttons stay put when the cards come and go.
+  // Only flow content is in root yet (sheets come later in render).
   function wideLayout(l, root){
     root.classList.toggle('wide3', WIDE.matches);
     if (!WIDE.matches) return;
-    var main = h('div', {class:'wmain'}), side = h('aside', {class:'wside', 'aria-label':'Übersicht'});
-    [].slice.call(root.childNodes).forEach(function(c){ (c.classList && c.classList.contains('costs') ? side : main).appendChild(c); });
-    [].forEach.call(main.querySelectorAll('.groups > .often, .groups > .latersec'), function(c){ side.appendChild(c); });
+    var main = h('div', {class:'wmain'}), head = h('div', {class:'whead'}), body = h('div', {class:'wbody'}), cont = h('div', {class:'wcont'}), side = h('aside', {class:'wside', 'aria-label':'Übersicht'});
+    var isHead = function(c){ return c.classList && ['top', 'duebanner', 'actbanner', 'backdrop', 'drop'].some(function(x){ return c.classList.contains(x); }); };
+    [].slice.call(root.childNodes).forEach(function(c){ (isHead(c) ? head : c.classList && c.classList.contains('costs') ? side : cont).appendChild(c); });
+    [].forEach.call(cont.querySelectorAll('.groups > .often, .groups > .latersec'), function(c){ side.appendChild(c); });
+    body.appendChild(cont); if (side.children.length) body.appendChild(side);
+    main.appendChild(head); main.appendChild(body);
     root.appendChild(listNav(l)); root.appendChild(main);
-    if (side.children.length) root.appendChild(side);
   }
   // Drag with the mouse: an entry (grip ⠿) onto another group or before another entry; a group by its title.
   function groupDrop(l, g){

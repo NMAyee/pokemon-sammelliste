@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 126;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 127;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -3386,7 +3386,10 @@
     var bgr = kind(l).shop ? h('div', {class:'slater', 'aria-hidden':'true'}, [h('span', {text: i.later ? 'Jetzt kaufen' : 'Später'})]) : null;
     var wrap = h('div', {class:'swipe', 'data-id': i.id}, [bg, bgr, el]);
     var set = function(v){ el.style.transform = v ? 'translateX(' + v + 'px)' : ''; };
+    var ptype = '';
     el.addEventListener('pointerdown', function(e){
+      ptype = e.pointerType;
+      if (ptype === 'mouse' && e.button !== 0) return;   // right click: see contextmenu
       x0 = e.clientX; y0 = e.clientY; dx = 0; drag = false; moved = false; eat = false; armed = false; w = el.offsetWidth || 300;
       clearTimeout(timer);
       timer = setTimeout(function(){ if (!moved){ armed = true; eat = true; el.classList.add('held'); try { navigator.vibrate && navigator.vibrate(15); } catch(err){} } }, 500);
@@ -3458,7 +3461,12 @@
     };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
-    el.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+    // Right click opens the edit sheet at once (on touch the long press above does it).
+    el.addEventListener('contextmenu', function(e){
+      e.preventDefault();
+      if (ptype !== 'mouse') return;
+      clearTimeout(timer); armed = false; el.classList.remove('held'); editId = i.id; status = ''; render();
+    });
     el.addEventListener('click', function(e){
       if (eat){ eat = false; e.preventDefault(); if (armed) openEdit(); }
     });

@@ -44,7 +44,9 @@
   - [x] am Handy testen
 - [x] Foto pro Artikel in Zuhause, auch kompakt und im Wochenplan (v150)
   - [x] am Handy testen
-- [ ] „Was kann ich kochen?“: Rezepte nach Vorrat sortiert („fehlt nur: …“), optional KI-Vorschläge aus dem Vorrat
+- [x] „Was kann ich kochen?“: Rezepte nach Vorrat sortiert („fehlt nur: …“) (v152)
+  - [ ] am Handy testen
+- [ ] Optional: KI-Vorschläge aus dem Vorrat (Rezeptideen ohne gespeichertes Rezept)
 - [ ] Reihenfolge im Laden: Kategorien pro Geschäft in Gang-Reihenfolge sortieren
 - [ ] Push-Nachrichten über Cloud Function (andere Person fügt hinzu, „Ich bin im Geschäft“) – braucht Firebase CLI + Deploy
 - [ ] KI-Scans auf dem Server (Cloud Function), laufen auch bei geschlossener App weiter – braucht Firebase CLI + Deploy

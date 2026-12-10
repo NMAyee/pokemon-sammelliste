@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 151;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 152;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1724,15 +1724,34 @@
       });
     }).catch(function(err){ status = 'Foto nicht gespeichert (' + aiErr(err) + ').'; render(); });
   }
+  // What is missing for a recipe at its own portions: miss = at home empty or not enough, free = not tracked in Zuhause (salt, water).
+  function recNeed(l, rc){
+    var miss = [], free = 0;
+    rc.items.forEach(function(x){ var hi = homeInfo(l, x.n, x); if (!hi) free++; else if (!hi.have || hi.enough === false) miss.push(x.n); });
+    return {miss: miss, free: free};
+  }
   // Tab "Rezepte": tiles with the first photo; a tap opens the recipe (photos for the preparation, ingredients with stock).
+  // "Was kann ich kochen?" (per phone): tiles sorted by what is missing, plus the Fertiggerichte at home.
   function recipeView(l){
     var rs = l.recipes || {}, ids = Object.keys(rs).sort(function(a, b){ return rs[a].t.localeCompare(rs[b].t, 'de'); });
+    var can = lsGet(KEY + ':reccan') === '1', need = {}, cat = l.catalog || {};
+    if (can){
+      ids.forEach(function(id){ need[id] = recNeed(l, rs[id]); });
+      ids.sort(function(a, b){ return need[a].miss.length - need[b].miss.length || need[a].free - need[b].free || rs[a].t.localeCompare(rs[b].t, 'de'); });
+    }
+    var meals = can ? Object.keys(cat).filter(function(k){ return cat[k].meal && knownHome(cat[k]); }).map(function(k){ return cat[k].n; }).sort(function(a, b){ return a.localeCompare(b, 'de'); }) : [];
+    var chips = h('div', {class:'chips', role:'group', 'aria-label':'Ansicht'}, [['0', 'Alle A–Z'], ['1', 'Was kann ich kochen?']].map(function(o){
+      return h('button', {class:'chip', type:'button', 'aria-pressed': String((can ? '1' : '0') === o[0]), text: o[1], onclick: function(){ lsSet(KEY + ':reccan', o[0]); render(); }});
+    }));
     return [h('button', {type:'button', class:'ghost catai', text:'+ Rezept', onclick: function(){ recEdit = {t: '', por: 2, items: [{n: '', m: null, u: '', q: 1}]}; render(); }}),
+      ids.length ? chips : null,
+      meals.length ? h('p', {class:'hint', text:'Fertiggerichte zuhause: ' + meals.join(', ')}) : null,
       ids.length ? h('div', {class:'rectiles'}, ids.map(function(id){
-        var rc = rs[id], ph = (rc.ph || [])[0];
-        return h('button', {type:'button', class:'rectile', onclick: function(){ recOpen = id; render(); }}, [
+        var rc = rs[id], ph = (rc.ph || [])[0], nd = need[id];
+        var info = !nd ? rc.items.length + ' Zutaten' : !nd.miss.length ? 'alles da' : nd.miss.length <= 3 ? 'fehlt nur: ' + nd.miss.join(', ') : 'fehlen ' + nd.miss.length + ' von ' + rc.items.length;
+        return h('button', {type:'button', class:'rectile' + (nd && !nd.miss.length ? ' cando' : ''), onclick: function(){ recOpen = id; render(); }}, [
           ph ? recImg(ph) : h('span', {class:'recph', 'aria-hidden':'true', text: rc.t.charAt(0).toUpperCase()}),
-          h('b', {text: rc.t}), h('small', {text: rc.items.length + ' Zutaten'})]);
+          h('b', {text: rc.t}), h('small', {class: nd && nd.miss.length ? 'recmiss' : nd ? 'recok' : null, text: info})]);
       })) : h('p', {class:'hint', text:'Noch keine Rezepte. Lege eines an oder scanne ein Rezept über „Rezept / Liste (KI)“ und speichere es.'})];
   }
   // Tab "Wochenplan": l.plan.d<yyyymmdd> = [{r: recipe id, por} or {a: catalog key, por = pieces}], shared with the list; one shopping list for the shown week.

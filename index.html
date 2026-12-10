@@ -470,6 +470,8 @@ form.add .qchip.sel{border-color:var(--ok);background:var(--ok-soft);color:var(-
 .planrow .catsel{flex:1}
 .planrow .stepper .hlab{margin:0 2px;min-width:30px;text-align:center}
 section.today h2{color:var(--accent)}
+.planimg{flex:none;width:56px;padding:0;border:0;background:none;cursor:pointer}
+.planimg .recimg{display:block;border-radius:6px}
 /* wide screens: the week as a calendar, one column per day; rows stack name over portions */
 @media (min-width:1100px){
   .groups.weekgrid{grid-template-columns:repeat(7,minmax(0,1fr));gap:0 8px;align-items:stretch}
@@ -479,6 +481,7 @@ section.today h2{color:var(--accent)}
   .weekgrid section.today .list{border:2px solid var(--accent)}
   .weekgrid .planrow{flex-wrap:wrap;padding:6px 8px}
   .weekgrid .planrow .rcbtn{flex:1 1 100%;font-size:14px;padding:2px 0}
+  .weekgrid .planimg{flex:1 1 100%;width:100%}
   .weekgrid .planrow .stepper{flex:1}
   .weekgrid .planrow .catsel{width:100%}
 }

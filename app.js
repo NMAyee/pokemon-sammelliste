@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 146;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 147;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1783,7 +1783,9 @@
       return h('section', {class: k === today ? 'today' : null}, [h('h2', null, [h('span', {text: d.toLocaleDateString('de-AT', {weekday:'long'})}), h('span', {text: fmt(d)})]),
         h('div', {class:'list'}, arr.map(function(e, ix){
           var rc = rs[e.r], setPor = function(v){ arr[ix] = {r: e.r, por: Math.max(1, Math.min(99, v))}; setPlan(l, k, arr); };
-          return h('div', {class:'planrow'}, [rc ? h('button', {type:'button', class:'rcbtn', text: rc.t, onclick: function(){ recOpen = e.r; recPor[e.r] = {por0: rc.por || 2, por: e.por || rc.por || 2}; render(); }})
+          var show = function(){ recOpen = e.r; recPor[e.r] = {por0: rc.por || 2, por: e.por || rc.por || 2}; render(); }, ph = rc && (rc.ph || [])[0];
+          return h('div', {class:'planrow'}, [ph ? h('button', {type:'button', class:'planimg', 'aria-label': rc.t + ' öffnen', onclick: show}, [recImg(ph)]) : null,
+            rc ? h('button', {type:'button', class:'rcbtn', text: rc.t, onclick: show})
               : h('span', {class:'rcbtn hint', text:'Rezept gelöscht'}),
             h('div', {class:'stepper'}, [h('button', {type:'button', text:'−', 'aria-label':'weniger Portionen', onclick: function(){ setPor((e.por || 2) - 1); }}),
               h('span', {class:'hlab', text: (e.por || 2) + ' P.'}),

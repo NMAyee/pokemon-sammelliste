@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 145;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 146;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1794,7 +1794,7 @@
     return [nav, n ? h('button', {type:'button', class:'catai', text:'Einkaufsliste für die Woche', onclick: function(){
         aiAdd = {title: 'Wochenplan KW ' + kw(days[0]), own: false, week: true, items: withHome(l, weekItems(l, days), true)}; render();
       }}) : h('p', {class:'hint', text:'Wähle pro Tag ein Rezept; danach machst du hier eine Einkaufsliste für die ganze Woche.'}),
-      h('div', {class:'groups'}, secs)];
+      h('div', {class:'groups weekgrid'}, secs)];
   }
   function recImg(a){
     var img = h('img', {alt:'', 'data-ph': a.id, class:'recimg'});

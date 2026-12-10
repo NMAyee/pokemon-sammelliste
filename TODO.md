@@ -4,7 +4,7 @@
 - [x] PC/Tablet-Paket testen (v140): Eingabefeld, Knöpfe beim Überfahren, Ziehen, Mehrfachauswahl, Seitenleisten, Kachel-Leiste
 - [x] Zuhause: nach links wischen = Leeren mit Rückgängig, Chip „Wischen nach links“ (v142) – am Handy testen
 - [x] Zuhause: Reihenfolge bleibt beim Ändern stehen, „↻ Neu sortieren“ (v143) – am Handy testen
-- [ ] 2–3 Spalten am PC/Tablet testen: Abhaken, Wischen, Sortieren, Bearbeiten-Modus (v116)
+- [x] 2–3 Spalten am PC/Tablet testen: Abhaken, Wischen, Sortieren, Bearbeiten-Modus (v116)
 
 ## Ohne KI (2026-12-09)
 - [x] Kategorien per Stichwort + eigene Zuordnungen (v128)

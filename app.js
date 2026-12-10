@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 161;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 162;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -895,6 +895,19 @@
       status = e && (e.code === 'permission-denied' || e.code === 'not-found') ? 'Code unbekannt oder abgelaufen' : 'Code nicht geprüft – bist du online?';
       render();
     });
+  }
+  // Link to the app itself (the installed app has no address bar): QR code to scan + the phone's share menu.
+  var appQr = null;
+  function appShareBox(){
+    var url = location.origin + location.pathname, qr = h('div', {class:'qr', 'aria-label':'QR-Code zur App'});
+    if (appQr) qr.innerHTML = appQr;
+    else loadQr().then(function(make){ var q = make(0, 'M'); q.addData(url); q.make(); appQr = q.createSvgTag({cellSize: 4, margin: 2, scalable: true}); render(); }, function(){});
+    return h('div', {class:'invite'}, [qr, h('small', {class:'hint', text: url}),
+      h('p', {class:'hint', text:'Mit der Handykamera scannen oder den Link schicken, dann in Chrome „App installieren“.'}),
+      h('button', {type:'button', class:'ghost', text:'Link teilen', onclick: function(){
+        if (navigator.share) navigator.share({title: 'Nika-Liste', text: 'Die Nika-Liste – in Chrome öffnen und „App installieren“:', url: url}).catch(function(){});
+        else if (navigator.clipboard) navigator.clipboard.writeText(url).then(function(){ toast('Link kopiert'); });
+      }})]);
   }
   function inviteView(id){
     if (!invite || invite.id !== id) return null;
@@ -3538,6 +3551,7 @@
   function accountSettings(){
     return h('div', {class:'add'}, [
       h('h3', {text:'Konto'}), accountBox(),
+      h('h3', {text:'App weitergeben'}), appShareBox(),
       h('h3', {text:'Dein Name'}),
       h('p', {class:'hint', text:'So sehen dich die anderen in geteilten Listen. Gilt für alle deine Listen.'}),
       h('input', {id:'nick', 'aria-label':'Dein Name', placeholder:'z. B. Nika', value: data.nick || '', maxlength:'30', onchange: function(e){

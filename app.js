@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 149;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 150;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -818,6 +818,7 @@
       l.groups.forEach(function(g){ (g.att || []).forEach(function(a){ if (a.kind === 'file' && !a.n) files.push(a); }); });
       l.items.forEach(function(i){ if (i.ph && !i.ph.n) files.push(i.ph); });
       Object.keys(l.recipes || {}).forEach(function(id){ (l.recipes[id].ph || []).forEach(function(a){ if (!a.n) files.push(a); }); });
+      Object.keys(l.catalog || {}).forEach(function(k){ var a = l.catalog[k].ph; if (a && !a.n) files.push(a); });
       return Promise.all(files.map(function(a){ return uploadFile(a).catch(function(){}); }));
     }).then(function(){
       var sid = randomId(24), items = {};
@@ -1788,8 +1789,8 @@
       return h('section', {class: k === today ? 'today' : null}, [h('h2', null, [h('span', {text: d.toLocaleDateString('de-AT', {weekday:'long'})}), h('span', {text: fmt(d)})]),
         h('div', {class:'list'}, arr.map(function(e, ix){
           var ac = e.a && cat[e.a], rc = !e.a && rs[e.r], setPor = function(v){ var x = Object.assign({}, e); x.por = Math.max(1, Math.min(99, v)); arr[ix] = x; setPlan(l, k, arr); };
-          var show = function(){ recOpen = e.r; recPor[e.r] = {por0: rc.por || 2, por: e.por || rc.por || 2}; render(); }, ph = rc && (rc.ph || [])[0];
-          return h('div', {class:'planrow'}, [ph ? h('button', {type:'button', class:'planimg', 'aria-label': rc.t + ' öffnen', onclick: show}, [recImg(ph)]) : null,
+          var show = function(){ recOpen = e.r; recPor[e.r] = {por0: rc.por || 2, por: e.por || rc.por || 2}; render(); }, ph = rc ? (rc.ph || [])[0] : ac && ac.ph;
+          return h('div', {class:'planrow'}, [ph ? rc ? h('button', {type:'button', class:'planimg', 'aria-label': rc.t + ' öffnen', onclick: show}, [recImg(ph)]) : h('span', {class:'planimg'}, [recImg(ph)]) : null,
             rc ? h('button', {type:'button', class:'rcbtn', text: rc.t, onclick: show}) : ac ? h('span', {class:'rcbtn', text: ac.n})
               : h('span', {class:'rcbtn hint', text: e.a ? 'Artikel gelöscht' : 'Rezept gelöscht'}),
             h('div', {class:'stepper'}, [h('button', {type:'button', text:'−', 'aria-label':'weniger Portionen', onclick: function(){ setPor((e.por || 2) - 1); }}),
@@ -2526,7 +2527,11 @@
             onblur: function(e){ renameHome(l, k, e.target.value); }})
           : h('div', drag(k, {class:'name'}), [document.createTextNode(c.n + ' '), h('button', {type:'button', class:'renbtn', 'aria-label': c.n + ' umbenennen', text:'✎', onclick: function(){ homeRen = k; render(); var f = $('home-ren'); if (f){ f.focus(); f.select(); } }})]),
           confirmBtn('home:' + k, '×', 'Entfernen?', 'attdel', function(){
-            delete l.catalog[k]; var p = {}; p['catalog.' + k] = DEL; push(l, p); changed('„' + c.n + '“ entfernt'); })]),
+            if (c.ph) dropFile(c.ph); delete l.catalog[k]; var p = {}; p['catalog.' + k] = DEL; push(l, p); changed('„' + c.n + '“ entfernt'); })]),
+        h('div', {class:'hrow hphoto'}, [c.ph ? thumb(c.ph) : null,
+          h('label', {class:'filepick small', for:'cph-' + k, text: c.ph ? 'Foto ändern' : '+ Foto'}),
+          h('input', {type:'file', id:'cph-' + k, class:'visually-hidden', accept:'image/*', onchange: function(e){ catPhoto(l, k, e.target.files && e.target.files[0]); }}),
+          c.ph ? confirmBtn('cph:' + k, '×', 'Weg?', 'attdel', function(){ dropFile(c.ph); setHome(l, k, {ph: null}); }) : null]),
         h('div', {class:'note'}, [cs, pin, on ? h('span', {class:'onlist', text:'auf der Liste'})
           : h('button', {type:'button', class:'tolist', text:'+ auf die Liste', onclick: function(){ takeOver(l, c); }})]),
         h('div', {class:'hrow'}, [h('div', {class:'stepper'}, [h('button', {type:'button', text:'−', 'aria-label':'weniger', onclick: function(){ step(-1); }}), amt,
@@ -2555,7 +2560,7 @@
         onclick: function(){ if (long){ long = false; return; } },
         oncontextmenu: function(ev){ ev.preventDefault(); stop(); if (!long) open(); },
         onpointerdown: function(){ long = false; stop(); timer = setTimeout(open, 550); }, onpointerup: stop, onpointerleave: stop, onpointercancel: stop}),
-        [h('i', {class:'hdot', 'aria-hidden':'true'}), h('span', {class:'hn', text: c.n}), h('span', {class:'ha', text: amt})]), inProd,
+        [c.ph ? h('span', {class:'hpic', 'aria-hidden':'true'}, [recImg(c.ph)]) : h('i', {class:'hdot', 'aria-hidden':'true'}), h('span', {class:'hn', text: c.n}), h('span', {class:'ha', text: amt})]), inProd,
         function(dir){ if (dir === 'l' && sw === 'out') empty([k], c.n); else toList(k, false, dir === 'l'); }, stop,
         sw === 'out' ? {r: c.pr ? 'Produkt auf die Liste' : 'Auf die Einkaufsliste', l: 'Leeren'} : c.pr ? {r: 'Produkt auf die Liste', l: 'Genau diese Sorte'} : null);
     }
@@ -3651,7 +3656,7 @@
               save('p', c.p === null ? 'Preis von „' + c.n + '“ entfernt' : 'Preis von „' + c.n + '“ gespeichert');
             }}),
           confirmBtn('cat:' + k, '×', 'Vergessen?', 'attdel', function(){
-            delete l.catalog[k]; var p = {}; p['catalog.' + k] = DEL; push(l, p); changed('„' + c.n + '“ vergessen');
+            if (c.ph) dropFile(c.ph); delete l.catalog[k]; var p = {}; p['catalog.' + k] = DEL; push(l, p); changed('„' + c.n + '“ vergessen');
           })])]);
       }))]));
     return h('div', {class:'rememberbox'}, box);
@@ -4068,6 +4073,19 @@
       return idbPut(a.id, blob).then(function(){ return l.shared ? uploadFile(a) : null; }).then(function(){
         if (i.ph) dropFile(i.ph);
         i.ph = a; pushItem(l, i); changed('Foto gespeichert');
+      });
+    }).catch(function(err){ status = 'Foto nicht gespeichert (' + aiErr(err) + ').'; render(); });
+  }
+  // Photo per remembered article (catalog.<key>.ph), stored like an entry photo; shown in Zuhause and the Wochenplan.
+  function catPhoto(l, k, f){
+    var c = (l.catalog || {})[k]; if (!f || !c) return;
+    status = 'Foto wird gespeichert …'; render();
+    prepare(f).then(function(blob){
+      if (blob.size > MAX_FILE) throw {code: 'größer als 5 MB'};
+      var a = {id: randomId(24), kind: 'file', name: 'Foto ' + c.n, type: blob.type || 'image/jpeg', size: blob.size};
+      return idbPut(a.id, blob).then(function(){ return l.shared ? uploadFile(a) : null; }).then(function(){
+        if (c.ph) dropFile(c.ph);
+        setHome(l, k, {ph: a}); toast('Foto gespeichert');
       });
     }).catch(function(err){ status = 'Foto nicht gespeichert (' + aiErr(err) + ').'; render(); });
   }

@@ -42,6 +42,8 @@
   - [x] am Handy testen
 - [x] Wochenplan: Artikel ohne Rezept planen, Häkchen „Fertiggericht“ in Zuhause (v148/v149)
   - [x] am Handy testen
+- [x] Foto pro Artikel in Zuhause, auch kompakt und im Wochenplan (v150)
+  - [ ] am Handy testen
 - [ ] „Was kann ich kochen?“: Rezepte nach Vorrat sortiert („fehlt nur: …“), optional KI-Vorschläge aus dem Vorrat
 - [ ] Reihenfolge im Laden: Kategorien pro Geschäft in Gang-Reihenfolge sortieren
 - [ ] Push-Nachrichten über Cloud Function (andere Person fügt hinzu, „Ich bin im Geschäft“) – braucht Firebase CLI + Deploy

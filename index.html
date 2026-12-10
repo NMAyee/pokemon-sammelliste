@@ -472,6 +472,9 @@ form.add .qchip.sel{border-color:var(--ok);background:var(--ok-soft);color:var(-
 section.today h2{color:var(--accent)}
 .planimg{flex:none;width:56px;padding:0;border:0;background:none;cursor:pointer}
 .planimg .recimg{display:block;border-radius:6px}
+.hpic{flex:none;width:30px;height:30px;border-radius:6px;overflow:hidden}
+.hpic .recimg{width:100%;height:100%;aspect-ratio:auto;border-radius:0;display:block}
+.hrow.hphoto{justify-content:flex-start;gap:8px}
 /* wide screens: the week as a calendar, one column per day; rows stack name over portions */
 @media (min-width:1100px){
   .groups.weekgrid{grid-template-columns:repeat(7,minmax(0,1fr));gap:0 8px;align-items:stretch}

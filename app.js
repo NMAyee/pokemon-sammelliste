@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 154;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 155;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -603,7 +603,7 @@
   }
   // Back button closes the topmost open layer instead of leaving the app: one guard history entry while any layer is open.
   var guard = false, dropGuard = false;
-  function layered(){ return !!(viewer || varPick || scanner || aiAdd || recEdit || recOpen || homeEdit || cook || picker || editId || billEdit || billing || adding !== null || attFor !== null || openId || linkFor || showLists || mode); }
+  function layered(){ return !!(viewer || varPick || scanner || aiAdd || recEdit || recOpen || homeEdit || cook || aisleEdit || picker || editId || billEdit || billing || adding !== null || attFor !== null || openId || linkFor || showLists || mode); }
   function guardHistory(){
     var on = layered();
     try {
@@ -618,6 +618,7 @@
     else if (aiAdd){ aiAdd = null; aiText = ''; }
     else if (recEdit) recEdit = null;
     else if (cook) cook = null;
+    else if (aisleEdit) aisleEdit = null;
     else if (homeEdit) homeEdit = null;
     else if (recOpen) recOpen = null;
     else if (detail) detail = null;
@@ -1797,6 +1798,18 @@
       h('button', {type:'button', class:'ghost', 'aria-label':'Nächste Woche', text:'›', onclick: function(){ planWeek++; render(); }})]);
     if (!ids.length && !meals.length) return [nav, h('p', {class:'hint', text:'Noch keine Rezepte. Lege im Reiter „Rezepte“ welche an oder setze in „Zuhause“ bei einem Artikel „Fertiggericht“, dann kannst du sie hier auf die Tage legen.'})];
     var n = 0;
+    // drag an entry to another place or day: key = day:index
+    var planMove = function(key, box, bef){
+      var sd = key.split(':')[0], plan = l.plan || {}, src = (plan[sd] || []).slice(), ent = src[+key.split(':')[1]];
+      if (!ent) return;
+      var bref = bef ? (plan[bef.split(':')[0]] || [])[+bef.split(':')[1]] : null;
+      src.splice(src.indexOf(ent), 1);
+      var dst = box === sd ? src : (plan[box] || []).slice();
+      dst.push(ent); moveBefore(dst, ent, bref);
+      var p = {};
+      (box === sd ? [[sd, src]] : [[sd, src], [box, dst]]).forEach(function(x){ if (x[1].length){ plan[x[0]] = x[1]; p['plan.' + x[0]] = x[1]; } else { delete plan[x[0]]; p['plan.' + x[0]] = DEL; } });
+      l.plan = plan; push(l, p); changed();
+    };
     var secs = days.map(function(d){
       var k = dayKey(d), arr = ((l.plan || {})[k] || []).slice();
       n += arr.length;
@@ -1807,10 +1820,10 @@
           ids.length ? h('optgroup', {label:'Rezepte'}, ids.map(function(id){ return h('option', {value: 'r:' + id, text: rs[id].t}); })) : null,
           meals.length ? h('optgroup', {label:'Fertiggerichte'}, meals.map(function(x){ return h('option', {value: 'a:' + x, text: cat[x].n}); })) : null]);
       return h('section', {class: k === today ? 'today' : null}, [h('h2', null, [h('span', {text: d.toLocaleDateString('de-AT', {weekday:'long'})}), h('span', {text: fmt(d)})]),
-        h('div', {class:'list'}, arr.map(function(e, ix){
+        h('div', {class:'list', 'data-sbox':'plan', 'data-box': k}, arr.map(function(e, ix){
           var ac = e.a && cat[e.a], rc = !e.a && rs[e.r], setPor = function(v){ var x = Object.assign({}, e); x.por = Math.max(1, Math.min(99, v)); arr[ix] = x; setPlan(l, k, arr); };
           var show = function(){ recOpen = e.r; recPor[e.r] = {por0: rc.por || 2, por: e.por || rc.por || 2}; render(); }, ph = rc ? (rc.ph || [])[0] : ac && ac.ph;
-          return h('div', {class:'planrow'}, [ph ? rc ? h('button', {type:'button', class:'planimg', 'aria-label': rc.t + ' öffnen', onclick: show}, [recImg(ph)]) : h('span', {class:'planimg'}, [recImg(ph)]) : null,
+          return h('div', {class:'planrow', 'data-sort':'plan', 'data-key': k + ':' + ix}, [sortGrip('plan', planMove), ph ? rc ? h('button', {type:'button', class:'planimg', 'aria-label': rc.t + ' öffnen', onclick: show}, [recImg(ph)]) : h('span', {class:'planimg'}, [recImg(ph)]) : null,
             rc ? h('button', {type:'button', class:'rcbtn', text: rc.t, onclick: show}) : ac ? h('span', {class:'rcbtn', text: ac.n})
               : h('span', {class:'rcbtn hint', text: e.a ? 'Artikel gelöscht' : 'Rezept gelöscht'}),
             h('div', {class:'stepper'}, [h('button', {type:'button', text:'−', 'aria-label':'weniger Portionen', onclick: function(){ setPor((e.por || 2) - 1); }}),
@@ -1926,9 +1939,9 @@
         nm,
         h('label', {class:'porbase', for:'rce-por'}, [document.createTextNode('Mengen gelten für '), h('input', {id:'rce-por', class:'hmin', type:'number', inputmode:'numeric', min:'1', step:'1', value: String(e.por || 2),
           oninput: function(ev){ e.por = Math.max(1, parseInt(ev.target.value, 10) || 1); }}), document.createTextNode(' Portionen')]),
-        h('div', {class:'brow bhead aibrow', 'aria-hidden':'true'}, [h('span', {text:'Zutat'}), h('span', {text:'Menge'}), h('span', {text:'Einheit'})]),
-        h('ul', {class:'blist'}, e.items.map(function(x, ix){
-          return h('li', null, [h('div', {class:'brow recrow'}, [
+        h('div', {class:'brow bhead recrow', 'aria-hidden':'true'}, [h('span'), h('span', {text:'Zutat'}), h('span', {text:'Menge'}), h('span', {text:'Einheit'})]),
+        h('ul', {class:'blist', 'data-sbox':'ing', 'data-box':'i'}, e.items.map(function(x, ix){
+          return h('li', {'data-sort':'ing', 'data-key': String(ix)}, [h('div', {class:'brow recrow'}, [sortGrip('ing', function(k, b, bef){ moveBefore(e.items, e.items[+k], bef != null ? e.items[+bef] : null); render(); }),
             h('input', {id:'rce-n-' + ix, placeholder:'Zutat', 'aria-label':'Zutat ' + (ix + 1), value: x.n, maxlength:'120', oninput: function(ev){ x.n = ev.target.value; }}),
             h('input', {id:'rce-m-' + ix, type:'number', inputmode:'decimal', min:'0', step:'any', placeholder:'–', 'aria-label':'Menge ' + (ix + 1), value: x.m > 0 ? String(x.m) : '',
               oninput: function(ev){ var v = parseFloat(ev.target.value); x.m = v > 0 ? v : null; }}),
@@ -2038,8 +2051,9 @@
       h('div', {class:'addsheet', role:'dialog', 'aria-label':'Reihenfolge im Laden'}, [h('div', {class:'add'}, [
         h('div', {class:'sheethead'}, [h('h3', {text:'Reihenfolge: ' + e.name}), h('button', {type:'button', class:'ghost', text:'Schließen', onclick: close})]),
         h('p', {class:'hint', text: e.key === 'all' ? 'So, wie du durch den Laden gehst. Gilt für alle Geschäfte ohne eigene Reihenfolge.' : 'So, wie du durch dieses Geschäft gehst. Ohne Einkaufsfilter gilt die allgemeine Reihenfolge.'}),
-        h('ul', {class:'blist aisles'}, e.order.map(function(c, ix){
-          return h('li', null, [h('div', {class:'aislerow'}, [h('span', {class:'aislen', text: (ix + 1) + '. ' + c}),
+        h('ul', {class:'blist aisles', 'data-sbox':'aisle', 'data-box':'a'}, e.order.map(function(c, ix){
+          return h('li', {'data-sort':'aisle', 'data-key': c}, [h('div', {class:'aislerow'}, [sortGrip('aisle', function(k, b, bef){ moveBefore(e.order, k, bef); render(); }),
+            h('span', {class:'aislen', text: (ix + 1) + '. ' + c}),
             h('button', {type:'button', class:'ghost', 'aria-label': c + ' nach oben', text:'↑', disabled: ix === 0, onclick: function(){ move(ix, -1); }}),
             h('button', {type:'button', class:'ghost', 'aria-label': c + ' nach unten', text:'↓', disabled: ix === e.order.length - 1, onclick: function(){ move(ix, 1); }})])]);
         })),
@@ -3097,7 +3111,7 @@
     // Groups sit in their own container: 2–3 columns on wide screens (CSS), one column on the phone.
     else if (mode !== 'list' && mode !== 'backup' && mode !== 'look' && mode !== 'konto'){
       if (!mode) root.appendChild(quickAdd(l));
-      var grid = root.appendChild(h('div', {class:'groups'})); l.groups.forEach(function(g){
+      var grid = root.appendChild(h('div', mode === 'groups' ? {class:'groups', 'data-sbox':'grp', 'data-box':'g'} : {class:'groups'})); l.groups.forEach(function(g){
       var all = items.filter(function(i){ return i.g === g.id; });
       var shown = all.filter(function(i){ return (f === 'all' || (f === 'wish' ? i.wish && !i.d : f === 'today' ? !i.d && !!i.due && i.due <= td : (f === 'done') === !!i.d)) && condMatch(l, i) && shopMatch(l, i); })
         .sort(function(a, b){ return (a.d ? 1 : 0) - (b.d ? 1 : 0) || (byCat ? catRank(l, a.n) - catRank(l, b.n) : 0) || (k.pri ? (a.pri || 9) - (b.pri || 9) : 0) || (k.due ? (a.due || '9') < (b.due || '9') ? -1 : (a.due || '9') > (b.due || '9') ? 1 : 0 : 0); });
@@ -3106,7 +3120,7 @@
       if (!shown.length) list.appendChild(h('div', {class:'empty', text: !all.length ? 'Noch keine Einträge.' :
         filter === 'done' ? 'Noch nichts erledigt.' : 'Alles erledigt.'}));
       var closed = !mode && !!collapsed[l.id + '/' + g.id];
-      grid.appendChild(h('section', mode ? null : groupDrop(l, g),
+      grid.appendChild(h('section', mode === 'groups' ? {'data-sort':'grp', 'data-key': g.id} : mode ? null : groupDrop(l, g),
         mode === 'groups' ? [groupHead(l, g, all.length), attEditor(l, g)]
         : mode === 'items' ? [plainTitle(g, all), list]
         : [groupTitle(l, g, all, closed), k.progress ? groupBar(all) : null, closed ? null : attRow(g), closed ? null : list]));
@@ -3282,7 +3296,9 @@
   }
 
   function groupHead(l, g, n){
-    return h('div', {class:'grouphead'}, [
+    var byId = function(id){ return l.groups.filter(function(x){ return x.id === id; })[0]; };
+    return h('div', {class:'grouphead'}, [sortGrip('grp', function(k, b, bef){
+        moveBefore(l.groups, byId(k), bef ? byId(bef) : null); push(l, {groups: groupsDoc(l)}); changed('Gruppe „' + byId(k).t + '“ verschoben'); }),
       h('input', {id:'g-' + g.id, 'aria-label':'Gruppenname', value: g.t, maxlength:'60', onchange: function(e){
         var t = e.target.value.trim(); if (t){ g.t = t; push(l, {groups: groupsDoc(l)}); changed(); } }}),
       confirmBtn('g:' + g.id, '×', n ? 'Mit ' + n + ' Einträgen löschen?' : 'Löschen?', 'del', function(){
@@ -3308,17 +3324,21 @@
     return nl;
   }
   function templateOf(l){ var c = copyList(l, l.t); return {t: l.t, k: l.k, remember: l.remember, look: c.look, groups: c.groups, items: c.items}; }
+  function listMove(k, b, bef){
+    var byId = function(id){ return data.lists.filter(function(x){ return x.id === id; })[0]; };
+    moveBefore(data.lists, byId(k), bef ? byId(bef) : null); changed();
+  }
   function listSheet(l){
     var name = h('input', {id:'new-list', placeholder:'Neue Liste, z. B. Switch-Spiele', 'aria-label':'Name der neuen Liste', maxlength:'60'});
     var nk = kindSelect('new-kind', newKind, function(e){ newKind = e.target.value; });
     var tp = (data.templates || []).length ? h('select', {id:'new-tpl', 'aria-label':'Vorlage', onchange: function(e){ newTpl = e.target.value; }},
       [h('option', {value:'', text:'Ohne Vorlage'})].concat(data.templates.map(function(t, ix){ return h('option', {value: String(ix), text:'Vorlage: ' + t.t, selected: newTpl === String(ix)}); }))) : null;
     var archived = data.lists.filter(function(x){ return x.archived; });
-    return h('div', {class:'sheet drop'}, data.lists.filter(function(x){ return !x.archived; }).map(function(x){
-      return h('button', {type:'button', class:'lrow', 'aria-current': String(x === l), onclick: function(){
+    return h('div', {class:'sheet drop'}, [h('div', {'data-sbox':'list', 'data-box':'l'}, data.lists.filter(function(x){ return !x.archived; }).map(function(x){
+      return h('div', {class:'lwrap', 'data-sort':'list', 'data-key': x.id}, [sortGrip('list', listMove), h('button', {type:'button', class:'lrow', 'aria-current': String(x === l), onclick: function(){
         data.current = x.id; showLists = false; openId = null; confirmKey = null; changed(); }},
-        [h('b', null, [h('i', {class:'ldot', style:'background:' + (ACCENTS[effLook(x).accent || ''] || ACCENTS[''])[1]}), document.createTextNode(x.t)]), h('span', {text: (x.k && x.k !== 'other' && KINDS[x.k] ? KINDS[x.k].t + ' · ' : '') + (x.shared ? 'geteilt · ' : '') + doneOf(x) + '/' + x.items.length})]);
-    }).concat([h('form', {onsubmit: function(e){
+        [h('b', null, [h('i', {class:'ldot', style:'background:' + (ACCENTS[effLook(x).accent || ''] || ACCENTS[''])[1]}), document.createTextNode(x.t)]), h('span', {text: (x.k && x.k !== 'other' && KINDS[x.k] ? KINDS[x.k].t + ' · ' : '') + (x.shared ? 'geteilt · ' : '') + doneOf(x) + '/' + x.items.length})])]);
+    }))].concat([h('form', {onsubmit: function(e){
       e.preventDefault();
       var t = name.value.trim(); if (!t) return;
       var tpl = newTpl !== '' && (data.templates || [])[+newTpl], nl = tpl ? copyList(tpl, t) : blankList(t);
@@ -3764,11 +3784,11 @@
       h('button', {type:'button', class:'navfold', title:'Listen zeigen', 'aria-label':'Listen zeigen', text:'»', onclick: fold}), edit]);
     return h('nav', {class:'lside', 'aria-label':'Listen'}, [h('div', {class:'navhead'}, [h('h3', {text:'Listen'}),
       h('button', {type:'button', class:'navfold', title:'Einklappen', 'aria-label':'Listen einklappen', text:'«', onclick: fold})]), edit]
-      .concat(data.lists.filter(function(x){ return !x.archived; }).map(function(x){
-      return h('button', {type:'button', class:'lrow', 'aria-current': String(x === l), onclick: function(){ data.current = x.id; openId = null; confirmKey = null; sel = {}; changed(); }},
+      .concat([h('div', {'data-sbox':'list', 'data-box':'l'}, data.lists.filter(function(x){ return !x.archived; }).map(function(x){
+      return h('div', {class:'lwrap', 'data-sort':'list', 'data-key': x.id}, [sortGrip('list', listMove), h('button', {type:'button', class:'lrow', 'aria-current': String(x === l), onclick: function(){ data.current = x.id; openId = null; confirmKey = null; sel = {}; changed(); }},
         [h('b', null, [h('i', {class:'ldot', style:'background:' + (ACCENTS[effLook(x).accent || ''] || ACCENTS[''])[1]}), document.createTextNode(x.t)]),
-         h('span', {text: doneOf(x) + '/' + x.items.length})]);
-    }), [h('button', {type:'button', class:'ghost', text:'+ Neue Liste · Archiv', onclick: function(){ showLists = true; render(); }})]));
+         h('span', {text: doneOf(x) + '/' + x.items.length})])]);
+    }))], [h('button', {type:'button', class:'ghost', text:'+ Neue Liste · Archiv', onclick: function(){ showLists = true; render(); }})]));
   }
   // Wide page: lists | (header across the whole width, below it the content and the cards on the right).
   // The header never shares its width with the cards, so its buttons stay put when the cards come and go.
@@ -3808,6 +3828,40 @@
         saveOrder(l, ids);
       }};
   }
+  // Sorting at the grip ⠿ with finger, pen or mouse: rows carry data-sort=<zone> + data-key, their box data-sbox=<zone> + data-box.
+  // drop(key, box, beforeKey): beforeKey null = at the end of that box.
+  function sortGrip(zone, drop){
+    return h('span', {class:'sgrip', title:'Ziehen zum Sortieren', 'aria-hidden':'true', text:'⠿', onpointerdown: function(e){
+      if (e.button > 0) return;
+      e.preventDefault(); e.stopPropagation();
+      var g = e.currentTarget, row = g.closest('[data-sort="' + zone + '"]'); if (!row) return;
+      try { g.setPointerCapture(e.pointerId); } catch(err){}
+      var y0 = e.clientY, sy0 = window.scrollY, mark = null, tgt = null;
+      row.classList.add('sorting');
+      var clear = function(){ if (mark) mark.classList.remove('sortbefore', 'sortafter', 'sortinto'); mark = null; };
+      var move = function(ev){
+        row.style.transform = 'translateY(' + (ev.clientY - y0 + window.scrollY - sy0) + 'px)';
+        row.style.visibility = 'hidden'; var el = document.elementFromPoint(ev.clientX, ev.clientY); row.style.visibility = '';
+        var r = el && el.closest('[data-sort="' + zone + '"]'), b = el && el.closest('[data-sbox="' + zone + '"]');
+        clear(); tgt = null;
+        if (r && r !== row){
+          var bx = r.closest('[data-sbox="' + zone + '"]'), bb = r.getBoundingClientRect(), after = ev.clientY > bb.top + bb.height / 2;
+          var rows = [].filter.call(bx.querySelectorAll('[data-sort="' + zone + '"]'), function(x){ return x !== row; }), nx = rows[rows.indexOf(r) + (after ? 1 : 0)];
+          mark = r; r.classList.add(after ? 'sortafter' : 'sortbefore'); tgt = {box: bx.dataset.box, before: nx ? nx.dataset.key : null};
+        } else if (b && !r){ mark = b; b.classList.add('sortinto'); tgt = {box: b.dataset.box, before: null}; }
+        // near the screen edge the page scrolls along
+        var vh = window.innerHeight; if (ev.clientY < 60 || ev.clientY > vh - 60) window.scrollBy(0, ev.clientY < 60 ? -12 : 12);
+      };
+      var end = function(ev){
+        g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', end); g.removeEventListener('pointercancel', end);
+        row.classList.remove('sorting'); row.style.transform = ''; clear();
+        if (ev.type === 'pointerup' && tgt && tgt.before !== row.dataset.key) drop(row.dataset.key, tgt.box, tgt.before);
+      };
+      g.addEventListener('pointermove', move); g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+    }});
+  }
+  // Moves x in arr in front of the element bef (or to the end); returns arr.
+  function moveBefore(arr, x, bef){ arr.splice(arr.indexOf(x), 1); var at = bef != null ? arr.indexOf(bef) : -1; if (at < 0) arr.push(x); else arr.splice(at, 0, x); return arr; }
   function dragStart(data){ return function(e){ e.stopPropagation(); e.dataTransfer.setData('text/plain', data); e.dataTransfer.effectAllowed = 'move'; }; }
   // Several entries at once: Ctrl/Cmd click toggles one, Shift click a range; a bar at the bottom acts on all.
   var sel = {}, selLast = null;

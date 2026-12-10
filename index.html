@@ -463,8 +463,12 @@ form.add .qchip.sel{border-color:var(--ok);background:var(--ok-soft);color:var(-
 .weeknav b{flex:1;text-align:center}
 .planrow{display:flex;gap:6px;align-items:center;padding:6px 10px;border-top:1px solid var(--line)}
 .planrow:first-child{border-top:0}
-.planrow .rcbtn{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}
+.planrow .rcbtn{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere;border:0;background:none;padding:6px 0;color:var(--ink);font:700 15px "Nunito Sans",system-ui,sans-serif;cursor:pointer}
+.planrow .attdel{font-size:18px;padding:0 4px}
+.planrow .catsel{padding:6px 8px;font-size:13px}
+.weeknav button{flex:none;min-width:36px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:800 14px "Nunito Sans",system-ui,sans-serif;cursor:pointer}
 .planrow .catsel{flex:1}
+.planrow .stepper .hlab{margin:0 2px;min-width:30px;text-align:center}
 section.today h2{color:var(--accent)}
 .bscan.home-ok{color:var(--warn)}
 .bscan.home-out{color:var(--muted)}

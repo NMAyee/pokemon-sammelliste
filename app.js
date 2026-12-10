@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 144;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 145;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1783,7 +1783,7 @@
       return h('section', {class: k === today ? 'today' : null}, [h('h2', null, [h('span', {text: d.toLocaleDateString('de-AT', {weekday:'long'})}), h('span', {text: fmt(d)})]),
         h('div', {class:'list'}, arr.map(function(e, ix){
           var rc = rs[e.r], setPor = function(v){ arr[ix] = {r: e.r, por: Math.max(1, Math.min(99, v))}; setPlan(l, k, arr); };
-          return h('div', {class:'planrow'}, [rc ? h('button', {type:'button', class:'ghost rcbtn', text: rc.t, onclick: function(){ recOpen = e.r; recPor[e.r] = {por0: rc.por || 2, por: e.por || rc.por || 2}; render(); }})
+          return h('div', {class:'planrow'}, [rc ? h('button', {type:'button', class:'rcbtn', text: rc.t, onclick: function(){ recOpen = e.r; recPor[e.r] = {por0: rc.por || 2, por: e.por || rc.por || 2}; render(); }})
               : h('span', {class:'rcbtn hint', text:'Rezept gelöscht'}),
             h('div', {class:'stepper'}, [h('button', {type:'button', text:'−', 'aria-label':'weniger Portionen', onclick: function(){ setPor((e.por || 2) - 1); }}),
               h('span', {class:'hlab', text: (e.por || 2) + ' P.'}),
@@ -1791,7 +1791,7 @@
             h('button', {type:'button', class:'attdel', 'aria-label':'Aus dem Plan nehmen', text:'×', onclick: function(){ arr.splice(ix, 1); setPlan(l, k, arr); }})]);
         }).concat([h('div', {class:'planrow'}, [add])]))]);
     });
-    return [nav, n ? h('button', {type:'button', text:'Einkaufsliste für die Woche', onclick: function(){
+    return [nav, n ? h('button', {type:'button', class:'catai', text:'Einkaufsliste für die Woche', onclick: function(){
         aiAdd = {title: 'Wochenplan KW ' + kw(days[0]), own: false, week: true, items: withHome(l, weekItems(l, days), true)}; render();
       }}) : h('p', {class:'hint', text:'Wähle pro Tag ein Rezept; danach machst du hier eine Einkaufsliste für die ganze Woche.'}),
       h('div', {class:'groups'}, secs)];

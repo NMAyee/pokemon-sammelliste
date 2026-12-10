@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 155;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 156;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -3836,12 +3836,14 @@
       e.preventDefault(); e.stopPropagation();
       var g = e.currentTarget, row = g.closest('[data-sort="' + zone + '"]'); if (!row) return;
       try { g.setPointerCapture(e.pointerId); } catch(err){}
-      var y0 = e.clientY, sy0 = window.scrollY, mark = null, tgt = null;
-      row.classList.add('sorting');
+      // a floating copy follows the pointer above everything (lists clip their rows); the row itself stays as a faded placeholder
+      var x0 = e.clientX, y0 = e.clientY, rc = row.getBoundingClientRect(), mark = null, tgt = null, ghost = row.cloneNode(true);
+      ghost.classList.add('sortghost'); ghost.style.left = rc.left + 'px'; ghost.style.top = rc.top + 'px'; ghost.style.width = rc.width + 'px';
+      document.body.appendChild(ghost); row.classList.add('sortsrc');
       var clear = function(){ if (mark) mark.classList.remove('sortbefore', 'sortafter', 'sortinto'); mark = null; };
       var move = function(ev){
-        row.style.transform = 'translateY(' + (ev.clientY - y0 + window.scrollY - sy0) + 'px)';
-        row.style.visibility = 'hidden'; var el = document.elementFromPoint(ev.clientX, ev.clientY); row.style.visibility = '';
+        ghost.style.transform = 'translate(' + (ev.clientX - x0) + 'px,' + (ev.clientY - y0) + 'px)';
+        var el = document.elementFromPoint(ev.clientX, ev.clientY);
         var r = el && el.closest('[data-sort="' + zone + '"]'), b = el && el.closest('[data-sbox="' + zone + '"]');
         clear(); tgt = null;
         if (r && r !== row){
@@ -3854,7 +3856,7 @@
       };
       var end = function(ev){
         g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', end); g.removeEventListener('pointercancel', end);
-        row.classList.remove('sorting'); row.style.transform = ''; clear();
+        ghost.remove(); row.classList.remove('sortsrc'); clear();
         if (ev.type === 'pointerup' && tgt && tgt.before !== row.dataset.key) drop(row.dataset.key, tgt.box, tgt.before);
       };
       g.addEventListener('pointermove', move); g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);

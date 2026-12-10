@@ -455,7 +455,8 @@ form.add .qchip.sel{border-color:var(--ok);background:var(--ok-soft);color:var(-
 .blist li{display:grid;gap:6px;padding:8px 10px;border-radius:10px;background:var(--surface);border:1px solid var(--line)}
 .aisles li{padding:6px 10px}
 .sgrip{flex:none;touch-action:none;cursor:grab;padding:4px 6px;color:var(--muted);font-size:16px;line-height:1;-webkit-user-select:none;user-select:none}
-.sorting{position:relative;z-index:6;opacity:.92;box-shadow:0 8px 22px rgba(0,0,0,.25);border-radius:10px;background:var(--surface)}
+.sortghost{position:fixed;z-index:60;margin:0;pointer-events:none;opacity:.95;box-shadow:0 10px 26px rgba(0,0,0,.3);border-radius:10px;background:var(--surface);list-style:none;box-sizing:border-box}
+.sortsrc{opacity:.35}
 .sortbefore{box-shadow:inset 0 3px 0 var(--accent)}
 .sortafter{box-shadow:inset 0 -3px 0 var(--accent)}
 .sortinto{outline:2px dashed var(--accent);outline-offset:2px}

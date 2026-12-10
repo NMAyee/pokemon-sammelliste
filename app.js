@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 152;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 153;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1740,12 +1740,12 @@
       ids.sort(function(a, b){ return need[a].miss.length - need[b].miss.length || need[a].free - need[b].free || rs[a].t.localeCompare(rs[b].t, 'de'); });
     }
     var meals = can ? Object.keys(cat).filter(function(k){ return cat[k].meal && knownHome(cat[k]); }).map(function(k){ return cat[k].n; }).sort(function(a, b){ return a.localeCompare(b, 'de'); }) : [];
-    var chips = h('div', {class:'chips', role:'group', 'aria-label':'Ansicht'}, [['0', 'Alle A–Z'], ['1', 'Was kann ich kochen?']].map(function(o){
+    var chips = h('div', {class:'chips homechips', role:'group', 'aria-label':'Ansicht'}, [['0', 'Alle A–Z'], ['1', 'Was kann ich kochen?']].map(function(o){
       return h('button', {class:'chip', type:'button', 'aria-pressed': String((can ? '1' : '0') === o[0]), text: o[1], onclick: function(){ lsSet(KEY + ':reccan', o[0]); render(); }});
     }));
     return [h('button', {type:'button', class:'ghost catai', text:'+ Rezept', onclick: function(){ recEdit = {t: '', por: 2, items: [{n: '', m: null, u: '', q: 1}]}; render(); }}),
       ids.length ? chips : null,
-      meals.length ? h('p', {class:'hint', text:'Fertiggerichte zuhause: ' + meals.join(', ')}) : null,
+      meals.length ? h('p', {class:'hint recmeals', text:'Fertiggerichte zuhause: ' + meals.join(', ')}) : null,
       ids.length ? h('div', {class:'rectiles'}, ids.map(function(id){
         var rc = rs[id], ph = (rc.ph || [])[0], nd = need[id];
         var info = !nd ? rc.items.length + ' Zutaten' : !nd.miss.length ? 'alles da' : nd.miss.length <= 3 ? 'fehlt nur: ' + nd.miss.join(', ') : 'fehlen ' + nd.miss.length + ' von ' + rc.items.length;

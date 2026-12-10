@@ -50,7 +50,7 @@
 - [x] Reihenfolge im Laden: Kategorien pro Geschäft in Gang-Reihenfolge sortieren (v154)
   - [ ] am Handy testen
 - [x] Alles Sortierbare per Ziehen (Griff ⠿): Laden-Reihenfolge, Zutaten, Wochenplan, Gruppen, Listen (v155)
-  - [ ] am Handy testen
+  - [x] am Handy testen
 - [ ] Push-Nachrichten über Cloud Function (andere Person fügt hinzu, „Ich bin im Geschäft“) – braucht Firebase CLI + Deploy
 - [ ] KI-Scans auf dem Server (Cloud Function), laufen auch bei geschlossener App weiter – braucht Firebase CLI + Deploy
 

@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 150;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 151;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -2529,7 +2529,7 @@
           confirmBtn('home:' + k, '×', 'Entfernen?', 'attdel', function(){
             if (c.ph) dropFile(c.ph); delete l.catalog[k]; var p = {}; p['catalog.' + k] = DEL; push(l, p); changed('„' + c.n + '“ entfernt'); })]),
         h('div', {class:'hrow hphoto'}, [c.ph ? thumb(c.ph) : null,
-          h('label', {class:'filepick small', for:'cph-' + k, text: c.ph ? 'Foto ändern' : '+ Foto'}),
+          h('label', {class:'tolist', for:'cph-' + k, text: c.ph ? 'Foto ändern' : '+ Foto'}),
           h('input', {type:'file', id:'cph-' + k, class:'visually-hidden', accept:'image/*', onchange: function(e){ catPhoto(l, k, e.target.files && e.target.files[0]); }}),
           c.ph ? confirmBtn('cph:' + k, '×', 'Weg?', 'attdel', function(){ dropFile(c.ph); setHome(l, k, {ph: null}); }) : null]),
         h('div', {class:'note'}, [cs, pin, on ? h('span', {class:'onlist', text:'auf der Liste'})

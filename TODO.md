@@ -40,7 +40,7 @@
   - [ ] am Handy testen
 - [x] Wochenplan: Rezepte auf Tage legen, eine Einkaufsliste für die Woche (Zutaten zusammengezählt, Vorrat abgezogen) (v144)
   - [ ] am Handy testen
-- [x] Wochenplan: Artikel ohne Rezept planen, Häkchen „Im Wochenplan“ in Zuhause (v148)
+- [x] Wochenplan: Artikel ohne Rezept planen, Häkchen „Fertiggericht“ in Zuhause (v148/v149)
   - [ ] am Handy testen
 - [ ] „Was kann ich kochen?“: Rezepte nach Vorrat sortiert („fehlt nur: …“), optional KI-Vorschläge aus dem Vorrat
 - [ ] Reihenfolge im Laden: Kategorien pro Geschäft in Gang-Reihenfolge sortieren

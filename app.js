@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 141;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 142;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -2283,6 +2283,9 @@
         return h('button', {class:'chip', type:'button', 'aria-pressed': String(hf === o[0]), text: o[1], onclick: function(){ lsSet(KEY + ':homef', o[0]); render(); }});
       }).concat([pill('Nach Kategorie filtern', ':homecat', hc, [['', 'Alle Kategorien']].concat(cats.map(function(x){ return [x, x]; }), [['~', 'Ohne Kategorie']])),
         pill('Sortieren', ':homesort', hs, [['st', '↕ Da zuerst'], ['out', '↕ Leer zuerst'], ['name', '↕ Name A–Z'], ['hm', '↕ Menge, wenig zuerst'], ['new', '↕ Zuletzt gekauft'], ['often', '↕ Am häufigsten gekauft']])])));
+    // Swipe left per phone: "out" = empty the article (default), "sort" = the exact sort to the list.
+    var sw = lsGet(KEY + ':homeswipe') || 'out';
+    if (compact) top[0].appendChild(pill('Wischen nach links', ':homeswipe', sw, [['out', '← Leeren'], ['sort', '← Genaue Sorte']]));
     top.splice(1, 0, newForm);
     // Suggestions without AI first, in a sheet to check; the AI only from there.
     if (keys.length > 1) top.push(h('button', {type:'button', class:'ghost catai', text:'Sorten zusammenfassen', onclick: function(){
@@ -2305,7 +2308,8 @@
     };
     var compactProd = function(p){
       var hd = prodHead(p, 'prodhead cphead', true);
-      return h('div', {class:'cprod' + (hd.out ? ' st-out' : '')}, [slide(hd.el, false, function(){ addGeneric(l, p.n); })]
+      return h('div', {class:'cprod' + (hd.out ? ' st-out' : '')}, [slide(hd.el, false, function(dir){ if (dir === 'l' && sw === 'out') empty(p.keys, p.n); else addGeneric(l, p.n); }, null,
+          sw === 'out' ? {r: 'Auf die Einkaufsliste', l: 'Alle Sorten leeren'} : null)]
         .concat(p.keys.slice().sort(stRank).filter(fm).map(function(k){ return compactRow(k, true); })));
     };
     // To the shopping list: a sort adds its product with the sort as note, anything else itself.
@@ -2318,7 +2322,19 @@
       if (p) addGeneric(l, p.n, head ? '' : s || c.n); else takeOver(l, c);
     }
     homeDrop = {l: l, fn: toList};
-    // Compact rows on the phone: swipe left or right = to the shopping list (with a mouse: double click or drag onto the tab).
+    // Swipe left in "out" mode: amount 0 and "Leer", with "Rückgängig" in the toast.
+    function empty(ks, n){
+      ks = ks.filter(function(x){ return cat[x].st !== 'out' || homeCnt(cat[x]) !== 0; });
+      if (!ks.length){ toast('„' + n + '“ ist schon leer'); return; }
+      var old = {};
+      ks.forEach(function(x){
+        var c = cat[x], pt = Object.assign(countPatch(c, 0), {st: 'out', sd: false}), o = {};
+        for (var f in pt) o[f] = c[f] === undefined ? null : c[f];
+        old[x] = o; setStock(l, x, 'out');
+      });
+      toast('„' + n + '“ geleert', function(){ Object.keys(old).forEach(function(x){ if (l.catalog[x]) setHome(l, x, old[x]); }); });
+    }
+    // Compact rows on the phone: swipe right = to the shopping list, left = empty or exact sort (with a mouse: double click or drag onto the tab).
     // Touch and pen swipe; a mouse drags to a category instead, so for touch and pen the row is not draggable.
     // act(dir): 'r' = swiped right (or double click), 'l' = left; labels = {r, l} shown behind the row.
     function slide(el, inProd, act, cancel, labels){
@@ -2456,7 +2472,8 @@
         oncontextmenu: function(ev){ ev.preventDefault(); stop(); if (!long) open(); },
         onpointerdown: function(){ long = false; stop(); timer = setTimeout(open, 550); }, onpointerup: stop, onpointerleave: stop, onpointercancel: stop}),
         [h('i', {class:'hdot', 'aria-hidden':'true'}), h('span', {class:'hn', text: c.n}), h('span', {class:'ha', text: amt})]), inProd,
-        function(dir){ toList(k, false, dir === 'l'); }, stop, c.pr ? {r: 'Produkt auf die Liste', l: 'Genau diese Sorte'} : null);
+        function(dir){ if (dir === 'l' && sw === 'out') empty([k], c.n); else toList(k, false, dir === 'l'); }, stop,
+        sw === 'out' ? {r: c.pr ? 'Produkt auf die Liste' : 'Auf die Einkaufsliste', l: 'Leeren'} : c.pr ? {r: 'Produkt auf die Liste', l: 'Genau diese Sorte'} : null);
     }
     var tog = h('button', {type:'button', class:'ghost catai', text: compact ? 'Ausführliche Liste' : 'Kompakte Liste', onclick: function(){ lsSet(KEY + ':homecompact', compact ? '0' : '1'); render(); }});
     if (homeEdit && !cat[homeEdit]) homeEdit = null;

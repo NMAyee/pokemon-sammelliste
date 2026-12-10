@@ -490,7 +490,12 @@ section.today h2{color:var(--accent)}
 .dayinfo{padding:8px 10px;font:700 12px/1.35 "Nunito Sans",system-ui,sans-serif;color:var(--muted)}
 .dayinfo+.planrow{border-top:1px solid var(--line)}
 .dayinfo.closed{color:var(--muted)}
-.dayinfo.warn{color:var(--warn)}
+.dayinfo.warn{color:var(--warn);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px}
+.dayfull{flex:1 1 100%;font-weight:600;color:var(--ink)}
+.qbtn{flex:none;width:22px;height:22px;padding:0;border-radius:50%;border:1.5px solid var(--warn);background:none;color:var(--warn);font:800 12px/1 "Nunito Sans",system-ui,sans-serif;cursor:pointer}
+.qbtn[aria-expanded="true"]{background:var(--warn);color:var(--surface)}
+section.warnday .list{border:2px solid var(--warn);background:color-mix(in srgb,var(--warn) 10%,var(--surface))}
+section.warnday h2{color:var(--warn)}
 section.closed .list{background:repeating-linear-gradient(135deg,var(--surface) 0 10px,var(--bg) 10px 20px)}
 section.closed h2{opacity:.7}
 .holbox{display:grid;gap:8px}

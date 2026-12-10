@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 159;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 160;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1842,8 +1842,8 @@
     var n = 0, hd = false;
     for (var i = 1; i < 6; i++){ var x = dayInfo(new Date(d.getFullYear(), d.getMonth(), d.getDate() + i)); if (!x.closed) break; n++; if (x.hol) hd = true; }
     var pre = di.note ? di.note.n + ' · Geschäfte schließen früher' : '';
-    if (n >= 2 || hd) return {cls: 'warn', t: (pre ? pre + ' – ' : '') + 'danach ' + (n === 1 ? '1 Tag' : n + ' Tage') + ' zu, vorher einkaufen'};
-    return pre ? {cls: 'warn', t: pre} : null;
+    if (n >= 2 || hd) return {cls: 'warn', short: di.note ? di.note.n : '', t: (pre ? pre + ' – ' : '') + 'danach ' + (n === 1 ? '1 Tag' : n + ' Tage') + ' zu, vorher einkaufen'};
+    return pre ? {cls: 'warn', short: di.note.n, t: pre} : null;
   }
   function holidayBox(){
     var cfg = holCfg(), set = function(p){ lsSet(KEY + ':hol', JSON.stringify(Object.assign(cfg, p))); holCache = {}; render(); };
@@ -1886,9 +1886,13 @@
           ids.length ? h('optgroup', {label:'Rezepte'}, ids.map(function(id){ return h('option', {value: 'r:' + id, text: rs[id].t}); })) : null,
           meals.length ? h('optgroup', {label:'Fertiggerichte'}, meals.map(function(x){ return h('option', {value: 'a:' + x, text: cat[x].n}); })) : null]);
       var dt = dayText(d);
-      return h('section', {class: [k === today ? 'today' : '', dt && dt.cls === 'closed' ? 'closed' : ''].join(' ').trim() || null}, [h('h2', null, [h('span', {text: d.toLocaleDateString('de-AT', {weekday:'long'})}), h('span', {text: fmt(d)})]),
+      // shopping hint: yellow card, the text behind a small ? (tap or hover)
+      var info = !dt ? null : dt.cls !== 'warn' ? h('div', {class:'dayinfo ' + dt.cls, text: dt.t})
+        : h('div', {class:'dayinfo warn'}, [h('span', {text: dt.short || 'Einkaufen'}), h('button', {type:'button', class:'qbtn', title: dt.t, 'aria-label': dt.t, 'aria-expanded': String(!!planInfo[k]),
+            text:'?', onclick: function(){ planInfo[k] = !planInfo[k]; render(); }}), planInfo[k] ? h('small', {class:'dayfull', text: dt.t}) : null]);
+      return h('section', {class: [k === today ? 'today' : '', dt ? (dt.cls === 'closed' ? 'closed' : dt.cls === 'warn' ? 'warnday' : '') : ''].join(' ').trim() || null}, [h('h2', null, [h('span', {text: d.toLocaleDateString('de-AT', {weekday:'long'})}), h('span', {text: fmt(d)})]),
         // the note sits inside the card, so all days start at the same height
-        h('div', {class:'list', 'data-sbox':'plan', 'data-box': k}, (dt ? [h('div', {class:'dayinfo ' + dt.cls, text: dt.t})] : []).concat(arr.map(function(e, ix){
+        h('div', {class:'list', 'data-sbox':'plan', 'data-box': k}, (info ? [info] : []).concat(arr.map(function(e, ix){
           var ac = e.a && cat[e.a], rc = !e.a && rs[e.r], setPor = function(v){ var x = Object.assign({}, e); x.por = Math.max(1, Math.min(99, v)); arr[ix] = x; setPlan(l, k, arr); };
           var show = function(){ recOpen = e.r; recPor[e.r] = {por0: rc.por || 2, por: e.por || rc.por || 2}; render(); }, ph = rc ? (rc.ph || [])[0] : ac && ac.ph;
           return h('div', {class:'planrow', 'data-sort':'plan', 'data-key': k + ':' + ix}, [sortGrip('plan', planMove), ph ? rc ? h('button', {type:'button', class:'planimg', 'aria-label': rc.t + ' öffnen', onclick: show}, [recImg(ph)]) : h('span', {class:'planimg'}, [recImg(ph)]) : null,
@@ -2326,7 +2330,7 @@
   }
   // Home stock: every remembered entry has a state; "leer" puts it on the list, buying it (tick / receipt) resets it.
   // homeView[list id]: true = Zuhause, 'rec' = Rezepte, 'plan' = Wochenplan; homeOn = any of the two (they hide the list, progress and receipts).
-  var homeView = {}, recOpen = null, recEdit = null, recPor = {}, homeRen = null, homeEdit = null, homePr = null, cook = null, homeFreeze = null, planWeek = 0, aisleEdit = null;
+  var homeView = {}, recOpen = null, recEdit = null, recPor = {}, homeRen = null, homeEdit = null, homePr = null, cook = null, homeFreeze = null, planWeek = 0, aisleEdit = null, planInfo = {};
   var homeDrop = null;   // {l, fn}: Zuhause article dropped on the "Einkaufsliste" tab (set by homeList)
   var prodPick = null;   // {l, groups: [{n, old, keys, on}]}: sort suggestions without AI, ticked ones become sorts of n
   function prodPickSheet(l){

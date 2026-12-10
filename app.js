@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 142;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 143;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -2130,7 +2130,7 @@
   }
   // Home stock: every remembered entry has a state; "leer" puts it on the list, buying it (tick / receipt) resets it.
   // homeView[list id]: true = Zuhause, 'rec' = Rezepte; homeOn = any of the two (they hide the list, progress and receipts).
-  var homeView = {}, recOpen = null, recEdit = null, recPor = {}, homeRen = null, homeEdit = null, homePr = null, cook = null;
+  var homeView = {}, recOpen = null, recEdit = null, recPor = {}, homeRen = null, homeEdit = null, homePr = null, cook = null, homeFreeze = null;
   var homeDrop = null;   // {l, fn}: Zuhause article dropped on the "Einkaufsliste" tab (set by homeList)
   var prodPick = null;   // {l, groups: [{n, old, keys, on}]}: sort suggestions without AI, ticked ones become sorts of n
   function prodPickSheet(l){
@@ -2269,13 +2269,24 @@
     var hmOf = function(k){ var n = homeCnt(cat[k]); return n !== null ? n : cat[k].st === 'out' ? 0 : Infinity; };
     // st = Da, Wenig, unknown, Leer (default); out = Leer zuerst
     var stOf = function(k){ var c = cat[k]; return c.st === 'out' ? 3 : c.st === 'low' ? 1 : knownHome(c) ? 0 : 2; };
-    var stRank = function(a, b){
+    var baseRank = function(a, b){
       return hs === 'name' ? byName(a, b) : hs === 'hm' ? hmOf(a) - hmOf(b) || byName(a, b) : hs === 'new' ? (cat[b].t || 0) - (cat[a].t || 0) || byName(a, b)
         : hs === 'often' ? (cat[b].c || 0) - (cat[a].c || 0) || byName(a, b) : hs === 'out' ? stOf(b) - stOf(a) || byName(a, b) : stOf(a) - stOf(b) || byName(a, b); };
     // Filter per phone: stock state or "on the list", plus one category ('~' = without category).
     var compact = lsGet(KEY + ':homecompact') !== '0';
     var hf = lsGet(KEY + ':homef') || 'have', hc = lsGet(KEY + ':homecat') || '';
-    var fm = function(k){ var c = cat[k]; return hf === 'have' ? c.st !== 'out' : hf === 'out' ? c.st === 'out' : hf === 'low' ? c.st === 'low' : hf === 'ok' ? knownHome(c) && !c.st : hf === 'list' ? !!openItem(l, c.n) : true; };
+    var baseFm = function(k){ var c = cat[k]; return hf === 'have' ? c.st !== 'out' : hf === 'out' ? c.st === 'out' : hf === 'low' ? c.st === 'low' : hf === 'ok' ? knownHome(c) && !c.st : hf === 'list' ? !!openItem(l, c.n) : true; };
+    // Order and filter stay frozen while you edit; they apply again on "Neu sortieren", another sort/filter or after leaving "Zuhause".
+    var fk = l.id + '|' + hs + '|' + hf + '|' + hc + '|' + compact;
+    if (!homeFreeze || homeFreeze.k !== fk){
+      homeFreeze = {k: fk, pos: {}, vis: {}};
+      keys.slice().sort(baseRank).forEach(function(k, i){ homeFreeze.pos[k] = i; if (baseFm(k)) homeFreeze.vis[k] = true; });
+    }
+    var pos = homeFreeze.pos, vis = homeFreeze.vis;
+    // articles new since the freeze go to the end
+    var stRank = function(a, b){ var pa = pos[a], pb = pos[b]; return pa !== undefined && pb !== undefined ? pa - pb : pa !== undefined ? -1 : pb !== undefined ? 1 : baseRank(a, b); };
+    var fm = function(k){ return !!vis[k] || baseFm(k); };
+    var stale = keys.some(function(k){ return vis[k] && !baseFm(k); }) || keys.slice().sort(baseRank).some(function(k, i, a){ return i && stRank(a[i - 1], k) > 0; });
     var pill = function(label, key, val, opts){ return h('select', {class:'condsel', 'aria-label': label, onchange: function(e){ lsSet(KEY + key, e.target.value); render(); }},
       opts.map(function(o){ return h('option', {value: o[0], text: o[1], selected: val === o[0]}); })); };
     top.unshift(h('div', {class:'chips homechips', role:'group', 'aria-label':'Filter'},
@@ -2286,6 +2297,7 @@
     // Swipe left per phone: "out" = empty the article (default), "sort" = the exact sort to the list.
     var sw = lsGet(KEY + ':homeswipe') || 'out';
     if (compact) top[0].appendChild(pill('Wischen nach links', ':homeswipe', sw, [['out', '← Leeren'], ['sort', '← Genaue Sorte']]));
+    if (stale) top[0].appendChild(h('button', {class:'chip', type:'button', text:'↻ Neu sortieren', onclick: function(){ homeFreeze = null; render(); }}));
     top.splice(1, 0, newForm);
     // Suggestions without AI first, in a sheet to check; the AI only from there.
     if (keys.length > 1) top.push(h('button', {type:'button', class:'ghost catai', text:'Sorten zusammenfassen', onclick: function(){
@@ -2957,6 +2969,7 @@
     if (mode === 'konto') root.appendChild(accountSettings());
     if (mode === 'look') root.appendChild(lookSettings());
 
+    if (mode || !homeOn(l) || recOn(l)) homeFreeze = null;
     if (!mode && homeOn(l)) (recOn(l) ? recipeView(l) : homeList(l)).forEach(function(x){ if (x) root.appendChild(x); });
     // Groups sit in their own container: 2–3 columns on wide screens (CSS), one column on the phone.
     else if (mode !== 'list' && mode !== 'backup' && mode !== 'look' && mode !== 'konto'){

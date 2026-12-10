@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 147;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 148;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1734,7 +1734,8 @@
           h('b', {text: rc.t}), h('small', {text: rc.items.length + ' Zutaten'})]);
       })) : h('p', {class:'hint', text:'Noch keine Rezepte. Lege eines an oder scanne ein Rezept über „Rezept / Liste (KI)“ und speichere es.'})];
   }
-  // Tab "Wochenplan": l.plan.d<yyyymmdd> = [{r: recipe id, por}], shared with the list; one shopping list for the shown week.
+  // Tab "Wochenplan": l.plan.d<yyyymmdd> = [{r: recipe id, por} or {a: catalog key, por = pieces}], shared with the list; one shopping list for the shown week.
+  // Articles marked "Im Wochenplan" (catalog.<key>.meal) are planned directly, without a recipe.
   function dayKey(d){ return 'd' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); }
   function weekDays(off){
     var t = new Date(), mo = new Date(t.getFullYear(), t.getMonth(), t.getDate() - (t.getDay() + 6) % 7 + off * 7);
@@ -1748,16 +1749,16 @@
   }
   // Same name and unit add up (g/kg and ml/l in the smaller unit); without an amount ("Salz") it is listed once.
   function weekItems(l, days){
-    var rs = l.recipes || {}, out = [], ix = {};
+    var rs = l.recipes || {}, cat = l.catalog || {}, out = [], ix = {};
     days.forEach(function(d){ ((l.plan || {})[dayKey(d)] || []).forEach(function(e){
-      var rc = rs[e.r]; if (!rc) return;
+      var ac = e.a && cat[e.a], rc = ac ? {t: ac.n, por: 1, items: [{n: ac.n, m: 1, u: 'Stk.', g: ac.g}]} : rs[e.r]; if (!rc) return;
       var f = (e.por || rc.por || 2) / (rc.por || 2);
       rc.items.forEach(function(x){
         var m = scaleAmt(x.m, x.u, f), b = m > 0 ? BASE[x.u || ''] || BASE[''] : null, key = x.n.trim().toLowerCase() + '|' + (b ? b[0] : '-');
         var o = ix[key];
         if (!o){ o = ix[key] = {n: x.n.trim(), q: 0, m: null, u: b ? (b[0] === 'g' ? 'g' : b[0] === 'ml' ? 'ml' : x.u) : '', note: '', g: x.g || '', from: []}; out.push(o); }
         if (b) o.m = Math.round(((o.m || 0) + m * (b[0] === 'g' || b[0] === 'ml' ? b[1] : 1)) * 10) / 10; else o.q = Math.max(o.q, x.q || 1);
-        if (o.from.indexOf(rc.t) < 0) o.from.push(rc.t);
+        if (!ac && o.from.indexOf(rc.t) < 0) o.from.push(rc.t);
       });
     }); });
     return out.map(function(o){
@@ -1767,28 +1768,32 @@
   }
   function planView(l){
     var rs = l.recipes || {}, ids = Object.keys(rs).sort(function(a, b){ return rs[a].t.localeCompare(rs[b].t, 'de'); });
+    var cat = l.catalog || {}, meals = Object.keys(cat).filter(function(k){ return cat[k].meal; }).sort(function(a, b){ return cat[a].n.localeCompare(cat[b].n, 'de'); });
     var days = weekDays(planWeek), today = dayKey(new Date()), fmt = function(d){ return d.getDate() + '.' + (d.getMonth() + 1) + '.'; };
     var title = 'KW ' + kw(days[0]) + ' · ' + fmt(days[0]) + '–' + fmt(days[6]);
     var nav = h('div', {class:'weeknav'}, [h('button', {type:'button', class:'ghost', 'aria-label':'Vorige Woche', text:'‹', onclick: function(){ planWeek--; render(); }}),
       h('b', {text: title}), planWeek ? h('button', {type:'button', class:'ghost', text:'Heute', onclick: function(){ planWeek = 0; render(); }}) : null,
       h('button', {type:'button', class:'ghost', 'aria-label':'Nächste Woche', text:'›', onclick: function(){ planWeek++; render(); }})]);
-    if (!ids.length) return [nav, h('p', {class:'hint', text:'Noch keine Rezepte. Lege im Reiter „Rezepte“ welche an, dann kannst du sie hier auf die Tage legen.'})];
+    if (!ids.length && !meals.length) return [nav, h('p', {class:'hint', text:'Noch keine Rezepte. Lege im Reiter „Rezepte“ welche an oder setze in „Zuhause“ bei einem Artikel „Im Wochenplan“, dann kannst du sie hier auf die Tage legen.'})];
     var n = 0;
     var secs = days.map(function(d){
       var k = dayKey(d), arr = ((l.plan || {})[k] || []).slice();
       n += arr.length;
       var add = h('select', {class:'catsel', 'aria-label':'Rezept für ' + d.toLocaleDateString('de-AT', {weekday:'long'}), onchange: function(e){
-        var id = e.target.value; if (!id) return; setPlan(l, k, arr.concat([{r: id, por: rs[id].por || 2}])); }},
-        [h('option', {value:'', text:'+ Rezept …'})].concat(ids.map(function(id){ return h('option', {value: id, text: rs[id].t}); })));
+        var v = e.target.value; if (!v) return;
+        setPlan(l, k, arr.concat([v.charAt(0) === 'a' ? {a: v.slice(2), por: 1} : {r: v.slice(2), por: rs[v.slice(2)].por || 2}])); }},
+        [h('option', {value:'', text: meals.length ? '+ Essen …' : '+ Rezept …'}),
+          ids.length ? h('optgroup', {label:'Rezepte'}, ids.map(function(id){ return h('option', {value: 'r:' + id, text: rs[id].t}); })) : null,
+          meals.length ? h('optgroup', {label:'Artikel'}, meals.map(function(x){ return h('option', {value: 'a:' + x, text: cat[x].n}); })) : null]);
       return h('section', {class: k === today ? 'today' : null}, [h('h2', null, [h('span', {text: d.toLocaleDateString('de-AT', {weekday:'long'})}), h('span', {text: fmt(d)})]),
         h('div', {class:'list'}, arr.map(function(e, ix){
-          var rc = rs[e.r], setPor = function(v){ arr[ix] = {r: e.r, por: Math.max(1, Math.min(99, v))}; setPlan(l, k, arr); };
+          var ac = e.a && cat[e.a], rc = !e.a && rs[e.r], setPor = function(v){ var x = Object.assign({}, e); x.por = Math.max(1, Math.min(99, v)); arr[ix] = x; setPlan(l, k, arr); };
           var show = function(){ recOpen = e.r; recPor[e.r] = {por0: rc.por || 2, por: e.por || rc.por || 2}; render(); }, ph = rc && (rc.ph || [])[0];
           return h('div', {class:'planrow'}, [ph ? h('button', {type:'button', class:'planimg', 'aria-label': rc.t + ' öffnen', onclick: show}, [recImg(ph)]) : null,
-            rc ? h('button', {type:'button', class:'rcbtn', text: rc.t, onclick: show})
-              : h('span', {class:'rcbtn hint', text:'Rezept gelöscht'}),
+            rc ? h('button', {type:'button', class:'rcbtn', text: rc.t, onclick: show}) : ac ? h('span', {class:'rcbtn', text: ac.n})
+              : h('span', {class:'rcbtn hint', text: e.a ? 'Artikel gelöscht' : 'Rezept gelöscht'}),
             h('div', {class:'stepper'}, [h('button', {type:'button', text:'−', 'aria-label':'weniger Portionen', onclick: function(){ setPor((e.por || 2) - 1); }}),
-              h('span', {class:'hlab', text: (e.por || 2) + ' P.'}),
+              h('span', {class:'hlab', text: (e.por || 2) + (e.a ? ' Stk.' : ' P.')}),
               h('button', {type:'button', text:'+', 'aria-label':'mehr Portionen', onclick: function(){ setPor((e.por || 2) + 1); }})]),
             h('button', {type:'button', class:'attdel', 'aria-label':'Aus dem Plan nehmen', text:'×', onclick: function(){ arr.splice(ix, 1); setPlan(l, k, arr); }})]);
         }).concat([h('div', {class:'planrow'}, [add])]))]);
@@ -2528,6 +2533,7 @@
             h('button', {type:'button', text:'+', 'aria-label':'mehr', onclick: function(){ step(1); }}), h('span', {class:'hlab', text:'Stk. à'}), szIn, un]),
           h('label', {class:'pkl'}, [document.createTextNode('Mindestens '), h('input', {class:'hmin', type:'number', inputmode:'decimal', min:'0', step:'any', value: c.min > 0 ? String(c.min) : '', placeholder:'–',
             'aria-label':'Mindestbestand ' + c.n, onchange: function(e){ var v = parseFloat(e.target.value); setHome(l, k, {min: v > 0 ? v : null}); }}), document.createTextNode(' Stk.')]),
+          h('label', {class:'pkl'}, [h('input', {type:'checkbox', checked: !!c.meal, onchange: function(e){ setHome(l, k, {meal: e.target.checked || null}); }}), document.createTextNode(' Im Wochenplan')]),
           h('label', {class:'pkl'}, [document.createTextNode('1 Kauf = '), h('input', {class:'hmin', type:'number', inputmode:'numeric', min:'1', step:'1', value: c.pk > 1 ? String(c.pk) : '', placeholder:'1',
             'aria-label':'Stück pro Kauf ' + c.n, onchange: function(e){ var v = parseInt(e.target.value, 10); setHome(l, k, {pk: v > 1 ? v : null}); }}), document.createTextNode(' Stk.')]),
           h('div', {class:'stock', role:'group', 'aria-label':'Vorrat ' + c.n}, order.map(function(o){

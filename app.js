@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 160;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 161;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1886,10 +1886,10 @@
           ids.length ? h('optgroup', {label:'Rezepte'}, ids.map(function(id){ return h('option', {value: 'r:' + id, text: rs[id].t}); })) : null,
           meals.length ? h('optgroup', {label:'Fertiggerichte'}, meals.map(function(x){ return h('option', {value: 'a:' + x, text: cat[x].n}); })) : null]);
       var dt = dayText(d);
-      // shopping hint: yellow card, the text behind a small ? (tap or hover)
+      // shopping hint: yellow card, the text behind a small ! (tap or hover)
       var info = !dt ? null : dt.cls !== 'warn' ? h('div', {class:'dayinfo ' + dt.cls, text: dt.t})
         : h('div', {class:'dayinfo warn'}, [h('span', {text: dt.short || 'Einkaufen'}), h('button', {type:'button', class:'qbtn', title: dt.t, 'aria-label': dt.t, 'aria-expanded': String(!!planInfo[k]),
-            text:'?', onclick: function(){ planInfo[k] = !planInfo[k]; render(); }}), planInfo[k] ? h('small', {class:'dayfull', text: dt.t}) : null]);
+            text:'!', onclick: function(){ planInfo[k] = !planInfo[k]; render(); }}), planInfo[k] ? h('small', {class:'dayfull', text: dt.t}) : null]);
       return h('section', {class: [k === today ? 'today' : '', dt ? (dt.cls === 'closed' ? 'closed' : dt.cls === 'warn' ? 'warnday' : '') : ''].join(' ').trim() || null}, [h('h2', null, [h('span', {text: d.toLocaleDateString('de-AT', {weekday:'long'})}), h('span', {text: fmt(d)})]),
         // the note sits inside the card, so all days start at the same height
         h('div', {class:'list', 'data-sbox':'plan', 'data-box': k}, (info ? [info] : []).concat(arr.map(function(e, ix){

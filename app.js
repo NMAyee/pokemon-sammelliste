@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 153;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 154;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -779,6 +779,7 @@
     l.bills = d.bills || {};
     l.look = d.look || {};
     l.cats = d.cats || [];
+    l.aisles = d.aisles || {};
     l.act = d.act || {};
     l.settled = d.settled || 0;
     l.catalog = d.catalog || {};
@@ -823,7 +824,7 @@
     }).then(function(){
       var sid = randomId(24), items = {};
       l.items.forEach(function(i, ix){ if (typeof i.o !== 'number') i.o = ix; items[i.id] = itemDoc(i); });
-      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, log: l.log || {}, bills: l.bills || {}, look: l.look || {}, cats: l.cats || [], settled: l.settled || 0, k: l.k || 'other', remember: !!l.remember, catalog: l.catalog || {}, recipes: l.recipes || {}, plan: l.plan || {}, members: (function(){ var m = {}; m[fb.uid] = memberEntry(); return m; })(), owner: fb.uid, created: fb.fs.serverTimestamp()})
+      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, log: l.log || {}, bills: l.bills || {}, look: l.look || {}, cats: l.cats || [], aisles: l.aisles || {}, settled: l.settled || 0, k: l.k || 'other', remember: !!l.remember, catalog: l.catalog || {}, recipes: l.recipes || {}, plan: l.plan || {}, members: (function(){ var m = {}; m[fb.uid] = memberEntry(); return m; })(), owner: fb.uid, created: fb.fs.serverTimestamp()})
         .then(function(){
           l.shared = sid; l.owner = fb.uid;
           if (priv) l.priv = true;
@@ -2023,7 +2024,30 @@
   var CATS = ['Obst & Gemüse', 'Brot & Gebäck', 'Kühlregal', 'Fleisch & Fisch', 'Tiefkühl', 'Vorrat & Konserven', 'Süßes & Snacks', 'Getränke', 'Drogerie', 'Haushalt', 'Sonstiges'];
   function catList(l){ return CATS.concat((l.cats || []).filter(function(c){ return CATS.indexOf(c) < 0; })); }
   function catOf(l, n){ var c = (l.catalog || {})[catKey(n)]; return c && c.cat || ''; }
-  function catRank(l, n){ var c = catOf(l, n), ix = catList(l).indexOf(c); return c && ix >= 0 ? ix : 999; }
+  function catRank(l, n){ var c = catOf(l, n), ix = aisleOrder(l).indexOf(c); return c && ix >= 0 ? ix : 999; }
+  // Order in the shop: l.aisles.<key> = [categories] per shop ('all' = Alle Geschäfte, also the fallback); new categories go to the end.
+  function aisleKey(l){ var f = shopFilter(l); return f && f !== '~' ? 's_' + f.toLowerCase().replace(/[^a-z0-9äöüß]+/g, '_') : 'all'; }
+  function aisleOrder(l, key){
+    var a = l.aisles || {}, o = a[key || aisleKey(l)] || a.all || [], cats = catList(l);
+    return o.filter(function(c){ return cats.indexOf(c) >= 0; }).concat(cats.filter(function(c){ return o.indexOf(c) < 0; }));
+  }
+  function aisleSheet(l){
+    var e = aisleEdit, close = function(){ aisleEdit = null; render(); };
+    var move = function(ix, d){ var j = ix + d; if (j < 0 || j >= e.order.length) return; var x = e.order[ix]; e.order[ix] = e.order[j]; e.order[j] = x; render(); };
+    return h('div', null, [h('div', {class:'backdrop', onclick: close}),
+      h('div', {class:'addsheet', role:'dialog', 'aria-label':'Reihenfolge im Laden'}, [h('div', {class:'add'}, [
+        h('div', {class:'sheethead'}, [h('h3', {text:'Reihenfolge: ' + e.name}), h('button', {type:'button', class:'ghost', text:'Schließen', onclick: close})]),
+        h('p', {class:'hint', text: e.key === 'all' ? 'So, wie du durch den Laden gehst. Gilt für alle Geschäfte ohne eigene Reihenfolge.' : 'So, wie du durch dieses Geschäft gehst. Ohne Einkaufsfilter gilt die allgemeine Reihenfolge.'}),
+        h('ul', {class:'blist aisles'}, e.order.map(function(c, ix){
+          return h('li', null, [h('div', {class:'aislerow'}, [h('span', {class:'aislen', text: (ix + 1) + '. ' + c}),
+            h('button', {type:'button', class:'ghost', 'aria-label': c + ' nach oben', text:'↑', disabled: ix === 0, onclick: function(){ move(ix, -1); }}),
+            h('button', {type:'button', class:'ghost', 'aria-label': c + ' nach unten', text:'↓', disabled: ix === e.order.length - 1, onclick: function(){ move(ix, 1); }})])]);
+        })),
+        h('div', {class:'row'}, [(l.aisles || {})[e.key] ? h('button', {type:'button', class:'ghost', text:'Zurücksetzen', onclick: function(){
+            delete l.aisles[e.key]; var p = {}; p['aisles.' + e.key] = DEL; push(l, p); aisleEdit = null; changed('Reihenfolge zurückgesetzt'); }}) : null,
+          h('button', {type:'button', text:'Speichern', onclick: function(){
+            l.aisles = l.aisles || {}; l.aisles[e.key] = e.order.slice(); var p = {}; p['aisles.' + e.key] = l.aisles[e.key]; push(l, p); aisleEdit = null; changed('Reihenfolge gespeichert'); }})])])])]);
+  }
   // Categories without AI: keywords per default category; the longest keyword in the name wins.
   // Keywords up to 3 letters count only as a whole word ("eis" must not hit "Reis").
   var CAT_WORDS = {
@@ -2220,7 +2244,7 @@
   }
   // Home stock: every remembered entry has a state; "leer" puts it on the list, buying it (tick / receipt) resets it.
   // homeView[list id]: true = Zuhause, 'rec' = Rezepte, 'plan' = Wochenplan; homeOn = any of the two (they hide the list, progress and receipts).
-  var homeView = {}, recOpen = null, recEdit = null, recPor = {}, homeRen = null, homeEdit = null, homePr = null, cook = null, homeFreeze = null, planWeek = 0;
+  var homeView = {}, recOpen = null, recEdit = null, recPor = {}, homeRen = null, homeEdit = null, homePr = null, cook = null, homeFreeze = null, planWeek = 0, aisleEdit = null;
   var homeDrop = null;   // {l, fn}: Zuhause article dropped on the "Einkaufsliste" tab (set by homeList)
   var prodPick = null;   // {l, groups: [{n, old, keys, on}]}: sort suggestions without AI, ticked ones become sorts of n
   function prodPickSheet(l){
@@ -3016,7 +3040,9 @@
         return h('button', {class:'chip', type:'button', 'aria-pressed': String(f === fl[0]), text: fl[1],
           onclick: function(){ filter = fl[0]; lsSet(KEY + ':filter', filter); render(); }});
       }).concat(k.shop && rem(l) ? [h('button', {class:'chip', type:'button', 'aria-pressed': String(byCat), text:'Nach Kategorie', onclick: function(){
-        lsSet(KEY + ':bycat:' + l.id, byCat ? '0' : '1'); render(); }})] : [], k.cond ? [condSelect(l)] : [], k.shop ? [shopSelect(l)] : [], k.wish ? [wishShare(l)] : []));
+        lsSet(KEY + ':bycat:' + l.id, byCat ? '0' : '1'); render(); }})] : [],
+        byCat ? [h('button', {class:'chip', type:'button', text:'↕ Reihenfolge', onclick: function(){
+          var f = shopFilter(l), key = aisleKey(l); aisleEdit = {key: key, name: key === 'all' ? 'Alle Geschäfte' : f, order: aisleOrder(l, key)}; render(); }})] : [], k.cond ? [condSelect(l)] : [], k.shop ? [shopSelect(l)] : [], k.wish ? [wishShare(l)] : []));
     var budget = h('div', {class:'budget'});
     if (k.price && open > 0){ budget.appendChild(document.createTextNode('Offenes Budget ')); budget.appendChild(h('b', {text: euro(open)})); }
 
@@ -3121,6 +3147,7 @@
     else if (recEdit) root.appendChild(recEditSheet(l));
     else if (cook) root.appendChild(cookSheet(l));
     else if (recOpen) root.appendChild(recSheet(l));
+    else if (aisleEdit) root.appendChild(aisleSheet(l));
     if (varPick) root.appendChild(varSheet(l));
     if (scanner){ root.appendChild(scannerSheet()); var sv = $('scan-video'); if (sv && scanner.stream && sv.srcObject !== scanner.stream){ sv.srcObject = scanner.stream; sv.play().catch(function(){}); } }
     root.appendChild(h('div', {class:'status', role:'status', text: status}));

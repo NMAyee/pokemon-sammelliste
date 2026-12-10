@@ -47,7 +47,8 @@
 - [x] „Was kann ich kochen?“: Rezepte nach Vorrat sortiert („fehlt nur: …“) (v152)
   - [x] am Handy testen
 - [ ] Optional: KI-Vorschläge aus dem Vorrat (Rezeptideen ohne gespeichertes Rezept)
-- [ ] Reihenfolge im Laden: Kategorien pro Geschäft in Gang-Reihenfolge sortieren
+- [x] Reihenfolge im Laden: Kategorien pro Geschäft in Gang-Reihenfolge sortieren (v154)
+  - [ ] am Handy testen
 - [ ] Push-Nachrichten über Cloud Function (andere Person fügt hinzu, „Ich bin im Geschäft“) – braucht Firebase CLI + Deploy
 - [ ] KI-Scans auf dem Server (Cloud Function), laufen auch bei geschlossener App weiter – braucht Firebase CLI + Deploy
 

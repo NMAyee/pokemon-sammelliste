@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 143;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 144;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -783,6 +783,7 @@
     l.settled = d.settled || 0;
     l.catalog = d.catalog || {};
     l.recipes = d.recipes || {};
+    l.plan = d.plan || {};
     delete l.joining;
     ensureMember(l);
     if (!snap.metadata.hasPendingWrites && !snap.metadata.fromCache) lastSync[sid] = Date.now();
@@ -821,7 +822,7 @@
     }).then(function(){
       var sid = randomId(24), items = {};
       l.items.forEach(function(i, ix){ if (typeof i.o !== 'number') i.o = ix; items[i.id] = itemDoc(i); });
-      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, log: l.log || {}, bills: l.bills || {}, look: l.look || {}, cats: l.cats || [], settled: l.settled || 0, k: l.k || 'other', remember: !!l.remember, catalog: l.catalog || {}, recipes: l.recipes || {}, members: (function(){ var m = {}; m[fb.uid] = memberEntry(); return m; })(), owner: fb.uid, created: fb.fs.serverTimestamp()})
+      return fb.fs.setDoc(fb.fs.doc(fb.db, 'lists', sid), {t: l.t, groups: groupsDoc(l), items: items, log: l.log || {}, bills: l.bills || {}, look: l.look || {}, cats: l.cats || [], settled: l.settled || 0, k: l.k || 'other', remember: !!l.remember, catalog: l.catalog || {}, recipes: l.recipes || {}, plan: l.plan || {}, members: (function(){ var m = {}; m[fb.uid] = memberEntry(); return m; })(), owner: fb.uid, created: fb.fs.serverTimestamp()})
         .then(function(){
           l.shared = sid; l.owner = fb.uid;
           if (priv) l.priv = true;
@@ -1733,6 +1734,68 @@
           h('b', {text: rc.t}), h('small', {text: rc.items.length + ' Zutaten'})]);
       })) : h('p', {class:'hint', text:'Noch keine Rezepte. Lege eines an oder scanne ein Rezept über „Rezept / Liste (KI)“ und speichere es.'})];
   }
+  // Tab "Wochenplan": l.plan.d<yyyymmdd> = [{r: recipe id, por}], shared with the list; one shopping list for the shown week.
+  function dayKey(d){ return 'd' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); }
+  function weekDays(off){
+    var t = new Date(), mo = new Date(t.getFullYear(), t.getMonth(), t.getDate() - (t.getDay() + 6) % 7 + off * 7);
+    return [0, 1, 2, 3, 4, 5, 6].map(function(i){ return new Date(mo.getFullYear(), mo.getMonth(), mo.getDate() + i); });
+  }
+  function kw(d){ var t = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 3 - (d.getDay() + 6) % 7), y = new Date(t.getFullYear(), 0, 4); return 1 + Math.round(((t - y) / 864e5 - 3 + (y.getDay() + 6) % 7) / 7); }
+  function setPlan(l, k, arr){
+    l.plan = l.plan || {}; var p = {};
+    if (arr.length){ l.plan[k] = arr; p['plan.' + k] = arr; } else { delete l.plan[k]; p['plan.' + k] = DEL; }
+    push(l, p); changed();
+  }
+  // Same name and unit add up (g/kg and ml/l in the smaller unit); without an amount ("Salz") it is listed once.
+  function weekItems(l, days){
+    var rs = l.recipes || {}, out = [], ix = {};
+    days.forEach(function(d){ ((l.plan || {})[dayKey(d)] || []).forEach(function(e){
+      var rc = rs[e.r]; if (!rc) return;
+      var f = (e.por || rc.por || 2) / (rc.por || 2);
+      rc.items.forEach(function(x){
+        var m = scaleAmt(x.m, x.u, f), b = m > 0 ? BASE[x.u || ''] || BASE[''] : null, key = x.n.trim().toLowerCase() + '|' + (b ? b[0] : '-');
+        var o = ix[key];
+        if (!o){ o = ix[key] = {n: x.n.trim(), q: 0, m: null, u: b ? (b[0] === 'g' ? 'g' : b[0] === 'ml' ? 'ml' : x.u) : '', note: '', g: x.g || '', from: []}; out.push(o); }
+        if (b) o.m = Math.round(((o.m || 0) + m * (b[0] === 'g' || b[0] === 'ml' ? b[1] : 1)) * 10) / 10; else o.q = Math.max(o.q, x.q || 1);
+        if (o.from.indexOf(rc.t) < 0) o.from.push(rc.t);
+      });
+    }); });
+    return out.map(function(o){
+      if (o.m >= 1000 && (o.u === 'g' || o.u === 'ml')){ o.m = Math.round(o.m / 100) / 10; o.u = o.u === 'g' ? 'kg' : 'l'; }
+      o.q = o.q || 1; o.note = o.from.join(', '); delete o.from; return o;
+    });
+  }
+  function planView(l){
+    var rs = l.recipes || {}, ids = Object.keys(rs).sort(function(a, b){ return rs[a].t.localeCompare(rs[b].t, 'de'); });
+    var days = weekDays(planWeek), today = dayKey(new Date()), fmt = function(d){ return d.getDate() + '.' + (d.getMonth() + 1) + '.'; };
+    var title = 'KW ' + kw(days[0]) + ' · ' + fmt(days[0]) + '–' + fmt(days[6]);
+    var nav = h('div', {class:'weeknav'}, [h('button', {type:'button', class:'ghost', 'aria-label':'Vorige Woche', text:'‹', onclick: function(){ planWeek--; render(); }}),
+      h('b', {text: title}), planWeek ? h('button', {type:'button', class:'ghost', text:'Heute', onclick: function(){ planWeek = 0; render(); }}) : null,
+      h('button', {type:'button', class:'ghost', 'aria-label':'Nächste Woche', text:'›', onclick: function(){ planWeek++; render(); }})]);
+    if (!ids.length) return [nav, h('p', {class:'hint', text:'Noch keine Rezepte. Lege im Reiter „Rezepte“ welche an, dann kannst du sie hier auf die Tage legen.'})];
+    var n = 0;
+    var secs = days.map(function(d){
+      var k = dayKey(d), arr = ((l.plan || {})[k] || []).slice();
+      n += arr.length;
+      var add = h('select', {class:'catsel', 'aria-label':'Rezept für ' + d.toLocaleDateString('de-AT', {weekday:'long'}), onchange: function(e){
+        var id = e.target.value; if (!id) return; setPlan(l, k, arr.concat([{r: id, por: rs[id].por || 2}])); }},
+        [h('option', {value:'', text:'+ Rezept …'})].concat(ids.map(function(id){ return h('option', {value: id, text: rs[id].t}); })));
+      return h('section', {class: k === today ? 'today' : null}, [h('h2', null, [h('span', {text: d.toLocaleDateString('de-AT', {weekday:'long'})}), h('span', {text: fmt(d)})]),
+        h('div', {class:'list'}, arr.map(function(e, ix){
+          var rc = rs[e.r], setPor = function(v){ arr[ix] = {r: e.r, por: Math.max(1, Math.min(99, v))}; setPlan(l, k, arr); };
+          return h('div', {class:'planrow'}, [rc ? h('button', {type:'button', class:'ghost rcbtn', text: rc.t, onclick: function(){ recOpen = e.r; recPor[e.r] = {por0: rc.por || 2, por: e.por || rc.por || 2}; render(); }})
+              : h('span', {class:'rcbtn hint', text:'Rezept gelöscht'}),
+            h('div', {class:'stepper'}, [h('button', {type:'button', text:'−', 'aria-label':'weniger Portionen', onclick: function(){ setPor((e.por || 2) - 1); }}),
+              h('span', {class:'hlab', text: (e.por || 2) + ' P.'}),
+              h('button', {type:'button', text:'+', 'aria-label':'mehr Portionen', onclick: function(){ setPor((e.por || 2) + 1); }})]),
+            h('button', {type:'button', class:'attdel', 'aria-label':'Aus dem Plan nehmen', text:'×', onclick: function(){ arr.splice(ix, 1); setPlan(l, k, arr); }})]);
+        }).concat([h('div', {class:'planrow'}, [add])]))]);
+    });
+    return [nav, n ? h('button', {type:'button', text:'Einkaufsliste für die Woche', onclick: function(){
+        aiAdd = {title: 'Wochenplan KW ' + kw(days[0]), own: false, week: true, items: withHome(l, weekItems(l, days), true)}; render();
+      }}) : h('p', {class:'hint', text:'Wähle pro Tag ein Rezept; danach machst du hier eine Einkaufsliste für die ganze Woche.'}),
+      h('div', {class:'groups'}, secs)];
+  }
   function recImg(a){
     var img = h('img', {alt:'', 'data-ph': a.id, class:'recimg'});
     var u = thumbs[a.id];
@@ -2129,8 +2192,8 @@
     var p = {}; p['catalog.' + k + '.cat'] = v; push(l, p); changed();
   }
   // Home stock: every remembered entry has a state; "leer" puts it on the list, buying it (tick / receipt) resets it.
-  // homeView[list id]: true = Zuhause, 'rec' = Rezepte; homeOn = any of the two (they hide the list, progress and receipts).
-  var homeView = {}, recOpen = null, recEdit = null, recPor = {}, homeRen = null, homeEdit = null, homePr = null, cook = null, homeFreeze = null;
+  // homeView[list id]: true = Zuhause, 'rec' = Rezepte, 'plan' = Wochenplan; homeOn = any of the two (they hide the list, progress and receipts).
+  var homeView = {}, recOpen = null, recEdit = null, recPor = {}, homeRen = null, homeEdit = null, homePr = null, cook = null, homeFreeze = null, planWeek = 0;
   var homeDrop = null;   // {l, fn}: Zuhause article dropped on the "Einkaufsliste" tab (set by homeList)
   var prodPick = null;   // {l, groups: [{n, old, keys, on}]}: sort suggestions without AI, ticked ones become sorts of n
   function prodPickSheet(l){
@@ -2187,6 +2250,7 @@
   }
   function homeOn(l){ return rem(l) && !!homeView[l.id]; }
   function recOn(l){ return rem(l) && homeView[l.id] === 'rec'; }
+  function planOn(l){ return rem(l) && homeView[l.id] === 'plan'; }
   function homeBought(l, n){
     var k = catKey(n), c = (l.catalog || {})[k];
     if (!c || (!c.st && c.sd)) return;
@@ -2583,7 +2647,8 @@
           hiNote(homeInfo(l, x.n, x))]),
           h('div', {class:'brow aibrow'}, [am, un, qn])]);
       })),
-      a.rid ? h('p', {class:'hint', text:'Gespeichertes Rezept „' + a.title + '“ – was zuhause ist, ist abgewählt.'})
+      a.week ? h('p', {class:'hint', text:'Zutaten aller Rezepte der Woche, zusammengezählt – was zuhause reicht, ist abgewählt.'})
+        : a.rid ? h('p', {class:'hint', text:'Gespeichertes Rezept „' + a.title + '“ – was zuhause ist, ist abgewählt.'})
         : recipeSave(l, a),
       a.title ? h('label', {class:'toggle', for:'ai-own'}, [h('input', {type:'checkbox', id:'ai-own', checked: !!a.own, onchange: function(e){ a.own = e.target.checked; }}),
         h('span', null, [h('b', {text:'In eigene Gruppe „' + a.title + '“'})])]) : null,
@@ -2929,7 +2994,7 @@
       mode ? h('div', {class:'tabs', role:'tablist', 'aria-label':'Bearbeiten'}, Object.keys(MODES).map(function(m){
         return h('button', {type:'button', class:'tab', role:'tab', 'aria-selected': String(m === mode), text: MODES[m], onclick: function(){ setMode(m); }});
       })) : null,
-      !mode && rem(l) ? h('div', {class:'tabs scope', role:'tablist', 'aria-label':'Ansicht'}, [[false, 'Einkaufsliste'], [true, 'Zuhause'], ['rec', 'Rezepte']].map(function(x){
+      !mode && rem(l) ? h('div', {class:'tabs scope', role:'tablist', 'aria-label':'Ansicht'}, [[false, 'Einkaufsliste'], [true, 'Zuhause'], ['rec', 'Rezepte'], ['plan', 'Wochenplan']].map(function(x){
         var drop = x[0] === false && homeOn(l) && homeDrop && homeDrop.l === l;
         return h('button', {type:'button', class:'tab', role:'tab', 'aria-selected': String((homeView[l.id] || false) === x[0]), text: x[1], onclick: function(){ homeView[l.id] = x[0]; render(); },
           ondragover: drop ? function(e){ e.preventDefault(); e.currentTarget.classList.add('dropon'); } : null,
@@ -2969,8 +3034,8 @@
     if (mode === 'konto') root.appendChild(accountSettings());
     if (mode === 'look') root.appendChild(lookSettings());
 
-    if (mode || !homeOn(l) || recOn(l)) homeFreeze = null;
-    if (!mode && homeOn(l)) (recOn(l) ? recipeView(l) : homeList(l)).forEach(function(x){ if (x) root.appendChild(x); });
+    if (mode || !homeOn(l) || recOn(l) || planOn(l)) homeFreeze = null;
+    if (!mode && homeOn(l)) (recOn(l) ? recipeView(l) : planOn(l) ? planView(l) : homeList(l)).forEach(function(x){ if (x) root.appendChild(x); });
     // Groups sit in their own container: 2–3 columns on wide screens (CSS), one column on the phone.
     else if (mode !== 'list' && mode !== 'backup' && mode !== 'look' && mode !== 'konto'){
       if (!mode) root.appendChild(quickAdd(l));

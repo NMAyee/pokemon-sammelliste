@@ -38,7 +38,8 @@
   - [ ] am Handy testen
 - [x] Mindestbestand pro Artikel: darunter automatisch auf die Liste (v115)
   - [ ] am Handy testen
-- [ ] Wochenplan: Rezepte auf Tage legen, eine Einkaufsliste für die Woche (Zutaten zusammengezählt, Vorrat abgezogen)
+- [x] Wochenplan: Rezepte auf Tage legen, eine Einkaufsliste für die Woche (Zutaten zusammengezählt, Vorrat abgezogen) (v144)
+  - [ ] am Handy testen
 - [ ] „Was kann ich kochen?“: Rezepte nach Vorrat sortiert („fehlt nur: …“), optional KI-Vorschläge aus dem Vorrat
 - [ ] Reihenfolge im Laden: Kategorien pro Geschäft in Gang-Reihenfolge sortieren
 - [ ] Push-Nachrichten über Cloud Function (andere Person fügt hinzu, „Ich bin im Geschäft“) – braucht Firebase CLI + Deploy

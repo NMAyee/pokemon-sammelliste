@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 157;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 158;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1788,6 +1788,72 @@
       o.q = o.q || 1; o.note = o.from.join(', '); delete o.from; return o;
     });
   }
+  // Holidays computed on the phone (no service): l = country, s = German state. open = shops mostly open, short = shops close early.
+  var HOL_C = {AT: 'Österreich', DE: 'Deutschland', CH: 'Schweiz', '': 'Keine Feiertage'};
+  var DE_STATES = {BW: 'Baden-Württemberg', BY: 'Bayern', BE: 'Berlin', BB: 'Brandenburg', HB: 'Bremen', HH: 'Hamburg', HE: 'Hessen', MV: 'Mecklenburg-Vorpommern',
+    NI: 'Niedersachsen', NW: 'Nordrhein-Westfalen', RP: 'Rheinland-Pfalz', SL: 'Saarland', SN: 'Sachsen', ST: 'Sachsen-Anhalt', SH: 'Schleswig-Holstein', TH: 'Thüringen'};
+  function holCfg(){ var c = parse(lsGet(KEY + ':hol')); return c && typeof c === 'object' ? c : {c: 'AT', s: ''}; }
+  function easter(y){
+    var a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+    var hh = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, L = (32 + 2 * e + 2 * i - hh - k) % 7, m = Math.floor((a + 11 * hh + 22 * L) / 451);
+    return new Date(y, Math.floor((hh + L - 7 * m + 114) / 31) - 1, (hh + L - 7 * m + 114) % 31 + 1);
+  }
+  var holCache = {};
+  function holidays(y, cfg){
+    var ck = y + cfg.c + cfg.s; if (holCache[ck]) return holCache[ck];
+    var out = {}, E = easter(y), st = cfg.s || '';
+    var fix = function(m, d, n, o){ out[dayKey(new Date(y, m - 1, d))] = Object.assign({n: n}, o || {}); };
+    var rel = function(off, n, o){ out[dayKey(new Date(y, E.getMonth(), E.getDate() + off))] = Object.assign({n: n}, o || {}); };
+    var inS = function(list){ return list.split(' ').indexOf(st) >= 0; };
+    if (cfg.c === 'AT'){
+      fix(1, 1, 'Neujahr'); fix(1, 6, 'Heilige Drei Könige'); rel(1, 'Ostermontag'); fix(5, 1, 'Staatsfeiertag'); rel(39, 'Christi Himmelfahrt'); rel(50, 'Pfingstmontag');
+      rel(60, 'Fronleichnam'); fix(8, 15, 'Mariä Himmelfahrt'); fix(10, 26, 'Nationalfeiertag'); fix(11, 1, 'Allerheiligen');
+      fix(12, 8, 'Mariä Empfängnis', {open: true}); fix(12, 24, 'Heiliger Abend', {short: true, work: true}); fix(12, 25, 'Christtag'); fix(12, 26, 'Stefanitag');
+      fix(12, 31, 'Silvester', {short: true, work: true});
+    } else if (cfg.c === 'DE'){
+      fix(1, 1, 'Neujahr'); rel(-2, 'Karfreitag'); rel(1, 'Ostermontag'); fix(5, 1, 'Tag der Arbeit'); rel(39, 'Christi Himmelfahrt'); rel(50, 'Pfingstmontag');
+      fix(10, 3, 'Tag der Deutschen Einheit'); fix(12, 24, 'Heiligabend', {short: true, work: true}); fix(12, 25, '1. Weihnachtstag'); fix(12, 26, '2. Weihnachtstag');
+      fix(12, 31, 'Silvester', {short: true, work: true});
+      if (inS('BW BY ST')) fix(1, 6, 'Heilige Drei Könige');
+      if (inS('BE MV')) fix(3, 8, 'Frauentag');
+      if (inS('BW BY HE NW RP SL')) rel(60, 'Fronleichnam');
+      if (inS('SL')) fix(8, 15, 'Mariä Himmelfahrt');
+      if (inS('TH')) fix(9, 20, 'Weltkindertag');
+      if (inS('BB HB HH MV NI SN ST SH TH')) fix(10, 31, 'Reformationstag');
+      if (inS('BW BY NW RP SL')) fix(11, 1, 'Allerheiligen');
+      if (inS('SN')){ var bb = new Date(y, 10, 22); bb.setDate(22 - (bb.getDay() + 4) % 7); out[dayKey(bb)] = {n: 'Buß- und Bettag'}; }
+    } else if (cfg.c === 'CH'){
+      fix(1, 1, 'Neujahr'); fix(1, 2, 'Berchtoldstag', {part: true}); rel(-2, 'Karfreitag', {part: true}); rel(1, 'Ostermontag', {part: true}); rel(39, 'Auffahrt');
+      rel(50, 'Pfingstmontag', {part: true}); fix(8, 1, 'Bundesfeiertag'); fix(12, 24, 'Heiligabend', {short: true, work: true}); fix(12, 25, 'Weihnachten');
+      fix(12, 26, 'Stephanstag', {part: true}); fix(12, 31, 'Silvester', {short: true, work: true});
+    }
+    return (holCache[ck] = out);
+  }
+  // Shops closed: Sundays and holidays (not "open"/"short" ones).
+  function dayInfo(d){
+    var cfg = holCfg(), ho = cfg.c ? holidays(d.getFullYear(), cfg)[dayKey(d)] : null;
+    return {hol: ho && !ho.work ? ho : null, note: ho && ho.work ? ho : null, closed: d.getDay() === 0 || !!(ho && !ho.open && !ho.work)};
+  }
+  // Text under the day: holiday, "Geschäfte zu" on Sundays, or a warning on the last open day before 2+ closed days / a holiday.
+  function dayText(d){
+    var di = dayInfo(d);
+    if (di.hol) return {cls: di.closed ? 'closed' : '', t: di.hol.n + (di.hol.open ? ' · Geschäfte meist offen' : ' · Geschäfte zu') + (di.hol.part ? ' (nicht in allen Kantonen)' : '')};
+    if (di.closed) return {cls: 'closed', t: 'Geschäfte zu'};
+    var n = 0, hd = false;
+    for (var i = 1; i < 6; i++){ var x = dayInfo(new Date(d.getFullYear(), d.getMonth(), d.getDate() + i)); if (!x.closed) break; n++; if (x.hol) hd = true; }
+    var pre = di.note ? di.note.n + ' · Geschäfte schließen früher' : '';
+    if (n >= 2 || hd) return {cls: 'warn', t: (pre ? pre + ' – ' : '') + 'danach ' + (n === 1 ? '1 Tag' : n + ' Tage') + ' zu, vorher einkaufen'};
+    return pre ? {cls: 'warn', t: pre} : null;
+  }
+  function holidayBox(){
+    var cfg = holCfg(), set = function(p){ lsSet(KEY + ':hol', JSON.stringify(Object.assign(cfg, p))); holCache = {}; render(); };
+    return h('div', {class:'holbox'}, [h('h3', {text:'Feiertage im Wochenplan'}),
+      h('p', {class:'hint', text:'Sonn- und Feiertage sind im Wochenplan markiert, dazu der letzte Einkaufstag davor. Gilt für dieses Gerät.'}),
+      h('select', {id:'hol-c', 'aria-label':'Land für Feiertage', onchange: function(e){ set({c: e.target.value, s: ''}); }},
+        Object.keys(HOL_C).map(function(c){ return h('option', {value: c, text: HOL_C[c], selected: cfg.c === c}); })),
+      cfg.c === 'DE' ? h('select', {id:'hol-s', 'aria-label':'Bundesland', onchange: function(e){ set({s: e.target.value}); }},
+        [h('option', {value:'', text:'Bundesland … (sonst nur bundesweite)'})].concat(Object.keys(DE_STATES).map(function(k){ return h('option', {value: k, text: DE_STATES[k], selected: cfg.s === k}); }))) : null]);
+  }
   function planView(l){
     var rs = l.recipes || {}, ids = Object.keys(rs).sort(function(a, b){ return rs[a].t.localeCompare(rs[b].t, 'de'); });
     var cat = l.catalog || {}, meals = Object.keys(cat).filter(function(k){ return cat[k].meal; }).sort(function(a, b){ return cat[a].n.localeCompare(cat[b].n, 'de'); });
@@ -1819,7 +1885,9 @@
         [h('option', {value:'', text: meals.length ? '+ Essen …' : '+ Rezept …'}),
           ids.length ? h('optgroup', {label:'Rezepte'}, ids.map(function(id){ return h('option', {value: 'r:' + id, text: rs[id].t}); })) : null,
           meals.length ? h('optgroup', {label:'Fertiggerichte'}, meals.map(function(x){ return h('option', {value: 'a:' + x, text: cat[x].n}); })) : null]);
-      return h('section', {class: k === today ? 'today' : null}, [h('h2', null, [h('span', {text: d.toLocaleDateString('de-AT', {weekday:'long'})}), h('span', {text: fmt(d)})]),
+      var dt = dayText(d);
+      return h('section', {class: [k === today ? 'today' : '', dt && dt.cls === 'closed' ? 'closed' : ''].join(' ').trim() || null}, [h('h2', null, [h('span', {text: d.toLocaleDateString('de-AT', {weekday:'long'})}), h('span', {text: fmt(d)})]),
+        dt ? h('p', {class:'dayinfo ' + dt.cls, text: dt.t}) : null,
         h('div', {class:'list', 'data-sbox':'plan', 'data-box': k}, arr.map(function(e, ix){
           var ac = e.a && cat[e.a], rc = !e.a && rs[e.r], setPor = function(v){ var x = Object.assign({}, e); x.por = Math.max(1, Math.min(99, v)); arr[ix] = x; setPlan(l, k, arr); };
           var show = function(){ recOpen = e.r; recPor[e.r] = {por0: rc.por || 2, por: e.por || rc.por || 2}; render(); }, ph = rc ? (rc.ph || [])[0] : ac && ac.ph;
@@ -3622,6 +3690,7 @@
       h('p', {class:'hint', text: kindHint(l)}),
       kindSelect('list-kind', l.k, function(e){ setKind(l, e.target.value); changed('Art: ' + kind(l).t); }),
       kind(l).remember ? rememberBox(l) : null,
+      rem(l) ? holidayBox() : null,
       kind(l).due ? reminderBox() : null,
       aiUsageBox(),
       actHistory(l),

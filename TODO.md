@@ -46,6 +46,8 @@
   - [x] am Handy testen
 - [x] „Was kann ich kochen?“: Rezepte nach Vorrat sortiert („fehlt nur: …“) (v152)
   - [x] am Handy testen
+- [x] Wochenplan: Feiertage und Tage ohne Einkauf markieren, Land in den Einstellungen (v158)
+  - [ ] am Handy testen
 - [ ] Optional: KI-Vorschläge aus dem Vorrat (Rezeptideen ohne gespeichertes Rezept)
 - [x] Reihenfolge im Laden: Kategorien pro Geschäft in Gang-Reihenfolge sortieren (v154)
   - [x] am Handy testen

@@ -476,7 +476,8 @@ div.add .aislerow button:disabled{opacity:.35;cursor:default}
 .recipe .rcbtn{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}
 .recipe .rcbtn small{font-weight:600;color:var(--muted)}
 .weeknav{display:flex;align-items:center;gap:8px;margin:8px 0}
-.weeknav b{flex:1;text-align:center}
+.weeknav b{flex:1;margin-left:6px;font-size:17px}
+.weeknav button:disabled{opacity:.4;cursor:default}
 .planrow{display:flex;gap:6px;align-items:center;padding:6px 10px;border-top:1px solid var(--line)}
 .planrow:first-child{border-top:0}
 .planrow .rcbtn{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere;border:0;background:none;padding:6px 0;color:var(--ink);font:700 15px "Nunito Sans",system-ui,sans-serif;cursor:pointer}
@@ -486,10 +487,12 @@ div.add .aislerow button:disabled{opacity:.35;cursor:default}
 .planrow .catsel{flex:1}
 .planrow .stepper .hlab{margin:0 2px;min-width:30px;text-align:center}
 section.today h2{color:var(--accent)}
-.dayinfo{margin:-4px 4px 8px;font:700 12px "Nunito Sans",system-ui,sans-serif;color:var(--muted)}
-.dayinfo.closed{color:var(--accent)}
+.dayinfo{padding:8px 10px;font:700 12px/1.35 "Nunito Sans",system-ui,sans-serif;color:var(--muted)}
+.dayinfo+.planrow{border-top:1px solid var(--line)}
+.dayinfo.closed{color:var(--muted)}
 .dayinfo.warn{color:var(--warn)}
-section.closed .list{background:var(--bg)}
+section.closed .list{background:repeating-linear-gradient(135deg,var(--surface) 0 10px,var(--bg) 10px 20px)}
+section.closed h2{opacity:.7}
 .holbox{display:grid;gap:8px}
 .holbox select{width:100%;font:inherit;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .planimg{flex:none;width:56px;padding:0;border:0;background:none;cursor:pointer}
@@ -501,8 +504,8 @@ section.closed .list{background:var(--bg)}
 @media (min-width:1100px){
   .groups.weekgrid{grid-template-columns:repeat(7,minmax(0,1fr));gap:0 8px;align-items:stretch}
   .weekgrid section{display:flex;flex-direction:column;margin-top:8px}
-  .weekgrid h2{flex-direction:column;align-items:flex-start;gap:2px;font-size:13px}
-  .weekgrid .list{flex:1;min-height:180px}
+  .weekgrid h2{font-size:13px}
+  .weekgrid .list{flex:1;min-height:150px}
   .weekgrid section.today .list{border:2px solid var(--accent)}
   .weekgrid .planrow{flex-wrap:wrap;padding:6px 8px}
   .weekgrid .planrow .rcbtn{flex:1 1 100%;font-size:14px;padding:2px 0}

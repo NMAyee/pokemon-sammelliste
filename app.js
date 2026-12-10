@@ -1,5 +1,5 @@
 (function(){
-  var APP_VERSION = 158;   // keep equal to VERSION in sw.js
+  var APP_VERSION = 159;   // keep equal to VERSION in sw.js
   var KEY = 'sammelliste', OLD = 'pkmn-sammelliste';
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k, v){ try { localStorage.setItem(k, v); if (/^sammelliste:(theme|look|filter|bycat:|sf:|cf:)/.test(k)) prefsDirty(); return true; } catch(e){ return false; } }
@@ -1859,9 +1859,9 @@
     var cat = l.catalog || {}, meals = Object.keys(cat).filter(function(k){ return cat[k].meal; }).sort(function(a, b){ return cat[a].n.localeCompare(cat[b].n, 'de'); });
     var days = weekDays(planWeek), today = dayKey(new Date()), fmt = function(d){ return d.getDate() + '.' + (d.getMonth() + 1) + '.'; };
     var title = 'KW ' + kw(days[0]) + ' · ' + fmt(days[0]) + '–' + fmt(days[6]);
-    var nav = h('div', {class:'weeknav'}, [h('button', {type:'button', class:'ghost', 'aria-label':'Vorige Woche', text:'‹', onclick: function(){ planWeek--; render(); }}),
-      h('b', {text: title}), planWeek ? h('button', {type:'button', class:'ghost', text:'Heute', onclick: function(){ planWeek = 0; render(); }}) : null,
-      h('button', {type:'button', class:'ghost', 'aria-label':'Nächste Woche', text:'›', onclick: function(){ planWeek++; render(); }})]);
+    var nav = h('div', {class:'weeknav'}, [h('button', {type:'button', class:'ghost', text:'Heute', disabled: !planWeek, onclick: function(){ planWeek = 0; render(); }}),
+      h('button', {type:'button', class:'ghost', 'aria-label':'Vorige Woche', text:'‹', onclick: function(){ planWeek--; render(); }}),
+      h('button', {type:'button', class:'ghost', 'aria-label':'Nächste Woche', text:'›', onclick: function(){ planWeek++; render(); }}), h('b', {text: title})]);
     if (!ids.length && !meals.length) return [nav, h('p', {class:'hint', text:'Noch keine Rezepte. Lege im Reiter „Rezepte“ welche an oder setze in „Zuhause“ bei einem Artikel „Fertiggericht“, dann kannst du sie hier auf die Tage legen.'})];
     var n = 0;
     // drag an entry to another place or day: key = day:index
@@ -1887,8 +1887,8 @@
           meals.length ? h('optgroup', {label:'Fertiggerichte'}, meals.map(function(x){ return h('option', {value: 'a:' + x, text: cat[x].n}); })) : null]);
       var dt = dayText(d);
       return h('section', {class: [k === today ? 'today' : '', dt && dt.cls === 'closed' ? 'closed' : ''].join(' ').trim() || null}, [h('h2', null, [h('span', {text: d.toLocaleDateString('de-AT', {weekday:'long'})}), h('span', {text: fmt(d)})]),
-        dt ? h('p', {class:'dayinfo ' + dt.cls, text: dt.t}) : null,
-        h('div', {class:'list', 'data-sbox':'plan', 'data-box': k}, arr.map(function(e, ix){
+        // the note sits inside the card, so all days start at the same height
+        h('div', {class:'list', 'data-sbox':'plan', 'data-box': k}, (dt ? [h('div', {class:'dayinfo ' + dt.cls, text: dt.t})] : []).concat(arr.map(function(e, ix){
           var ac = e.a && cat[e.a], rc = !e.a && rs[e.r], setPor = function(v){ var x = Object.assign({}, e); x.por = Math.max(1, Math.min(99, v)); arr[ix] = x; setPlan(l, k, arr); };
           var show = function(){ recOpen = e.r; recPor[e.r] = {por0: rc.por || 2, por: e.por || rc.por || 2}; render(); }, ph = rc ? (rc.ph || [])[0] : ac && ac.ph;
           return h('div', {class:'planrow', 'data-sort':'plan', 'data-key': k + ':' + ix}, [sortGrip('plan', planMove), ph ? rc ? h('button', {type:'button', class:'planimg', 'aria-label': rc.t + ' öffnen', onclick: show}, [recImg(ph)]) : h('span', {class:'planimg'}, [recImg(ph)]) : null,
@@ -1898,7 +1898,7 @@
               h('span', {class:'hlab', text: (e.por || 2) + (e.a ? ' Stk.' : ' P.')}),
               h('button', {type:'button', text:'+', 'aria-label':'mehr Portionen', onclick: function(){ setPor((e.por || 2) + 1); }})]),
             h('button', {type:'button', class:'attdel', 'aria-label':'Aus dem Plan nehmen', text:'×', onclick: function(){ arr.splice(ix, 1); setPlan(l, k, arr); }})]);
-        }).concat([h('div', {class:'planrow'}, [add])]))]);
+        })).concat([h('div', {class:'planrow'}, [add])]))]);
     });
     return [nav, n ? h('button', {type:'button', class:'catai', text:'Einkaufsliste für die Woche', onclick: function(){
         aiAdd = {title: 'Wochenplan KW ' + kw(days[0]), own: false, week: true, items: withHome(l, weekItems(l, days), true)}; render();

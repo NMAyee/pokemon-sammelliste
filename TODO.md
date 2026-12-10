@@ -48,7 +48,7 @@
   - [x] am Handy testen
 - [ ] Optional: KI-Vorschläge aus dem Vorrat (Rezeptideen ohne gespeichertes Rezept)
 - [x] Reihenfolge im Laden: Kategorien pro Geschäft in Gang-Reihenfolge sortieren (v154)
-  - [ ] am Handy testen
+  - [x] am Handy testen
 - [x] Alles Sortierbare per Ziehen (Griff ⠿): Laden-Reihenfolge, Zutaten, Wochenplan, Gruppen, Listen (v155)
   - [x] am Handy testen
 - [ ] Push-Nachrichten über Cloud Function (andere Person fügt hinzu, „Ich bin im Geschäft“) – braucht Firebase CLI + Deploy
